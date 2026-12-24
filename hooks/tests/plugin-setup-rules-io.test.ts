@@ -1,7 +1,7 @@
 // Wiring tests of the shims and rules I/O (hooks/plugin-setup/rules-io.ts, TRDD-P0F9IGRW increments 5c and 5d). Each test
 // starts a session through hooks/index.ts, which runs the setup on a timer (hooks/plugin-setup/start.ts), lets the setup
 // run to its end (./plugin-setup-world.ts fire), and reads what the setup asked of the host: every $.process.run (which
-// script, its arguments, its stdin, its timeout) and its ui.log lines. The build and deps are switched off here;
+// script, its arguments, its stdin, its timeout) and its ui.log lines. The bundles and deps are switched off here;
 // plugin-setup-io.test.ts tests them. Each logs assertion writes the lines as the setup reports them ("shims: updated",
 // the report's lines, "detail: ..."), and seen() turns them into what index.ts logs.
 //
@@ -41,10 +41,10 @@ const MINE_SHA = 'fcbc800db3f1867000b852f1ce0044b8f1584f76ade1ed6e65189824f95c3c
 const OLD_SHIM = `#!/usr/bin/env bash\n# ${PLUGIN}:data-bin-shim version=0.0.9\n# baked-root="/old/cache/0.0.9"\nexec true\n`
 const OLD_SHIM_SHA = 'e53044e8d6c524642e01b72a33134632ae4941ed8417939f053666d11184e563'
 const CONFIG = {
-  schema: 1,
+  schema: 2,
   plugin: PLUGIN,
   bundles: { '*': ['bin/lib/trddgrep.mjs'] },
-  build: { script: 'scripts/build_tools.py', args: [] },
+  rebuildSkill: 'rebuild-binaries',
   deps: null,
   rules: {
     groups: [
@@ -57,8 +57,8 @@ const CONFIG = {
 }
 
 type Run = { kind: string; args: string[]; stdin: string | undefined; timeoutMs: number | undefined }
-// The frame of every run here (./plugin-setup-world.ts answerSetupHost): the build and deps switched off, and the end.
-const FRAME = ['plugin-setup: build: off', 'plugin-setup: deps: off', 'plugin-setup: done']
+// The frame of every run here (./plugin-setup-world.ts answerSetupHost): the bundles and deps switched off, and the end.
+const FRAME = ['plugin-setup: bundles: off', 'plugin-setup: deps: off', 'plugin-setup: done']
 type World = SetupHost & {
   /** The plugin root, learned from the setup's first read of setup.config.json ($.plugin.root, the stage folder). */
   root: string
@@ -211,8 +211,8 @@ function world(on: any): World {
     logs: [],
     said: [],
     frame: [],
-    // WHY the build and deps off: this file tests the shims and the rules; plugin-setup-io.test.ts tests those two.
-    off: new Set(['plugin-setup.build', 'plugin-setup.deps']),
+    // WHY the bundles and deps off: this file tests the shims and the rules; plugin-setup-io.test.ts tests those two.
+    off: new Set(['plugin-setup.bundles', 'plugin-setup.deps']),
     clock: mock.clock(on, { now: Date.UTC(2026, 10, 28, 12, 0, 0) }),
   }
   on('session.start', () => ({ cwd: '/work' }))
@@ -323,11 +323,11 @@ test('a first session writes both shims, the reference and the rule, under the l
   expect(w.holder).toBe(null)
 })
 
-test('one run as hooks/index.ts logs it: the build first and deps last, switched off; the outcomes, the detail and the end to the debug log alone; the report lines to the transcript; every line masked', SLOW, async ($, on) => {
+test('one run as hooks/index.ts logs it: the bundles first and deps last, switched off; the outcomes, the detail and the end to the debug log alone; the report lines to the transcript; every line masked', SLOW, async ($, on) => {
   const w = world(on)
   await fire($, w)
   expect(w.said).toEqual([
-    { text: 'plugin-setup: build: off', to: 'debug' },
+    { text: 'plugin-setup: bundles: off', to: 'debug' },
     { text: 'plugin-setup: shims: updated', to: 'debug' },
     { text: `plugin-setup: detail: tool shims in ~/.claude/plugins/data/${PLUGIN}-inline/bin: written prrdgrep, trddgrep`, to: 'debug' },
     { text: 'plugin-setup: rules: updated', to: 'debug' },

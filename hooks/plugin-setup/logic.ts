@@ -1,6 +1,7 @@
 // plugin-setup (TRDD-P0F9IGRW Plan v2 item 3, increment 5a): the setup mod a plugin runs when a session starts. It reads
 // a declarative config, setup.config.json at the plugin root, and decides from that config and a snapshot of the machine:
-//   build  run the config's build script only when a bundle declared for this platform is missing;
+//   bundles  name each bundle declared for this platform that is missing or empty, with the way to get it back; it
+//          runs nothing, since the plugin ships its bundles built and users never compile (TRDD-0IKZJBOO);
 //   deps   install the declared extra dependencies into the plugin data dir (DATA), only when the Node ABI, the
 //          manifests or an installed package changed, keeping the two stamps and the mkdir lock;
 //   shims  write DATA/<shims.dir>/<tool>, a frozen bash path to each executable of the plugin's <shims.from>/, and remove
@@ -20,12 +21,16 @@
 // that scripts/uninstall-rules.mjs cannot find, and reinstalls nothing (tests/plugin-setup-config.test.mjs checks each).
 
 export const MOD = 'plugin-setup'
-export const SCHEMA = 1
+/**
+ * WHY 2 (TRDD-0IKZJBOO): schema 1 had build, a script a session start ran when a bundle was missing, and a session start
+ * runs none now. A copy of the config made for schema 1 is refused, so its build is never read as if it still ran.
+ */
+export const SCHEMA = 2
 /**
  * The functions, in the order a session start runs them: the bundles first, then what may load them. The shims come
  * before the rules, as in scripts/install-rules.mjs, so a rule never names a shim that is not there yet.
  */
-export const FUNCTIONS = ['build', 'deps', 'shims', 'rules'] as const
+export const FUNCTIONS = ['bundles', 'deps', 'shims', 'rules'] as const
 export type SetupFunction = (typeof FUNCTIONS)[number]
 
 /** The names Node and the build matrices use: os darwin, linux or win32; arch x64 or arm64 (others pass as reported). */
@@ -61,13 +66,16 @@ export type RuleGroup = { from: string; base: 'data' | 'config'; to: string; sha
 export type TokenValue = 'dataDir' | 'binDir'
 
 export type SetupConfig = {
-  schema: 1
+  schema: 2
   /** The plugin's name: it starts every line the mod writes and every marker it reads. */
   plugin: string
   /** Platform key (*, an os, or <os>-<arch>) to the bundles that platform needs; a platform needs the union of the keys that match it. */
   bundles: Record<string, string[]>
-  /** The build: a Python script of the plugin root and its arguments. */
-  build: { script: string; args: string[] }
+  /**
+   * The skill of this plugin that rebuilds the bundles from the source: the line for a bundle that is not there names it,
+   * as /<plugin>:<rebuildSkill>, for somebody who changed the source. null: the plugin has none, and the line says less.
+   */
+  rebuildSkill: string | null
   /** null: the plugin has no extra dependencies. */
   deps: DepsConfig | null
   /** Rule groups, installed in this order; an error in one group stops the groups after it. Tokens are {{NAME}} in the shipped text. */
@@ -82,9 +90,10 @@ export type SetupConfig = {
 export type ParsedConfig = { ok: true; config: SetupConfig } | { ok: false; errors: string[] }
 
 // Lower-case words of letters and digits joined by single hyphens; a digit may lead (3-pillars-tasks-management). Only
-// these characters, so the name goes into the marker patterns as it is. WHY three plain checks and no repeated group:
-// a pattern with a quantified group is a ReDoS finding of the CPV scan, though this one could not backtrack.
-const isPluginName = (s: string): boolean => /^[a-z0-9][a-z0-9-]*$/.test(s) && !s.endsWith('-') && !s.includes('--')
+// these characters, so a plugin name goes into the marker patterns as it is; a skill name follows the same rule. WHY three
+// plain checks and no repeated group: a pattern with a quantified group is a ReDoS finding of the CPV scan, though this
+// one could not backtrack.
+const isKebabName = (s: string): boolean => /^[a-z0-9][a-z0-9-]*$/.test(s) && !s.endsWith('-') && !s.includes('--')
 const BUNDLE_KEY_RE = /^(?:\*|(?:darwin|linux|win32)(?:-(?:x64|arm64))?)$/
 const FILE_NAME_RE = /^(?!\.{1,2}$)[A-Za-z0-9._-]+$/
 const TOKEN_RE = /^[A-Z0-9_]+$/
@@ -209,9 +218,9 @@ function parseRules(v: unknown, errors: string[]): SetupConfig['rules'] {
 export function parseConfig(value: unknown): ParsedConfig {
   if (!isRecord(value)) return { ok: false, errors: ['the config is not a JSON object'] }
   const errors: string[] = []
-  keysOnly(value, ['schema', 'plugin', 'bundles', 'build', 'deps', 'rules', 'shims'], 'the config', errors)
+  keysOnly(value, ['schema', 'plugin', 'bundles', 'rebuildSkill', 'deps', 'rules', 'shims'], 'the config', errors)
   if (value.schema !== SCHEMA) errors.push(`the config schema must be ${SCHEMA}`)
-  const plugin = typeof value.plugin === 'string' && isPluginName(value.plugin) ? value.plugin : ''
+  const plugin = typeof value.plugin === 'string' && isKebabName(value.plugin) ? value.plugin : ''
   if (plugin === '') errors.push('plugin must be a kebab-case plugin name')
 
   const bundles: Record<string, string[]> = {}
@@ -230,14 +239,9 @@ export function parseConfig(value: unknown): ParsedConfig {
       bundles[key] = [...list]
     }
 
-  let build = { script: '', args: [] as string[] }
-  if (!isRecord(value.build)) errors.push('build must be an object')
-  else {
-    keysOnly(value.build, ['script', 'args'], 'build', errors)
-    if (!isRelPath(value.build.script)) errors.push('build.script must be a relative path')
-    if (!isWords(value.build.args, true)) errors.push('build.args must be a list of words')
-    if (isRelPath(value.build.script) && isWords(value.build.args, true)) build = { script: value.build.script, args: [...value.build.args] }
-  }
+  // WHY a name and not a command: the line builds /<plugin>:<name> from it, the way a person types a skill of a plugin.
+  const rebuildSkill = value.rebuildSkill === null || (typeof value.rebuildSkill === 'string' && isKebabName(value.rebuildSkill)) ? value.rebuildSkill : undefined
+  if (rebuildSkill === undefined) errors.push('rebuildSkill must be a kebab-case skill name, or null when the plugin has no skill that rebuilds its bundles')
 
   const deps = parseDeps(value.deps, errors)
   const rules = parseRules(value.rules, errors)
@@ -268,7 +272,7 @@ export function parseConfig(value: unknown): ParsedConfig {
   if (twice.length) errors.push(`the config puts two things at ${twice.map((n) => `DATA/${n}`).join(', ')}`)
 
   if (errors.length) return { ok: false, errors }
-  return { ok: true, config: { schema: SCHEMA, plugin, bundles, build, deps, rules, shims } }
+  return { ok: true, config: { schema: SCHEMA, plugin, bundles, rebuildSkill: rebuildSkill ?? null, deps, rules, shims } }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -314,7 +318,7 @@ export async function sha256Hex(bytes: Uint8Array): Promise<string> {
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
-// build
+// bundles
 
 /**
  * What $.session.machine() reports (uname -s and -m, Windows_NT on Windows), in the names of the config's platform keys.
@@ -335,46 +339,69 @@ export function bundlesFor(config: SetupConfig, p: Platform): string[] | null {
   return [...new Set(keys.flatMap((k) => config.bundles[k] ?? []))].sort()
 }
 
-/** The commands that may run the build script, to try in order until one starts: no python3 on Windows, whose python3 is often the Store stub. */
-export function buildCommands(config: SetupConfig, os: string, root: string): string[][] {
-  const script = joinPath(os, root, config.build.script)
-  if (os === 'win32') return [['py', '-3', script, ...config.build.args], ['python', script, ...config.build.args]]
-  return [['python3', script, ...config.build.args]]
-}
+/** What a declared bundle is on disk. Only a regular file of at least one byte is there (present). */
+export type BundleState = 'present' | 'missing' | 'empty' | 'not a file'
 
-export type BuildDecision =
+/** What the check of the bundles leaves undone when the host refuses to show one: it stops there (lookLine). */
+export const BUNDLES_STOPPED = 'the check of the bundles stopped there'
+
+export type BundlesDecision =
   | { kind: 'off' }
   | { kind: 'unsupported'; line: string }
   | { kind: 'none'; bundles: string[] }
-  | { kind: 'build'; missing: string[]; commands: string[][] }
+  | { kind: 'missing'; missing: string[]; line: string }
 
 /**
- * present: the declared bundles (relative paths) that are regular files of at least one byte. Nothing is built while
- * every bundle of this platform is there, so a session never downloads a build library for a tool it already has.
+ * states: what each declared bundle of this platform is, by its relative path; one with no state counts as missing.
+ * WHY nothing is run for a bundle that is not there (TRDD-0IKZJBOO): users never compile (USER ruling, 2026-12-03), and
+ * the build script this function ran could download a build library at a session start. The plugin ships its bundles
+ * built, so one is missing only from a damaged install; the line names it and the way to get it back (bundlesLine).
+ * WHY a bundle that differs from the shipped one is not looked for (TRDD-0IKZJBOO Design 5): a rebuild after a change of
+ * the source is allowed and would be named at every start. A copy cut short that left a damaged file of some bytes stops
+ * its tool with the syntax error of Node, which names the file.
  */
-export function buildDecision(input: {
+export function bundlesDecision(input: {
   config: SetupConfig
   enabled: boolean
   platform: Platform | null
-  root: string
-  present: ReadonlySet<string>
-}): BuildDecision {
+  states: ReadonlyMap<string, BundleState>
+}): BundlesDecision {
   const { config, platform } = input
   if (!input.enabled) return { kind: 'off' }
-  if (platform === null) return { kind: 'unsupported', line: `${config.plugin} setup: this system is not darwin, linux or win32, so no bundle was checked or built` }
+  if (platform === null) return { kind: 'unsupported', line: `${config.plugin} setup: this system is not darwin, linux or win32, so no bundle was checked` }
   const bundles = bundlesFor(config, platform)
-  if (bundles === null) return { kind: 'unsupported', line: `${config.plugin} setup: the setup config declares no bundle for ${platform.os}-${platform.arch}, so none was checked or built` }
-  const missing = bundles.filter((b) => !input.present.has(b))
-  if (missing.length === 0) return { kind: 'none', bundles }
-  return { kind: 'build', missing, commands: buildCommands(config, platform.os, input.root) }
+  if (bundles === null) return { kind: 'unsupported', line: `${config.plugin} setup: the setup config declares no bundle for ${platform.os}-${platform.arch}, so none was checked` }
+  const gone: { rel: string; state: Exclude<BundleState, 'present'> }[] = []
+  for (const rel of bundles) {
+    const state = input.states.get(rel) ?? 'missing'
+    if (state !== 'present') gone.push({ rel, state })
+  }
+  if (gone.length === 0) return { kind: 'none', bundles }
+  return { kind: 'missing', missing: gone.map((b) => b.rel), line: bundlesLine(config, gone) }
 }
 
-/** The line a finished build leaves: null when it exited 0 and no bundle is missing any more. */
-export function buildFailure(config: SetupConfig, exit: number | null, missingAfter: readonly string[]): string | null {
-  const still = missingAfter.length ? `; still missing: ${missingAfter.join(', ')}` : ''
-  if (exit !== 0) return `${config.plugin} setup: ${config.build.script} exited ${exit === null ? 'without a status' : exit}${still}`
-  if (missingAfter.length) return `${config.plugin} setup: ${config.build.script} exited 0${still}`
-  return null
+/**
+ * The line for bundles that are not there: each one and what it is, that the tools that need them cannot run, and how to
+ * get them back. WHY an uninstall and an install, each in the scope of the plugin (TRDD-0IKZJBOO Design 6 and 7, tried
+ * on 2026-12-24 with a bundle taken away and with one emptied): an update, an install and a marketplace update all
+ * succeed and bring nothing back at the same version; an uninstall then an install does, in user, project and local
+ * scope, when both name the scope. Without --scope the uninstall takes user and is refused for a project or local install;
+ * without --keep-data it also deletes the data folder of the plugin. The mod cannot tell the scope, so the line says
+ * where to read it. The rebuild skill is named only where the config names one.
+ */
+export function bundlesLine(config: SetupConfig, gone: readonly { rel: string; state: Exclude<BundleState, 'present'> }[]): string {
+  const each = gone.map((b) => `${b.rel} is ${b.state}`)
+  const last = each.pop() ?? ''
+  const list = each.length === 0 ? last : `${each.join(', ')} and ${last}`
+  const them = gone.length === 1 ? 'it' : 'them'
+  const p = config.plugin
+  const rebuild = config.rebuildSkill === null ? '' : ` Somebody who changed the source rebuilds ${them} with /${p}:${config.rebuildSkill}.`
+  return (
+    `${p} setup: ${list}, so the tools that need ${them} cannot run. To get ${them} back, uninstall the plugin with ` +
+    `\`claude plugin uninstall ${p} --scope <scope> --keep-data\` (--keep-data keeps its data folder), then install it again with ` +
+    `\`claude plugin install ${p} --scope <scope>\`, where <scope> is the scope it is installed in: user, project or local ` +
+    `(\`claude plugin list\` shows it). An update brings nothing back at the same version.${rebuild}`
+  )
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -561,26 +588,19 @@ export function installOutcome(
 
 // ---------------------------------------------------------------------------------------------------------------------
 // The machine (increment 5b): the pure parts of finding a Node and npm, and of the commands the wiring (register.ts)
-// runs. The texts the host rejects with were measured on Claude Code 2.1.332 (a probe session, 2026-11-28): a missing
-// path "$.fs.stat(<path>) failed: ENOENT"; a command that cannot start "$.process.run(<argv0>) failed to start:
-// ENOENT: ..."; one past its timeout "... aborted: still running after <n>ms".
+// runs. The text the host rejects a missing path with was measured on Claude Code 2.1.332 (a probe session, 2026-11-28):
+// "$.fs.stat(<path>) failed: ENOENT".
 
 /** The name of the config at the plugin root. */
 export const CONFIG_FILE = 'setup.config.json'
 
 /**
  * A rejection of $.fs that means the path is not there. Any other rejection is a refusal, which register.ts never takes
- * as missing: a bundle or a check file the host refuses would be rebuilt or reinstalled at every session start with
- * nothing fixed, so the setup stops with a line instead (TRDD-P0F9IGRW Plan v2 item 14, proposal 4).
+ * as missing: a check file the host refuses would be reinstalled at every session start with nothing fixed, and a
+ * bundle it refuses would be named as missing when it may be there, so the setup stops with a line instead (TRDD-P0F9IGRW
+ * Plan v2 item 14, proposal 4).
  */
 export const isMissing = (message: string): boolean => / failed: ENOENT$/.test(message)
-
-/**
- * A rejection of $.process.run that means the command never started, so the next command of a list may be tried. WHY
- * not any rejection: a command past its timeout also rejects, and a build that timed out must not be started again
- * under another name.
- */
-export const isNoStart = (message: string): boolean => / failed to start: /.test(message)
 
 /** The probe of scripts/find-node.sh without its module load, "<major> <ABI>" from one start (PROBE of bin/trddgrep.mjs). */
 export const NODE_PROBE = 'const v = process.versions; v.node.split(".")[0] + " " + v.modules'
@@ -724,16 +744,10 @@ export function manifestDepNames(text: string): string[] | null {
 }
 
 // The lines of the wiring. A config that cannot be used names no plugin, since the name is in the config.
-export const configLine = (file: string, why: string): string => `${MOD}: ${file} ${why}, so nothing was built or installed`
-export const machineLine = (why: string): string => `${MOD}: the machine could not be read (${why}), so nothing was built or installed`
-export const cwdLine = (why: string): string => `${MOD}: the session folder could not be read (${why}), so nothing was built or installed`
+export const configLine = (file: string, why: string): string => `${MOD}: ${file} ${why}, so nothing was checked or installed`
+export const machineLine = (why: string): string => `${MOD}: the machine could not be read (${why}), so nothing was checked or installed`
+export const cwdLine = (why: string): string => `${MOD}: the session folder could not be read (${why}), so nothing was checked or installed`
 export const lookLine = (config: SetupConfig, path: string, why: string, undone: string): string => `${config.plugin} setup: ${path} could not be checked (${why}), so ${undone}`
-
-/** The line when the build never finished: each command tried and its rejection (it could not start, or was still running at its timeout), and what is still missing. */
-export function buildStartLine(config: SetupConfig, tried: readonly { argv0: string; why: string }[], missingAfter: readonly string[]): string {
-  const still = missingAfter.length ? `; still missing: ${missingAfter.join(', ')}` : ''
-  return `${config.plugin} setup: ${config.build.script} could not be run (${tried.map((t) => `${t.argv0}: ${t.why}`).join('; ')})${still}`
-}
 
 export const manifestLine = (config: SetupConfig, file: string, why: string): string => `${config.plugin} setup: ${file} could not be read (${why}), so nothing was installed`
 export const lockFailLine = (config: SetupConfig, lockDir: string, why: string): string =>

@@ -1,18 +1,20 @@
-// plugin-setup wiring, increment 5b (TRDD-P0F9IGRW Plan v2 item 3): the I/O of the build and deps functions. It looks at
-// the machine and the files, runs the commands and writes the stamps; every decision and every text is in logic.ts.
+// plugin-setup wiring, increment 5b (TRDD-P0F9IGRW Plan v2 item 3): the I/O of the bundles and deps functions. It
+// looks at the machine and the files, runs the commands and writes the stamps; every decision and every text is in
+// logic.ts.
 // Its caller is start.ts (increment 5d), which hooks/index.ts runs at each session start and which owns each function's
 // switch (PRRD G58.1) and where the lines go (PRRD G59.1). rules-io.ts (increment 5c, the shims and rules) reuses its
 // Node search (findNode), its looks and its report shape.
 //
-// It takes over from scripts/ensure-deps.sh (deps) and adds the build. Every call goes through $: $.session.machine for
-// the platform, $.process.hookEnv for DATA and for the env the build and the install run with, $.env.get for PATH and the
-// Node folders, $.fs for files, and $.process.run with an argv, never through a shell. WHY no shell: the mod is a hooks
-// module so that it also runs on Windows without Git Bash, where the .sh hooks cannot; npm runs there as node.exe
-// npm-cli.js, since Windows starts npm.cmd only through cmd.exe.
+// It takes over from scripts/ensure-deps.sh (deps) and adds the check of the bundles, which runs nothing (TRDD-0IKZJBOO).
+// Every call goes through $: $.session.machine for the platform, $.process.hookEnv for DATA and for the env the install
+// runs with, $.env.get for PATH and the Node folders, $.fs for files, and $.process.run with an argv, never through a
+// shell. WHY no shell: the mod is a hooks module so that it also runs on Windows without Git Bash, where the .sh hooks
+// cannot; npm runs there as node.exe npm-cli.js, since Windows starts npm.cmd only through cmd.exe.
 // cspell:ignore sysname
-import type { EngineInterface, ProcessRunResult } from 'claude-code'
+import type { EngineInterface } from 'claude-code'
 
 import {
+  BUNDLES_STOPPED,
   CONFIG_FILE,
   DEPS_LOCK_FREE,
   DEPS_LOCK_TAKE,
@@ -21,9 +23,7 @@ import {
   LOCK_POLL_MS,
   NODE_PROBE,
   absolutePath,
-  buildDecision,
-  buildFailure,
-  buildStartLine,
+  bundlesDecision,
   bundlesFor,
   chooseNode,
   configLine,
@@ -36,7 +36,6 @@ import {
   fnmArgs,
   installOutcome,
   isMissing,
-  isNoStart,
   joinPath,
   lockFailLine,
   lockGiveUpLine,
@@ -59,20 +58,21 @@ import {
   stampValue,
   stepArgv,
   unlockLine,
+  type BundleState,
   type DepsDecision,
   type Platform,
   type ProbedNode,
   type SetupConfig,
 } from './logic'
 
-/** What a session start knows before build and deps run (loadSetup). */
+/** What a session start knows before bundles and deps run (loadSetup). */
 export type SetupContext = {
   root: string
   /** darwin, linux or win32; another system keeps POSIX paths and has no platform. */
   os: string
   platform: Platform | null
   config: SetupConfig
-  /** The hook env, which the build and the install steps run with; null when $.process.hookEnv rejected. */
+  /** The hook env, which the install steps run with; null when $.process.hookEnv rejected. */
   env: Record<string, string> | null
   /** DATA, the CLAUDE_PLUGIN_DATA of the hook env; null when it is not known. */
   data: string | null
@@ -82,10 +82,10 @@ export type SetupContext = {
 
 /** What one function did. */
 export type SetupReport = {
-  fn: 'build' | 'deps' | 'shims' | 'rules'
+  fn: 'bundles' | 'deps' | 'shims' | 'rules'
   /**
-   * build: off, unsupported, none, built or failed. deps: off, none, skip, refused, installed, failed or busy. shims and
-   * rules (rules-io.ts): off, skip, busy, none, updated or failed.
+   * bundles: off, unsupported, none, missing or failed. deps: off, none, skip, refused, installed, failed or busy. shims
+   * and rules (rules-io.ts): off, skip, busy, none, updated or failed.
    */
   outcome: string
   /** For the person: what failed or was left undone; empty when all went well or nothing was due. */
@@ -94,8 +94,8 @@ export type SetupReport = {
   detail: string[]
 }
 
-// $.process.run waits 30 s by default and ten minutes at most. A probe gets what bin/trddgrep.mjs gives it; the build
-// and an npm step get the most, since npm ci and the esbuild download of build_tools.py take minutes on a slow network.
+// $.process.run waits 30 s by default and ten minutes at most. A probe gets what bin/trddgrep.mjs gives it; an npm step
+// gets the most, since npm ci takes minutes on a slow network.
 const PROBE_TIMEOUT_MS = 15_000
 const LOCK_TIMEOUT_MS = 15_000
 const LONG_TIMEOUT_MS = 600_000
@@ -118,8 +118,9 @@ export async function look($: EngineInterface, path: string): Promise<Look> {
   }
 }
 
-/** A bundle counts when it is a regular file of at least one byte, as logic.ts buildDecision states. */
-const isBundle = (l: Look): boolean => l.kind === 'file' && l.size > 0
+/** What a look says about a bundle: only a regular file of at least one byte is there, as logic.ts BundleState states. */
+const bundleState = (l: Exclude<Look, { kind: 'refused' }>): BundleState =>
+  l.kind === 'missing' ? 'missing' : l.kind !== 'file' ? 'not a file' : l.size > 0 ? 'present' : 'empty'
 
 /** A file's text; null when it cannot be read. A stamp read so counts as no stamp; a manifest so is refused by depsDecision. */
 async function textOrNull($: EngineInterface, path: string): Promise<string | null> {
@@ -163,8 +164,8 @@ export async function homeOrNull($: EngineInterface): Promise<string | null> {
 
 /**
  * The platform, the session folder, the config at the plugin root, the hook env and DATA. ok false, with the line, when
- * the machine, the session folder or the config cannot be read: then neither function runs. A hook env that cannot be
- * made stops nothing here: deps then says that DATA is not known, and build runs with the host env alone.
+ * the machine, the session folder or the config cannot be read: then no function runs. A hook env that cannot be made
+ * stops nothing here: deps then says that DATA is not known, and the check of the bundles needs none.
  */
 export async function loadSetup($: EngineInterface): Promise<{ ok: true; ctx: SetupContext } | { ok: false; line: string }> {
   const root = $.plugin.root
@@ -201,54 +202,34 @@ export async function loadSetup($: EngineInterface): Promise<{ ok: true; ctx: Se
   try {
     env = await $.process.hookEnv()
   } catch {
-    // It rejects when it cannot make DATA: deps then says the data dir is not known, and build runs with the host env.
+    // It rejects when it cannot make DATA: deps then says the data dir is not known; the check of the bundles needs none.
   }
   const data = env !== null && env.CLAUDE_PLUGIN_DATA ? env.CLAUDE_PLUGIN_DATA : null
   return { ok: true, ctx: { root, os, platform, config: parsed.config, env, data, cwd } }
 }
 
 /**
- * build: runs the build script only when a bundle declared for this platform is missing, with the hook env, then looks
- * at the bundles again. While every bundle is there it starts nothing: no Python, no npm, no esbuild.
+ * bundles: looks at each bundle declared for this platform and names those that are not there, with the way to get them
+ * back. It starts no process in any case (logic.ts bundlesDecision says why).
  */
-export async function runBuild($: EngineInterface, ctx: SetupContext, enabled: boolean): Promise<SetupReport> {
-  const report = reporter('build')
+export async function runBundles($: EngineInterface, ctx: SetupContext, enabled: boolean): Promise<SetupReport> {
+  const report = reporter('bundles')
   // WHY before any look: a function that is switched off makes no call at all.
   if (!enabled) return report('off')
   const { config, os, platform, root } = ctx
-  const bundles = platform === null ? [] : (bundlesFor(config, platform) ?? [])
-  const present = new Set<string>()
-  for (const rel of bundles) {
+  const states = new Map<string, BundleState>()
+  for (const rel of platform === null ? [] : (bundlesFor(config, platform) ?? [])) {
     const l = await look($, joinPath(os, root, rel))
-    // WHY a refusal stops (TRDD-P0F9IGRW Plan v2 item 14): counted as missing, a bundle the host refuses would be rebuilt
-    // at every session start and still be reported missing.
-    if (l.kind === 'refused') return report('failed', [lookLine(config, rel, l.why, 'nothing was built')])
-    if (isBundle(l)) present.add(rel)
+    // WHY a refusal stops (TRDD-P0F9IGRW Plan v2 item 14): a bundle the host refuses to show may be there, so it is named
+    // as not checked, never as missing.
+    if (l.kind === 'refused') return report('failed', [lookLine(config, rel, l.why, BUNDLES_STOPPED)])
+    states.set(rel, bundleState(l))
   }
-  const decision = buildDecision({ config, enabled, platform, root, present })
+  const decision = bundlesDecision({ config, enabled, platform, states })
   if (decision.kind === 'off') return report('off')
   if (decision.kind === 'unsupported') return report('unsupported', [decision.line])
   if (decision.kind === 'none') return report('none', [], [`every bundle is present: ${decision.bundles.join(', ')}`])
-  // With no hook env (hookEnv rejected) the build still runs, with the host env alone, as build_tools.py runs when it is
-  // started by hand.
-  const tried: { argv0: string; why: string }[] = []
-  let ran: ProcessRunResult | null = null
-  for (const argv of decision.commands) {
-    try {
-      ran = await $.process.run(argv, ctx.env === null ? { cwd: root, timeoutMs: LONG_TIMEOUT_MS } : { cwd: root, env: ctx.env, timeoutMs: LONG_TIMEOUT_MS })
-      break
-    } catch (error) {
-      tried.push({ argv0: argv[0] ?? '', why: why(error) })
-      // Only a command that never started gives way to the next one: a build past its timeout is not started again.
-      if (!isNoStart(why(error))) break
-    }
-  }
-  const missingAfter: string[] = []
-  for (const rel of bundles) if (!isBundle(await look($, joinPath(os, root, rel)))) missingAfter.push(rel)
-  if (ran === null) return report('failed', [buildStartLine(config, tried, missingAfter)])
-  const line = buildFailure(config, ran.exitCode, missingAfter)
-  if (line !== null) return report('failed', [line], ran.stderr === '' ? [] : [ran.stderr])
-  return report('built', [], [`built: ${decision.missing.join(', ')}`])
+  return report('missing', [decision.line])
 }
 
 /** A probed Node, or null when the path is no file, cannot start, or does not answer the probe (find-node.sh skips it so). */

@@ -1,9 +1,9 @@
-// Wiring tests of the plugin-setup I/O of the build and deps functions (hooks/plugin-setup/register.ts, TRDD-P0F9IGRW
+// Wiring tests of the plugin-setup I/O of the bundles and deps functions (hooks/plugin-setup/register.ts, TRDD-P0F9IGRW
 // increments 5b and 5d). Each test starts a session through hooks/index.ts, which runs the setup on a timer
 // (hooks/plugin-setup/start.ts), lets the setup run to its end (./plugin-setup-world.ts fire), and reads what the setup
 // asked of the host: every $.process.run (argv, cwd, env, timeout), every $.fs.write, and its ui.log lines. The shims and
 // the rules are switched off here; plugin-setup-rules-io.test.ts tests them. Each logs assertion writes the lines as
-// the setup reports them ("build: none", the report's lines), and seen() turns them into what index.ts logs.
+// the setup reports them ("bundles: none", the report's lines), and seen() turns them into what index.ts logs.
 //
 // Nothing on disk is touched and nothing runs: the kit answers every $ call with the stubs below, so DATA is a path in
 // this file's own maps, and the win32 tests check argv shapes only (nothing ran on Windows). The rejections the stubs
@@ -52,11 +52,19 @@ const PID = '4242'
 const HOOK_ENV = { CLAUDE_PLUGIN_DATA: DATA, CLAUDE_PROJECT_DIR: '/work', CLAUDE_CODE_SESSION_ID: 'sess-1', CLAUDE_PID: PID }
 const LONG = 600_000
 const SHORT = 15_000
+// The way back that the line for a bundle that is not there gives (TRDD-0IKZJBOO Design 6 and 7), and its last sentence,
+// written out; the line for trddgrep.mjs missing, which most rows here see.
+const WAY_BACK =
+  'uninstall the plugin with `claude plugin uninstall 3-pillars-tasks-management --scope <scope> --keep-data` (--keep-data keeps its data folder), ' +
+  'then install it again with `claude plugin install 3-pillars-tasks-management --scope <scope>`, where <scope> is the scope it is installed in: user, project or local ' +
+  '(`claude plugin list` shows it). An update brings nothing back at the same version.'
+const REBUILD = ' Somebody who changed the source rebuilds it with /3-pillars-tasks-management:rebuild-binaries.'
+const TRDD_LINE = `${PLUGIN} setup: bin/lib/trddgrep.mjs is missing, so the tools that need it cannot run. To get it back, ${WAY_BACK}${REBUILD}`
 const CONFIG = {
-  schema: 1,
+  schema: 2,
   plugin: PLUGIN,
   bundles: { '*': BUNDLES },
-  build: { script: 'scripts/build_tools.py', args: [] },
+  rebuildSkill: 'rebuild-binaries',
   deps: {
     manifests: ['package.json', 'package-lock.json'],
     packages: [{ name: 'better-sqlite3', check: 'node_modules/better-sqlite3/build/Release/better_sqlite3.node' }],
@@ -100,7 +108,7 @@ type World = SetupHost & {
   cwd: string | { deny: string }
   native: string
   abi: string
-  /** Answers a command that is neither a probe nor a lock script: the build, and the step the step runner starts. */
+  /** Answers a command that is neither a probe nor a lock script: the step the step runner starts. */
   answer: (w: World, argv: string[]) => Answer
   /** At this take of the lock the lock is gone and the ABI stamp current: the session it waited for finished the install. */
   holderDoneAt: number
@@ -144,13 +152,8 @@ function pathOf(w: World, e: { path: unknown }): string {
 const missing = (path: string): { deny: string } => ({ deny: `${path} failed: ENOENT` })
 const ran = (exitCode: number, stdout = '', stderr = ''): { value: Record<string, unknown> } => ({ value: { exitCode, stdout, stderr, isStdoutTruncated: false, isStderrTruncated: false } })
 
-/** The build restores every bundle; npm exits 0, and its install step builds the native module. */
+/** npm exits 0, and its install step builds the native module. */
 function defaultAnswer(w: World, argv: string[]): Answer {
-  const head = argv[0] ?? ''
-  if (head === 'python3' || head === 'py' || head === 'python') {
-    for (const b of BUNDLES) w.rootFiles.set(b, 'bundle')
-    return { exitCode: 0 }
-  }
   if (argv.includes('install')) w.files.set(w.native, 'module')
   return { exitCode: 0 }
 }
@@ -184,7 +187,7 @@ function world(on: any): World {
     logs: [],
     said: [],
     frame: [],
-    // WHY the shims and the rules off: this file tests the build and deps; plugin-setup-rules-io.test.ts tests those two.
+    // WHY the shims and the rules off: this file tests the bundles and deps; plugin-setup-rules-io.test.ts tests those two.
     off: new Set(['plugin-setup.shims', 'plugin-setup.rules']),
     clock: mock.clock(on, { now: NOW }),
   }
@@ -275,34 +278,43 @@ function world(on: any): World {
 const argvs = (w: World): string[][] => w.runs.map((r) => r.argv)
 const quick = (argv: string[]): Run => ({ argv, cwd: undefined, env: undefined, timeoutMs: SHORT })
 
-test('every bundle present and the extra dependencies current: the Node probe is the only command, nothing is written', SLOW, async ($, on) => {
+test('every bundle present and the extra dependencies current: the Node probe is the only command, nothing is written, and no line reaches the person', SLOW, async ($, on) => {
   const w = world(on)
   await fire($, w)
   expect(w.logs).toEqual(seen(w, [
-    'build: none',
+    'bundles: none',
     'detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs',
     'deps: none',
     'detail: the extra dependencies are up to date',
   ]))
+  expect(w.said.filter((line) => line.to !== 'debug')).toEqual([])
   expect(w.runs).toEqual([quick([NODE, '-p', PROBE])])
   expect(w.writes).toEqual([])
 })
 
-test('one run as hooks/index.ts logs it: build, shims, rules, deps in that order; the outcomes, the detail and the end to the debug log alone; the report lines to the transcript', SLOW, async ($, on) => {
+test('one run as hooks/index.ts logs it: bundles, shims, rules, deps in that order; the outcomes, the detail and the end to the debug log alone; the report lines to the transcript', SLOW, async ($, on) => {
   const w = world(on)
   w.rootFiles.delete('bin/lib/trddgrep.mjs')
-  w.answer = () => ({ exitCode: 1, stderr: 'esbuild: boom' })
+  w.rootFiles.set('bin/lib/specgrep.mjs', '')
   await fire($, w)
   expect(w.said).toEqual([
-    { text: 'plugin-setup: build: failed', to: 'debug' },
-    { text: `${PLUGIN} setup: scripts/build_tools.py exited 1; still missing: bin/lib/trddgrep.mjs`, to: 'transcript' },
-    { text: 'plugin-setup: detail: esbuild: boom', to: 'debug' },
+    { text: 'plugin-setup: bundles: missing', to: 'debug' },
+    {
+      text:
+        '3-pillars-tasks-management setup: bin/lib/specgrep.mjs is empty and bin/lib/trddgrep.mjs is missing, so the tools that need them cannot run. ' +
+        'To get them back, uninstall the plugin with `claude plugin uninstall 3-pillars-tasks-management --scope <scope> --keep-data` (--keep-data keeps its data folder), ' +
+        'then install it again with `claude plugin install 3-pillars-tasks-management --scope <scope>`, where <scope> is the scope it is installed in: user, project or local ' +
+        '(`claude plugin list` shows it). An update brings nothing back at the same version. ' +
+        'Somebody who changed the source rebuilds them with /3-pillars-tasks-management:rebuild-binaries.',
+      to: 'transcript',
+    },
     { text: 'plugin-setup: shims: off', to: 'debug' },
     { text: 'plugin-setup: rules: off', to: 'debug' },
     { text: 'plugin-setup: deps: none', to: 'debug' },
     { text: 'plugin-setup: detail: the extra dependencies are up to date', to: 'debug' },
     { text: 'plugin-setup: done', to: 'debug' },
   ])
+  expect(w.runs).toEqual([quick([NODE, '-p', PROBE])])
 })
 
 // WHY written out raw (TRDD-MHNCNW1W): seen() masks the expected lines with the debug log's own mask, so a mask that hid
@@ -315,7 +327,7 @@ test('a line that names the home folder shows it as ~, and the home of another u
   w.answer = (w, argv) => (argv[1] === 'ci' ? { exitCode: 1, stderr: 'npm ERR! log in /home/u/.npm/_logs/debug-0.log; config /home/u2/.npmrc' } : defaultAnswer(w, argv))
   await fire($, w)
   expect(w.said).toEqual([
-    { text: 'plugin-setup: build: none', to: 'debug' },
+    { text: 'plugin-setup: bundles: none', to: 'debug' },
     { text: 'plugin-setup: detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs', to: 'debug' },
     { text: 'plugin-setup: shims: off', to: 'debug' },
     { text: 'plugin-setup: rules: off', to: 'debug' },
@@ -353,15 +365,15 @@ test('a session that is not interactive (claude -p, the SDK) runs the setup insi
   await $.session.start({ surface: 'terminal', isInteractive: false, cwd: '/work' })
   // No settle and no move of the clock: the start itself awaited the whole run.
   expect(w.said.map((line) => line.text)).toEqual([
-    'plugin-setup: build: built',
-    'plugin-setup: detail: built: bin/lib/trddgrep.mjs',
+    'plugin-setup: bundles: missing',
+    TRDD_LINE,
     'plugin-setup: shims: off',
     'plugin-setup: rules: off',
     'plugin-setup: deps: none',
     'plugin-setup: detail: the extra dependencies are up to date',
     'plugin-setup: done',
   ])
-  expect(argvs(w)).toEqual([['python3', `${w.root}/scripts/build_tools.py`], [NODE, '-p', PROBE]])
+  expect(argvs(w)).toEqual([[NODE, '-p', PROBE]])
 })
 
 test('an interactive session gets the setup on a timer: its start returns before any of the setup ran', SLOW, async ($, on) => {
@@ -372,81 +384,109 @@ test('an interactive session gets the setup on a timer: its start returns before
   expect(w.runs).toEqual([])
   await untilDone(w, 0)
   expect(w.said.at(-1)).toEqual({ text: 'plugin-setup: done', to: 'debug' })
-  expect(argvs(w)).toEqual([['python3', `${w.root}/scripts/build_tools.py`], [NODE, '-p', PROBE]])
+  expect(argvs(w)).toEqual([[NODE, '-p', PROBE]])
 })
 
-test('a missing bundle runs build_tools.py with the hook env', SLOW, async ($, on) => {
+// WHY (TRDD-0IKZJBOO): users never compile (USER, 2026-12-03), and the build script this function ran could download a
+// build library at a session start. deps is switched off here, since its Node probe is a process too: each start below
+// then runs the bundles function alone, and not one process may start in any of them.
+test('the bundles function starts no process in any case: missing, empty, a folder, refused, all there, no hook env, another system', SLOW, async ($, on) => {
+  const w = world(on)
+  w.off.add('plugin-setup.deps')
+  w.rootFiles.delete('bin/lib/trddgrep.mjs')
+  await fire($, w)
+  w.rootFiles.set('bin/lib/trddgrep.mjs', '')
+  await fire($, w)
+  w.rootFiles.delete('bin/lib/trddgrep.mjs')
+  w.dirs.set(`${w.root}/bin/lib/trddgrep.mjs`, NOW)
+  await fire($, w)
+  w.dirs.clear()
+  w.refuse = (w, path) => (relOf(w, path) === 'bin/lib/trddgrep.mjs' ? 'EACCES: permission denied' : undefined)
+  await fire($, w)
+  w.refuse = () => undefined
+  w.rootFiles.set('bin/lib/trddgrep.mjs', 'bundle')
+  await fire($, w)
+  w.hookEnv = { deny: 'cannot make the data dir' }
+  w.rootFiles.delete('bin/lib/trddgrep.mjs')
+  await fire($, w)
+  w.machine = { sysname: 'FreeBSD', machine: 'amd64' }
+  await fire($, w)
+  // The processes first: on the code that ran build_tools.py this is the assertion that fails.
+  expect(w.runs).toEqual([])
+  expect(w.writes).toEqual([])
+  expect(w.said.filter((line) => line.text.startsWith('plugin-setup: bundles: ')).map((line) => line.text)).toEqual([
+    'plugin-setup: bundles: missing',
+    'plugin-setup: bundles: missing',
+    'plugin-setup: bundles: missing',
+    'plugin-setup: bundles: failed',
+    'plugin-setup: bundles: none',
+    'plugin-setup: bundles: missing',
+    'plugin-setup: bundles: unsupported',
+  ])
+})
+
+test('a missing bundle is named with the way to get it back, and nothing is run for it', SLOW, async ($, on) => {
   const w = world(on)
   w.rootFiles.delete('bin/lib/trddgrep.mjs')
   await fire($, w)
   expect(w.root).toMatch(/^\/./)
-  expect(w.logs).toEqual(seen(w, [
-    'build: built',
-    'detail: built: bin/lib/trddgrep.mjs',
-    'deps: none',
-    'detail: the extra dependencies are up to date',
-  ]))
-  expect(w.runs).toEqual([
-    { argv: ['python3', `${w.root}/scripts/build_tools.py`], cwd: w.root, env: { ...HOOK_ENV, CLAUDE_PLUGIN_ROOT: w.root }, timeoutMs: LONG },
-    quick([NODE, '-p', PROBE]),
-  ])
+  expect(w.logs).toEqual(seen(w, ['bundles: missing', TRDD_LINE, 'deps: none', 'detail: the extra dependencies are up to date']))
+  expect(w.said.filter((line) => line.to !== 'debug')).toEqual([{ text: TRDD_LINE, to: 'transcript' }])
+  expect(w.runs).toEqual([quick([NODE, '-p', PROBE])])
 })
 
-test('an empty bundle counts as missing, so the build runs for it alone', SLOW, async ($, on) => {
+test('an empty bundle is named as empty', SLOW, async ($, on) => {
   const w = world(on)
   w.rootFiles.set('bin/lib/specgrep.mjs', '')
   await fire($, w)
   expect(w.logs).toEqual(seen(w, [
-    'build: built',
-    'detail: built: bin/lib/specgrep.mjs',
-    'deps: none',
-    'detail: the extra dependencies are up to date',
-  ]))
-  expect(argvs(w)).toEqual([
-    ['python3', `${w.root}/scripts/build_tools.py`],
-    [NODE, '-p', PROBE],
-  ])
-})
-
-test('a build that exits 1 and leaves a bundle missing says so', SLOW, async ($, on) => {
-  const w = world(on)
-  w.rootFiles.delete('bin/lib/trddgrep.mjs')
-  w.answer = () => ({ exitCode: 1, stderr: 'esbuild: boom' })
-  await fire($, w)
-  expect(w.logs).toEqual(seen(w, [
-    'build: failed',
-    `${PLUGIN} setup: scripts/build_tools.py exited 1; still missing: bin/lib/trddgrep.mjs`,
-    'detail: esbuild: boom',
-    'deps: none',
-    'detail: the extra dependencies are up to date',
-  ]))
-})
-
-test('a bundle the host refuses to look at stops the build with a line: nothing is built', SLOW, async ($, on) => {
-  const w = world(on)
-  w.refuse = (w, path) => (relOf(w, path) === 'bin/lib/card-graph.mjs' ? 'EACCES: permission denied' : undefined)
-  await fire($, w)
-  expect(w.logs).toEqual(seen(w, [
-    'build: failed',
-    `${PLUGIN} setup: bin/lib/card-graph.mjs could not be checked (${PLUGIN}: $.fs.stat: EACCES: permission denied), so nothing was built`,
+    'bundles: missing',
+    `${PLUGIN} setup: bin/lib/specgrep.mjs is empty, so the tools that need it cannot run. To get it back, ${WAY_BACK}${REBUILD}`,
     'deps: none',
     'detail: the extra dependencies are up to date',
   ]))
   expect(argvs(w)).toEqual([[NODE, '-p', PROBE]])
 })
 
-test('when the hook env cannot be made the build still runs, with the host env alone, and deps says DATA is not known', SLOW, async ($, on) => {
+test('a bundle the host refuses to look at stops the check with a line: nothing is run', SLOW, async ($, on) => {
+  const w = world(on)
+  w.refuse = (w, path) => (relOf(w, path) === 'bin/lib/card-graph.mjs' ? 'EACCES: permission denied' : undefined)
+  await fire($, w)
+  expect(w.logs).toEqual(seen(w, [
+    'bundles: failed',
+    `${PLUGIN} setup: bin/lib/card-graph.mjs could not be checked (${PLUGIN}: $.fs.stat: EACCES: permission denied), so the check of the bundles stopped there`,
+    'deps: none',
+    'detail: the extra dependencies are up to date',
+  ]))
+  expect(argvs(w)).toEqual([[NODE, '-p', PROBE]])
+})
+
+test('a platform the config declares no bundle for is said, and nothing is looked at for it', SLOW, async ($, on) => {
+  const w = world(on)
+  w.rootFiles.set('setup.config.json', JSON.stringify({ ...CONFIG, bundles: { 'win32-x64': BUNDLES } }))
+  w.rootFiles.delete('bin/lib/trddgrep.mjs')
+  await fire($, w)
+  expect(w.logs).toEqual(seen(w, [
+    'bundles: unsupported',
+    `${PLUGIN} setup: the setup config declares no bundle for darwin-arm64, so none was checked`,
+    'deps: none',
+    'detail: the extra dependencies are up to date',
+  ]))
+  expect(argvs(w)).toEqual([[NODE, '-p', PROBE]])
+})
+
+test('when the hook env cannot be made the bundles are still checked, and deps says DATA is not known', SLOW, async ($, on) => {
   const w = world(on)
   w.hookEnv = { deny: 'cannot make the data dir' }
   w.rootFiles.delete('bin/lib/trddgrep.mjs')
   await fire($, w)
   expect(w.logs).toEqual(seen(w, [
-    'build: built',
-    'detail: built: bin/lib/trddgrep.mjs',
+    'bundles: missing',
+    TRDD_LINE,
     'deps: skip',
     `${PLUGIN} setup: the plugin data dir is not known, so the extra dependencies were not installed`,
   ]))
-  expect(w.runs).toEqual([{ argv: ['python3', `${w.root}/scripts/build_tools.py`], cwd: w.root, env: undefined, timeoutMs: LONG }])
+  expect(w.runs).toEqual([])
 })
 
 test('a Node ABI change installs with the picked Node first on PATH, stamps, and frees the lock', SLOW, async ($, on) => {
@@ -454,7 +494,7 @@ test('a Node ABI change installs with the picked Node first on PATH, stamps, and
   w.files.set(ABI, '127\n')
   await fire($, w)
   expect(w.logs).toEqual(seen(w, [
-    'build: none',
+    'bundles: none',
     'detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs',
     'deps: installed',
     `detail: installed with ${NODE} (Node ABI 147): Node ABI 127 -> 147`,
@@ -481,7 +521,7 @@ test('a manifest change installs', SLOW, async ($, on) => {
   w.files.set(SRC, '1 1\n')
   await fire($, w)
   expect(w.logs).toEqual(seen(w, [
-    'build: none',
+    'bundles: none',
     'detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs',
     'deps: installed',
     `detail: installed with ${NODE} (Node ABI 147): the manifests changed`,
@@ -505,7 +545,7 @@ test('the stamped Node is picked over the one first on PATH, so the PATH change 
   w.files.set(ABI, '127\n')
   await fire($, w)
   expect(w.logs).toEqual(seen(w, [
-    'build: none',
+    'bundles: none',
     'detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs',
     'deps: none',
     'detail: the extra dependencies are up to date',
@@ -523,7 +563,7 @@ test('a failed npm step stamps nothing and still frees the lock', SLOW, async ($
   w.answer = (w, argv) => (argv[1] === 'ci' ? { exitCode: 1, stderr: 'npm ERR! network' } : defaultAnswer(w, argv))
   await fire($, w)
   expect(w.logs).toEqual(seen(w, [
-    'build: none',
+    'bundles: none',
     'detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs',
     'deps: failed',
     `${PLUGIN} setup: \`npm ci --omit=dev --silent\` exited 1; better-sqlite3 not installed, and the next session tries again`,
@@ -548,7 +588,7 @@ test('an interactive session waits 60 s for a lock another session holds, then g
   w.dirs.set(LOCK, NOW - 5_000)
   await fire($, w)
   expect(w.logs).toEqual(seen(w, [
-    'build: none',
+    'bundles: none',
     'detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs',
     'deps: busy',
     `${PLUGIN} setup: another install holds ${LOCK} for over 60 s; the extra dependencies were not installed this session`,
@@ -571,7 +611,7 @@ test('a session that is not interactive waits 5 s at most for a lock another ses
   await untilDone(w, 0)
   await started
   expect(w.logs).toEqual(seen(w, [
-    'build: none',
+    'bundles: none',
     'detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs',
     'deps: busy',
     `${PLUGIN} setup: another install holds ${LOCK} for over 5 s, the longest a session that is not interactive waits for it; the extra dependencies were not installed this session`,
@@ -591,7 +631,7 @@ test('a lock older than 10 minutes with no owner record is broken by the take, t
   w.stale = 'no owner record of this folder, 660 s old'
   await fire($, w)
   expect(w.logs).toEqual(seen(w, [
-    'build: none',
+    'bundles: none',
     'detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs',
     'deps: installed',
     `detail: installed with ${NODE} (Node ABI 147): Node ABI 127 -> 147`,
@@ -613,7 +653,7 @@ test('a lock whose session and step runner no longer run is broken by the first 
   w.stale = 'pid 777 and its step are not running'
   await fire($, w)
   expect(w.logs).toEqual(seen(w, [
-    'build: none',
+    'bundles: none',
     'detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs',
     'deps: installed',
     `detail: installed with ${NODE} (Node ABI 147): Node ABI 127 -> 147`,
@@ -629,7 +669,7 @@ test('a step runner that finds the lock taken by another session stops deps with
   w.lost = true
   await fire($, w)
   expect(w.logs).toEqual(seen(w, [
-    'build: none',
+    'bundles: none',
     'detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs',
     'deps: failed',
     `${PLUGIN} setup: the install lock ${LOCK} no longer held the token of this session, so the extra dependencies were left to the session that holds it`,
@@ -651,7 +691,7 @@ test('a lock that cannot be freed after an install adds a line naming it to the 
   w.freeFails = `EACCES: permission denied, rmdir '${LOCK}'`
   await fire($, w)
   expect(w.logs).toEqual(seen(w, [
-    'build: none',
+    'bundles: none',
     'detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs',
     'deps: installed',
     `${PLUGIN} setup: the install lock ${LOCK} could not be removed (EACCES: permission denied, rmdir '${LOCK}'); a session 10 minutes after it was taken breaks it`,
@@ -667,7 +707,7 @@ test('when the session it waited for finished the install, nothing is installed 
   w.holderDoneAt = 3
   await fire($, w)
   expect(w.logs).toEqual(seen(w, [
-    'build: none',
+    'bundles: none',
     'detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs',
     'deps: none',
     'detail: another session installed them while this one waited: the extra dependencies are up to date',
@@ -684,7 +724,7 @@ test('with no Node 22-26 nothing is installed', SLOW, async ($, on) => {
   w.files.set(ABI, '127\n')
   await fire($, w)
   expect(w.logs).toEqual(seen(w, [
-    'build: none',
+    'bundles: none',
     'detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs',
     'deps: skip',
     `${PLUGIN} setup: no Node 22-26 was found, so the extra dependencies were not installed`,
@@ -698,7 +738,7 @@ test('with no npm beside the Node or on PATH nothing is installed', SLOW, async 
   w.files.set(ABI, '127\n')
   await fire($, w)
   expect(w.logs).toEqual(seen(w, [
-    'build: none',
+    'bundles: none',
     'detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs',
     'deps: skip',
     `${PLUGIN} setup: npm was not found, so the extra dependencies were not installed (Node ABI 127 -> 147)`,
@@ -711,7 +751,7 @@ test('a package.json that lists an undeclared package is refused before any Node
   w.rootFiles.set('package.json', '{"name":"fixture","dependencies":{"better-sqlite3":"12.11.1","left-pad":"1.3.0"}}\n')
   await fire($, w)
   expect(w.logs).toEqual(seen(w, [
-    'build: none',
+    'bundles: none',
     'detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs',
     'deps: refused',
     `${PLUGIN} setup: package.json lists left-pad, which the setup config does not declare; nothing was installed`,
@@ -724,7 +764,7 @@ test('a check file the host refuses to look at stops deps with a line before any
   w.refuse = (w, path) => (path === NATIVE ? 'EACCES: permission denied' : undefined)
   await fire($, w)
   expect(w.logs).toEqual(seen(w, [
-    'build: none',
+    'bundles: none',
     'detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs',
     'deps: failed',
     `${PLUGIN} setup: ${NATIVE} could not be checked (${PLUGIN}: $.fs.stat: EACCES: permission denied), so nothing was installed`,
@@ -740,7 +780,7 @@ test('a lock the take script cannot look at stops deps with the reason, and the 
   w.takeFails = `EACCES: permission denied, stat '${LOCK}'`
   await fire($, w)
   expect(w.logs).toEqual(seen(w, [
-    'build: none',
+    'bundles: none',
     'detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs',
     'deps: failed',
     `${PLUGIN} setup: the install lock ${LOCK} could not be taken (EACCES: permission denied, stat '${LOCK}'); the extra dependencies were not installed this session`,
@@ -758,7 +798,7 @@ test('a check file refused after the lock is taken stops deps with a line, and t
   w.refuse = (w, path) => (path === NATIVE && w.takes > 0 ? 'EACCES: permission denied' : undefined)
   await fire($, w)
   expect(w.logs).toEqual(seen(w, [
-    'build: none',
+    'bundles: none',
     'detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs',
     'deps: failed',
     `${PLUGIN} setup: ${NATIVE} could not be checked (${PLUGIN}: $.fs.stat: EACCES: permission denied), so nothing was installed`,
@@ -778,7 +818,7 @@ test('a check file refused after the install stops deps with a line, nothing is 
   w.refuse = (w, path) => (path === NATIVE && w.runs.some((r) => r.argv.includes('ci')) ? 'EACCES: permission denied' : undefined)
   await fire($, w)
   expect(w.logs).toEqual(seen(w, [
-    'build: none',
+    'bundles: none',
     'detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs',
     'deps: failed',
     `${PLUGIN} setup: ${NATIVE} could not be checked (${PLUGIN}: $.fs.stat: EACCES: permission denied), so nothing was installed`,
@@ -801,7 +841,7 @@ test('a failed step and a check file refused after it: both lines are said, the 
   w.refuse = (w, path) => (path === NATIVE && w.runs.some((r) => r.argv.includes('ci')) ? 'EACCES: permission denied' : undefined)
   await fire($, w)
   expect(w.logs).toEqual(seen(w, [
-    'build: none',
+    'bundles: none',
     'detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs',
     'deps: failed',
     `${PLUGIN} setup: \`npm ci --omit=dev --silent\` exited 1; better-sqlite3 not installed, and the next session tries again`,
@@ -824,7 +864,7 @@ test('a relative PATH entry is searched from the session folder, as command -v s
   w.nodes.set('/work/bin/node', '26 147')
   await fire($, w)
   expect(w.logs).toEqual(seen(w, [
-    'build: none',
+    'bundles: none',
     'detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs',
     'deps: none',
     'detail: the extra dependencies are up to date',
@@ -839,7 +879,7 @@ test('a Node found through a relative PATH entry runs by its absolute path, and 
   w.files.delete(ABI)
   await fire($, w)
   expect(w.logs).toEqual(seen(w, [
-    'build: none',
+    'bundles: none',
     'detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs',
     'deps: installed',
     'detail: installed with /work/bin/node (Node ABI 147): no Node ABI stamp (now 147)',
@@ -863,7 +903,7 @@ test('an empty PATH entry (a::b) is the session folder, as command -v reads it, 
   w.nodes.set('/work/node', '26 147')
   await fire($, w)
   expect(w.logs).toEqual(seen(w, [
-    'build: none',
+    'bundles: none',
     'detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs',
     'deps: none',
     'detail: the extra dependencies are up to date',
@@ -879,7 +919,7 @@ test('THREEP_NODE_CANDIDATES replaces the fixed Node candidates, as find-node.sh
   w.files.set(ABI, '127\n')
   await fire($, w)
   expect(w.logs).toEqual(seen(w, [
-    'build: none',
+    'bundles: none',
     'detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs',
     'deps: none',
     'detail: the extra dependencies are up to date',
@@ -897,7 +937,7 @@ test('a relative THREEP_NODE_CANDIDATES entry is made absolute from the session 
   w.files.set(ABI, '127\n')
   await fire($, w)
   expect(w.logs).toEqual(seen(w, [
-    'build: none',
+    'bundles: none',
     'detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs',
     'deps: none',
     'detail: the extra dependencies are up to date',
@@ -909,9 +949,9 @@ test('a relative THREEP_NODE_CANDIDATES entry is made absolute from the session 
 })
 test('a setup config that is not valid stops both functions', SLOW, async ($, on) => {
   const w = world(on)
-  w.rootFiles.set('setup.config.json', JSON.stringify({ ...CONFIG, schema: 2 }))
+  w.rootFiles.set('setup.config.json', JSON.stringify({ ...CONFIG, schema: 1 }))
   await fire($, w)
-  expect(w.logs).toEqual(seen(w, [`plugin-setup: ${w.root}/setup.config.json is not a valid setup config: the config schema must be 1, so nothing was built or installed`]))
+  expect(w.logs).toEqual(seen(w, [`plugin-setup: ${w.root}/setup.config.json is not a valid setup config: the config schema must be 2, so nothing was checked or installed`]))
   expect(w.runs).toEqual([])
 })
 
@@ -919,7 +959,7 @@ test('a session folder that cannot be read stops both functions', SLOW, async ($
   const w = world(on)
   w.cwd = { deny: 'no session folder' }
   await fire($, w)
-  expect(w.logs).toEqual(seen(w, [`plugin-setup: the session folder could not be read (${PLUGIN}: $.session.cwd: no session folder), so nothing was built or installed`]))
+  expect(w.logs).toEqual(seen(w, [`plugin-setup: the session folder could not be read (${PLUGIN}: $.session.cwd: no session folder), so nothing was checked or installed`]))
   expect(w.runs).toEqual([])
 })
 
@@ -944,41 +984,26 @@ function winWorld(on: any): World {
   return w
 }
 
-test('on win32 python runs only after py -3 could not start, and npm runs as node.exe npm-cli.js, never a .cmd', SLOW, async ($, on) => {
+test('on win32 a missing bundle starts no process, and npm runs as node.exe npm-cli.js, never a .cmd', SLOW, async ($, on) => {
   const w = winWorld(on)
-  w.answer = (w, argv) => (argv[0] === 'py' ? { deny: '$.process.run(py) failed to start: ENOENT: Executable not found in $PATH: "py"' } : defaultAnswer(w, argv))
   await fire($, w)
-  const script = `${w.root}\\scripts\\build_tools.py`
   const lock = `${WIN_DATA}\\.install.lock`
   const env = { ...HOOK_ENV, CLAUDE_PLUGIN_DATA: WIN_DATA, CLAUDE_PLUGIN_ROOT: w.root, PATH: `C:\\Program Files\\nodejs;${WIN_PATH}` }
   expect(w.logs).toEqual(seen(w, [
-    'build: built',
-    'detail: built: bin/lib/trddgrep.mjs',
+    'bundles: missing',
+    TRDD_LINE,
     'deps: installed',
     `detail: installed with ${WIN_NODE} (Node ABI 127): better-sqlite3 is not installed; no Node ABI stamp (now 127); no manifest stamp`,
   ]))
   expect(argvs(w)).toEqual([
-    ['py', '-3', script],
-    ['python', script],
     [WIN_NODE, '-p', PROBE],
     [WIN_NODE, '-e', 'TAKE', lock, PID, '600000'],
     [WIN_NODE, '-e', 'RUN', lock, TOKEN, WIN_NODE, WIN_NPM_CLI, 'ci', '--omit=dev', '--silent'],
     [WIN_NODE, '-e', 'RUN', lock, TOKEN, WIN_NODE, WIN_NPM_CLI, 'run', 'install', '--silent'],
     [WIN_NODE, '-e', 'FREE', lock, TOKEN],
   ])
-  expect(w.runs[4]).toEqual({ argv: [WIN_NODE, '-e', 'RUN', lock, TOKEN, WIN_NODE, WIN_NPM_CLI, 'ci', '--omit=dev', '--silent'], cwd: WIN_DATA, env, timeoutMs: LONG })
-  expect(w.runs[5]?.cwd).toBe(`${WIN_DATA}\\node_modules\\better-sqlite3`)
+  expect(w.runs[2]).toEqual({ argv: [WIN_NODE, '-e', 'RUN', lock, TOKEN, WIN_NODE, WIN_NPM_CLI, 'ci', '--omit=dev', '--silent'], cwd: WIN_DATA, env, timeoutMs: LONG })
+  expect(w.runs[3]?.cwd).toBe(`${WIN_DATA}\\node_modules\\better-sqlite3`)
   expect(w.runs.some((r) => r.argv.some((a) => a.toLowerCase().endsWith('.cmd')))).toBe(false)
   expect(w.writes.map((x) => x.path)).toEqual([`${WIN_DATA}\\package.json`, `${WIN_DATA}\\package-lock.json`, `${WIN_DATA}\\.node-abi`, `${WIN_DATA}\\.src-version`])
-})
-
-test('on win32 a build that timed out is not started again as python', SLOW, async ($, on) => {
-  const w = winWorld(on)
-  w.answer = (w, argv) => (argv[0] === 'py' ? { deny: '$.process.run(py) aborted: still running after 600000ms' } : defaultAnswer(w, argv))
-  await fire($, w)
-  expect(w.logs.slice(0, 2)).toEqual(seen(w, [
-    'build: failed',
-    `${PLUGIN} setup: scripts/build_tools.py could not be run (py: ${PLUGIN}: $.process.run: $.process.run(py) aborted: still running after 600000ms); still missing: bin/lib/trddgrep.mjs`,
-  ]))
-  expect(argvs(w).some((a) => a[0] === 'python')).toBe(false)
 })

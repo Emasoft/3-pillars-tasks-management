@@ -1,8 +1,8 @@
 // plugin-setup wiring, increment 5d (TRDD-P0F9IGRW Plan v2 item 3): the session start of the setup mod. hooks/index.ts
 // calls registerPluginSetup when the module loads and startPluginSetup at session.start. It replaces the SessionStart
-// scripts ensure-deps.sh and install-rules.sh: the build (register.ts runBuild), the tool shims and the rules
-// (rules-io.ts runShimsAndRules) and the extra dependencies (register.ts runDeps), each behind a switch of its own (PRRD
-// G58.1), with its lines for the person and its detail lines for the debug log (PRRD G59.1, G60.1).
+// scripts ensure-deps.sh and install-rules.sh: the check of the tool bundles (register.ts runBundles), the tool shims and
+// the rules (rules-io.ts runShimsAndRules) and the extra dependencies (register.ts runDeps), each behind a switch of its
+// own (PRRD G58.1), with its lines for the person and its detail lines for the debug log (PRRD G59.1, G60.1).
 import type { EngineInterface } from 'claude-code'
 
 import { debugLogSwitch } from '../debug-log/logic'
@@ -10,10 +10,13 @@ import { logEvent } from '../debug-log/register'
 import type { SwitchDef } from '../switches/logic'
 import { defineSwitches, isOn } from '../switches/register'
 import { MOD } from './logic'
-import { loadSetup, runBuild, runDeps, why, type SetupReport } from './register'
+import { loadSetup, runBundles, runDeps, why, type SetupReport } from './register'
 import { runShimsAndRules } from './rules-io'
 
-export const BUILD = `${MOD}.build`
+// WHY not plugin-setup.build any more (TRDD-0IKZJBOO): the function builds nothing now, it names a bundle that is missing.
+// Nobody who had switched the build off is asked anything: this one only prints a line, and only on a damaged install. The
+// value stored under the old id is no longer read.
+export const BUNDLES = `${MOD}.bundles`
 export const SHIMS = `${MOD}.shims`
 export const RULES = `${MOD}.rules`
 export const DEPS = `${MOD}.deps`
@@ -22,7 +25,7 @@ export const DONE = `${MOD}: done`
 
 // WHY on by default (B3): each replaces a SessionStart script that ran at every start of every session.
 const SWITCHES: readonly SwitchDef[] = [
-  { id: BUILD, mod: MOD, label: 'Build a tool bundle missing from bin/lib', defaultOn: true },
+  { id: BUNDLES, mod: MOD, label: 'Name a tool bundle missing from bin/lib', defaultOn: true },
   { id: SHIMS, mod: MOD, label: 'Write and remove the tool shims in the data folder', defaultOn: true },
   { id: RULES, mod: MOD, label: 'Install and update the 3-pillars rules', defaultOn: true },
   { id: DEPS, mod: MOD, label: 'Install the extra dependencies in the data folder', defaultOn: true },
@@ -50,9 +53,9 @@ export async function startPluginSetup($: EngineInterface, interactive: boolean)
     return
   }
   running = true
-  // WHY the branch. The build and an npm install can take minutes, and work that outlives one event runs on a timer
+  // WHY the branch. An npm install can take minutes, and work that outlives one event runs on a timer
   // started from session.start, whose callback runs outside any event (mods API chapter "Run and control background
-  // work"), so an interactive prompt never waits on them. But such work is cut when the session ends first: measured on
+  // work"), so an interactive prompt never waits on it. But such work is cut when the session ends first: measured on
   // Claude Code 2.1.332, a -p session ends with its turn and waits only for the mods API calls in flight at that moment,
   // and an interactive one ends at /exit. With the setup on a timer, a -p start whose model reply came back at once (A1,
   // A4) was cut before it finished: the first left three shims, one of three references and the rules lock, the second
@@ -74,11 +77,11 @@ export async function startPluginSetup($: EngineInterface, interactive: boolean)
 async function runSetup($: EngineInterface, interactive: boolean): Promise<void> {
   try {
     // Read at every run, never kept: a switch turned off in any session holds from the next start.
-    const build = await isOn($, BUILD)
+    const bundles = await isOn($, BUNDLES)
     const shims = await isOn($, SHIMS)
     const rules = await isOn($, RULES)
     const deps = await isOn($, DEPS)
-    if (!build && !shims && !rules && !deps) {
+    if (!bundles && !shims && !rules && !deps) {
       logEvent($, MOD, `${MOD}: every function is switched off`, { to: 'debug' })
       return
     }
@@ -88,11 +91,11 @@ async function runSetup($: EngineInterface, interactive: boolean): Promise<void>
       return
     }
     const { ctx } = loaded
-    // WHY this order: the build first, since the shims lead to launchers that need their bundles; the shims and the rules
-    // next, as install-rules.sh ran beside ensure-deps.sh, so after an update the shims and rules are current within a
-    // second instead of after an npm install of a minute or more; the extra dependencies last. Each function is called by
-    // its own name: the host loads a module only when it can follow every function $ is passed to.
-    logReport($, await runBuild($, ctx, build))
+    // WHY this order: the bundles first, so a missing one is named before the shims that lead to its launcher; the shims
+    // and the rules next, as install-rules.sh ran beside ensure-deps.sh, so after an update the shims and rules are current
+    // within a second instead of after an npm install of a minute or more; the extra dependencies last. Each function is
+    // called by its own name: the host loads a module only when it can follow every function $ is passed to.
+    logReport($, await runBundles($, ctx, bundles))
     const [shimsReport, rulesReport] = await runShimsAndRules($, ctx, { shims, rules })
     logReport($, shimsReport)
     logReport($, rulesReport)

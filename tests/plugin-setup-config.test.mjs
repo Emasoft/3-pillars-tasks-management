@@ -2,8 +2,8 @@
 // logic.ts), checked against this plugin's own facts, and the texts the mod writes checked against the scripts it
 // replaces. WHY: the mod trusts its config. A bundle, a package, a stamp name or a marker that drifted from what the
 // build, the retired scripts/ensure-deps.sh (an older copy of the plugin still runs it), scripts/install-rules.mjs,
-// scripts/uninstall-rules.mjs and the bin/ launchers use would make the mod rebuild or reinstall on every session, refuse
-// every installed rule, or leave shims nobody can remove.
+// scripts/uninstall-rules.mjs and the bin/ launchers use would make the mod name a bundle as missing or reinstall on
+// every session, refuse every installed rule, or leave shims nobody can remove.
 // The logic file is imported as TypeScript (Node 22.18 or later strips the types; it imports nothing itself). The cksum
 // and executable-bit checks need POSIX, so they skip on win32 (increment 6 adds a Windows lane).
 import { test as nodeTest } from "node:test"
@@ -42,9 +42,15 @@ test("the bundles of every platform are the ones scripts/build-options.mjs build
   for (const b of built) assert.ok(fs.statSync(path.join(ROOT, b)).size > 0, b)
 })
 
-test("the build is scripts/build_tools.py with no argument", () => {
-  assert.deepEqual(CONFIG.build, { script: "scripts/build_tools.py", args: [] })
-  assert.ok(fs.statSync(path.join(ROOT, CONFIG.build.script)).isFile())
+// WHY (TRDD-0IKZJBOO): a session start builds nothing, and the line for a bundle that is not there names
+// /<plugin>:<rebuildSkill> for somebody who changed src/. That skill must exist under that name, or the line would send
+// the person to a command that is not there; it runs scripts/build_tools.py, which stays for that person.
+test("the rebuild skill the config names is a skill of this plugin, under that name, and it runs scripts/build_tools.py", () => {
+  assert.equal(CONFIG.rebuildSkill, "rebuild-binaries")
+  const skill = read(path.join("skills", CONFIG.rebuildSkill, "SKILL.md"))
+  assert.match(skill, new RegExp(`^---\\n(?:[^\\n]*\\n)*?name: ${CONFIG.rebuildSkill}\\n(?:[^\\n]*\\n)*?---\\n`))
+  assert.ok(skill.includes('python3 "${CLAUDE_PLUGIN_ROOT}/scripts/build_tools.py"'), "the skill runs the build script")
+  assert.ok(fs.statSync(path.join(ROOT, "scripts", "build_tools.py")).isFile())
 })
 
 // WHY deps null (TRDD-XIVKGKWM): the index uses the built-in node:sqlite, so the plugin installs no package into its DATA dir.

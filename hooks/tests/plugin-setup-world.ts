@@ -19,7 +19,7 @@ export type Said = { text: string; to: string }
 export type SetupHost = {
   clock: MockClock
   env: Record<string, string | undefined>
-  /** The setup functions stored as switched off, by switch id (plugin-setup.build, .shims, .rules, .deps). */
+  /** The setup functions stored as switched off, by switch id (plugin-setup.bundles, .shims, .rules, .deps). */
   off: Set<string>
   /** Every ui.log line of the session, in order, with its sink. */
   said: Said[]
@@ -96,7 +96,7 @@ export async function fire($: any, w: SetupHost): Promise<void> {
 
 /**
  * What the setup's lines look like once index.ts has logged them, from the way each file writes them: an outcome
- * ("build: none") as "plugin-setup: build: none", a detail line as "plugin-setup: detail: ...", and every line masked as
+ * ("bundles: none") as "plugin-setup: bundles: none", a detail line as "plugin-setup: detail: ...", and every line masked as
  * the debug log masks it, with the home folder the session start read (HOME, else USERPROFILE, as homeFolder of
  * hooks/mod-manager/files.ts reads them). WHY the debug log's own mask and not a written-out ~: the plugin root of a
  * test is the folder the kit runs in, and a line that names it is masked by the rules for any home folder (a root under
@@ -106,6 +106,6 @@ export async function fire($: any, w: SetupHost): Promise<void> {
 export function seen<T extends string | readonly string[]>(w: SetupHost, lines: T): T {
   const home = w.env.HOME || w.env.USERPROFILE || undefined
   const one = (line: string): string =>
-    cleanMasked(line.replace(/^(build|shims|rules|deps): /, 'plugin-setup: $1: ').replace(/^detail: /, 'plugin-setup: detail: '), home)
+    cleanMasked(line.replace(/^(bundles|shims|rules|deps): /, 'plugin-setup: $1: ').replace(/^detail: /, 'plugin-setup: detail: '), home)
   return (typeof lines === 'string' ? one(lines) : lines.map(one)) as T
 }

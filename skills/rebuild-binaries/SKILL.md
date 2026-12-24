@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 ## Overview
 
-The plugin ships its tools prebuilt: `bin/trddgrep`, `bin/prrdgrep` and `bin/specgrep` run the bundles `bin/lib/<tool>.mjs`, so a normal install builds nothing. This skill rebuilds those bundles from the shipped `src/` for the current platform, for a user who changed `src/` or wants to recompile, or checks that the shipped bundles still match `src/`. Both run `scripts/build_tools.py`.
+The plugin ships its tools prebuilt: `bin/trddgrep`, `bin/prrdgrep` and `bin/specgrep` run the bundles `bin/lib/<tool>.mjs`, so a normal install builds nothing, and neither does a session start: when a bundle is missing or empty, the `plugin-setup` mod names it, says to uninstall the plugin with `--keep-data` and install it again, and names this skill for somebody who changed `src/`. This skill rebuilds those bundles from the shipped `src/` for the current platform, for a user who changed `src/` or wants to recompile, or checks that the shipped bundles still match `src/`. Both run `scripts/build_tools.py`.
 
 ## Prerequisites
 
