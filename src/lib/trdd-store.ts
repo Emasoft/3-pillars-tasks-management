@@ -1979,15 +1979,28 @@ async function nptGateRefusal(designDir: string, trdd: ParsedTrdd, column: strin
   return `${trdd.id} cannot move to '${column}' — its npt card(s) ${open.join(', ')} are not complete yet (an NPT must finish BEFORE the card is put in development, owner golden rule 82). Finish them first, or remove them from this card's npt: field if they are not real prerequisites, then move`
 }
 
+/** The open TRDDs that list `id` in `derived-trdds:`. A file that does not hold the id is not parsed, since this runs whenever a TRDD is finished. */
+function openHoldersOf(designDir: string, id: string): string[] {
+  return (['tasks', 'proposals'] as const).flatMap((zone) =>
+    listTrddFiles(designDir, zone).flatMap((file) => {
+      const card = fs.readFileSync(file, 'utf-8').toUpperCase().includes(id) ? parseTrddFile(file, zone) : null
+      if (!card || card.id === id || DEFINITIVE_COLUMNS.has(card.column)) return []
+      return refValues(card.frontmatter?.['derived-trdds']).map(normalizeBlockerRef).includes(id) ? [card.id] : []
+    }),
+  )
+}
+
 /**
  * THE DERIVED-LINK GATE (issue 48, TRDD-Y033P6CY; TRDD-LESB9C8R). A finished or archived card takes no write, so what is wrong in its own
- * fields about its parent has to be put right before. Afterwards only the lists of open cards can change: the parent drops it, or a second card lists it too. Refused before any write, like the npt gate. Two findings of lint:
+ * fields about its parent has to be put right before. Afterwards only the lists of open cards can change: the parent drops it, or a second card lists it too. Refused before any write, like the npt gate. Three findings of lint:
  *
  * - DERIVED-FLAG-MISSING: exactly one card lists this one in its `eht:` or `npt:`, `parent-trdd:` names that card, and `derived: true` is
  *   absent. `fix` adds it, but skips an archived card. An ambiguous lineage (two claimers) is not gated: the doctor reports it under another
  *   rule and `fix` does not repair it.
  * - GRAPH-KIND-MISMATCH: `derived-kind` names the other list than the one that holds this card. `set` on the parent moves a child from one
  *   list to the other while it is open, and cannot see that the child is finished later with the old value. Judged by lint's own check.
+ * - DERIVED-PARENT-MISMATCH: an open card lists this one in `derived-trdds:`, and this one names no parent (TRDD-AQBQCTH8). A card that names
+ *   another parent is not gated: then the list is what is wrong, and the open card can still be corrected.
  *
  * `archiving` says that the card goes to archived/ as it is: then every column counts, not only the finished ones, because every archived
  * card is frozen. The corpus comes from the doctor's own walker `loadCorpus`, imported lazily because trdd-doctor imports this module.
@@ -1995,13 +2008,22 @@ async function nptGateRefusal(designDir: string, trdd: ParsedTrdd, column: strin
 async function derivedLinkGateRefusal(designDir: string, trdd: ParsedTrdd, column: string, archiving = false): Promise<string | null> {
   if (!archiving && !DEFINITIVE_COLUMNS.has(column)) return null
   const derived = trdd.frontmatter?.['derived'] === true
+  const cannot = `${trdd.id} cannot ${DEFINITIVE_COLUMNS.has(column) ? `move to '${column}'` : 'be archived'}`
+  const namesParent = String(trdd.frontmatter?.['parent-trdd'] ?? '').trim() !== ''
+  // One that is archived without having been completed is not judged: its parent drops it anyway.
+  // `fix` of the parent comes before `fix` of the child: it puts a child that only derived-trdds: names into eht:, where the second looks for it.
+  const holders = namesParent || !SHIPPED.has(column) ? [] : openHoldersOf(designDir, trdd.id)
+  if (holders.length > 0) {
+    const [who, parent] = holders.length === 1 ? [`TRDD-${holders[0]} lists`, holders[0]] : [`${holders.map((h) => `TRDD-${h}`).join(' and ')} list`, '<one of them>']
+    const run = (rest: string): string => `\`${toolCommand('trddgrep')} ${rest}\``
+    return `${cannot} — ${who} it in derived-trdds: but it names no parent in parent-trdd:. A finished card cannot be changed, so the two could then only be made to agree by taking it out of the list, which loses the record. If it was created for that TRDD, first run ${run(`set ${trdd.id} parent-trdd ${parent}`)}, ${run(`fix ${parent}`)} and ${run(`fix ${trdd.id}`)}, in this order. If it was not, first take it out of that list`
+  }
   // WHY: a card with no parent-trdd can never be the claimed child (no claimer id is empty), so skip the corpus walk.
-  if (!derived && String(trdd.frontmatter?.['parent-trdd'] ?? '').trim() === '') return null
+  if (!derived && !namesParent) return null
   const { loadCorpus } = await import('./trdd-doctor')
   const { normalizeTrddRef, refList, checkTrddInvariants } = await import('./trdd-graph')
   const id = normalizeTrddRef(trdd.id)
   const { cards, nodes } = loadCorpus(designDir)
-  const cannot = `${trdd.id} cannot ${DEFINITIVE_COLUMNS.has(column) ? `move to '${column}'` : 'be archived'}`
   if (derived) {
     const wrong = checkTrddInvariants(nodes, designDir).find((v) => v.kind === 'kindMismatch' && normalizeTrddRef(v.id) === id)
     if (!wrong) return null

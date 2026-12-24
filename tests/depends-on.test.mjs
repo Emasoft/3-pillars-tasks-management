@@ -200,8 +200,18 @@ test('a project without Git and PRRD is found by its folder name, and still by i
   fs.mkdirSync(path.join(T, '.claude', '3-pillars'), { recursive: true })
   fs.writeFileSync(path.join(T, '.claude', '3-pillars', 'corpora.json'), JSON.stringify({ corpora: { [other]: { path: other, scope: 'project', firstSeen: '2026-12-23T00:00:00Z' } } }))
   card(A)
-  ok('set', A, 'depends-on', `[nogit:TRDD-${B}, design:TRDD-${B}, nogit:TRDD-${C}]`)
-  assert.equal(field(A, 'blocked-by'), `[nogit:TRDD-${C}]`)
+  // Also from a project that has neither: design was its own old name too, and may still mean the other one.
+  for (const named of [true, false]) {
+    if (!named) fs.rmSync(path.join(DD, 'requirements', 'PRRD.md'))
+    card(A)
+    ok('set', A, 'depends-on', `[nogit:TRDD-${B}, design:TRDD-${B}, nogit:TRDD-${C}]`)
+    assert.equal(field(A, 'blocked-by'), `[nogit:TRDD-${C}]`)
+  }
+  card(A)
+  refused(A, /is a TRDD of this project/, 'set', A, 'depends-on', `[proj:TRDD-${B}]`)
+  // Under its old name too when the TRDD is here: it would wait for itself, or two would wait for each other.
+  card(B)
+  for (const id of [A, B]) refused(A, /is a TRDD of this project/, 'set', A, 'depends-on', `[design:TRDD-${id}]`)
 })
 
 test('lint reports a stored blocked-by that is not what depends-on says, and fix corrects it with the column', () => {

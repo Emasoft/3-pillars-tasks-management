@@ -7567,10 +7567,11 @@ function waitsFor(designDir2, id) {
   return [...named2, ...npt].flatMap((d) => d.kind === "trdd" ? [d.id] : []);
 }
 function dependencyProblem(designDir2, id, deps) {
-  const own = projectNamesOf(designDir2);
+  const [own, ...oldNames] = projectNamesOf(designDir2);
+  const isOwn = (dep) => dep.project === own || oldNames.includes(dep.project) && findTrddAcrossRoots(designDir2, dep.id) !== null;
   for (const dep of deps) {
-    if (dep.kind === "project" && own.includes(dep.project)) return `depends-on: ${dep.text} is this project itself. Name the TRDD that has to be completed first`;
-    if (dep.kind === "other-project" && own.includes(dep.project)) return `depends-on: ${dep.text} is a TRDD of this project. Write it as TRDD-${dep.id}`;
+    if (dep.kind === "project" && dep.project === own) return `depends-on: ${dep.text} is this project itself. Name the TRDD that has to be completed first`;
+    if (dep.kind === "other-project" && isOwn(dep)) return `depends-on: ${dep.text} is a TRDD of this project. Write it as TRDD-${dep.id}`;
     if (dep.kind !== "trdd") continue;
     if (dep.id === id) return `depends-on: a TRDD cannot depend on itself (${dep.text})`;
     if (!findTrddAcrossRoots(designDir2, dep.id)) return `depends-on: ${dep.text} names no TRDD of this corpus. Create it first, then name it`;
@@ -10030,15 +10031,31 @@ async function nptGateRefusal(designDir2, trdd, column) {
   if (open4.length === 0) return null;
   return `${trdd.id} cannot move to '${column}' \u2014 its npt card(s) ${open4.join(", ")} are not complete yet (an NPT must finish BEFORE the card is put in development, owner golden rule 82). Finish them first, or remove them from this card's npt: field if they are not real prerequisites, then move`;
 }
+function openHoldersOf(designDir2, id) {
+  return ["tasks", "proposals"].flatMap(
+    (zone) => listTrddFiles(designDir2, zone).flatMap((file) => {
+      const card = fs13.readFileSync(file, "utf-8").toUpperCase().includes(id) ? parseTrddFile(file, zone) : null;
+      if (!card || card.id === id || DEFINITIVE_COLUMNS.has(card.column)) return [];
+      return refValues(card.frontmatter?.["derived-trdds"]).map(normalizeBlockerRef).includes(id) ? [card.id] : [];
+    })
+  );
+}
 async function derivedLinkGateRefusal(designDir2, trdd, column, archiving = false) {
   if (!archiving && !DEFINITIVE_COLUMNS.has(column)) return null;
   const derived = trdd.frontmatter?.["derived"] === true;
-  if (!derived && String(trdd.frontmatter?.["parent-trdd"] ?? "").trim() === "") return null;
+  const cannot = `${trdd.id} cannot ${DEFINITIVE_COLUMNS.has(column) ? `move to '${column}'` : "be archived"}`;
+  const namesParent = String(trdd.frontmatter?.["parent-trdd"] ?? "").trim() !== "";
+  const holders = namesParent || !SHIPPED.has(column) ? [] : openHoldersOf(designDir2, trdd.id);
+  if (holders.length > 0) {
+    const [who, parent] = holders.length === 1 ? [`TRDD-${holders[0]} lists`, holders[0]] : [`${holders.map((h) => `TRDD-${h}`).join(" and ")} list`, "<one of them>"];
+    const run2 = (rest2) => `\`${toolCommand("trddgrep")} ${rest2}\``;
+    return `${cannot} \u2014 ${who} it in derived-trdds: but it names no parent in parent-trdd:. A finished card cannot be changed, so the two could then only be made to agree by taking it out of the list, which loses the record. If it was created for that TRDD, first run ${run2(`set ${trdd.id} parent-trdd ${parent}`)}, ${run2(`fix ${parent}`)} and ${run2(`fix ${trdd.id}`)}, in this order. If it was not, first take it out of that list`;
+  }
+  if (!derived && !namesParent) return null;
   const { loadCorpus: loadCorpus2 } = await Promise.resolve().then(() => (init_trdd_doctor(), trdd_doctor_exports));
   const { normalizeTrddRef: normalizeTrddRef3, refList: refList2, checkTrddInvariants: checkTrddInvariants2 } = await Promise.resolve().then(() => (init_trdd_graph(), trdd_graph_exports));
   const id = normalizeTrddRef3(trdd.id);
   const { cards: cards2, nodes } = loadCorpus2(designDir2);
-  const cannot = `${trdd.id} cannot ${DEFINITIVE_COLUMNS.has(column) ? `move to '${column}'` : "be archived"}`;
   if (derived) {
     const wrong = checkTrddInvariants2(nodes, designDir2).find((v) => v.kind === "kindMismatch" && normalizeTrddRef3(v.id) === id);
     if (!wrong) return null;

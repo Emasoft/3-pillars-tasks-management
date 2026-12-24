@@ -24,7 +24,7 @@ async function lib(name) {
 }
 process.env.HOME = T
 const { setTrddField, advanceColumn, archiveTrdd } = await lib('trdd-store')
-const { lintCorpus } = await lib('trdd-doctor')
+const { lintCorpus, fixCorpus } = await lib('trdd-doctor')
 
 const [P, C] = ['PPPP0001', 'CCCC0002']
 const ISO = '2026-12-23T12:00:00+0100'
@@ -48,7 +48,7 @@ function corpus() {
   const read = () => fs.readFileSync(fileOf(P, 'tasks'), 'utf8')
   const parent = (place) => card(P, 'tasks', 'todo', [...place.map((l) => `${l}: [TRDD-${C}]`), ...(has(place, 'npt') ? [`depends-on: [TRDD-${C}]`] : [])])
   return {
-    DD, read, parent,
+    DD, read, parent, card,
     placed: () => LISTS.filter((l) => new RegExp(`^${l}: .*${C}`, 'm').test(read())),
     findings: () => new Set(lintCorpus(DD).findings.map((f) => f.rule).filter((r) => /^(GRAPH|DERIVED)-/.test(r))),
     set: async (list, inside) => (await setTrddField(DD, P, list, inside ? `[TRDD-${C}]` : '[]', { iso: ISO })).ok,
@@ -189,4 +189,47 @@ test('no way to finish or archive a derived TRDD leaves a wrong derived-kind or 
     }
   })
   assert.ok(refused >= 18, `${refused} refused: the gate is gone`)
+})
+
+// TRDD-AQBQCTH8: the parent then had an error that only went away with the record of the child.
+test('a TRDD that an open one lists in derived-trdds is not completed while it names no parent, and the refusal says what to run', async () => {
+  const opts = { approver: 'user', iso: ISO, reason: 'x' }
+  const cases = PLACES.flatMap((place) => ['tasks', 'archived'].flatMap((to) => FLAGS.slice(0, 2).map((flags) => [place, to, flags])))
+  await sideBySide(cases, async ({ DD, card, parent, findings }, [place, to, flags]) => {
+    const what = `[${place}] to ${to} with ${flags.join()}`
+    const finish = () => (to === 'tasks' ? advanceColumn(DD, C, 'complete', opts) : archiveTrdd(DD, C, { ...opts, state: 'complete' }))
+    parent(place)
+    card(C, 'tasks', 'human_review', [...(to === 'tasks' ? ['release-via: publish'] : []), ...flags])
+    const done = await finish()
+    assert.equal(done.ok, !has(place, 'derived-trdds'), `${what}: ${done.error}`)
+    if (done.ok) return
+    assert.match(done.error, /TRDD-PPPP0001 lists it .* set CCCC0002 parent-trdd PPPP0001`, `[^`]* fix PPPP0001` and `[^`]* fix CCCC0002`/, what)
+    assert.ok((await setTrddField(DD, C, 'parent-trdd', P, { iso: ISO })).ok, what)
+    for (const id of [P, C]) fixCorpus(DD, { selector: (c) => c.id === id, neighbourhoodOf: id })
+    const again = await finish()
+    assert.ok(again.ok, `${what}, after the commands of the refusal: ${again.error}`)
+    // A child in npt and in eht has a fault of its own, which this gate does not judge.
+    assert.deepEqual([...findings()], has(place, 'npt') && has(place, 'eht') ? ['GRAPH-TWO-PARENTS'] : [], what)
+  })
+})
+
+test('a TRDD that nobody keeps a record of can be completed: cancelled, named by a finished parent, or created for another one', async () => {
+  const opts = { approver: 'user', iso: ISO, reason: 'x' }
+  await sideBySide(['cancelled', 'finished parent', 'other parent'], async ({ DD, card, parent }, what) => {
+    parent(['eht', 'derived-trdds'])
+    if (what === 'finished parent') card(P, 'tasks', 'complete', ['release-via: publish', `eht: [TRDD-${C}]`, `derived-trdds: [TRDD-${C}]`])
+    card(C, 'tasks', 'human_review', what === 'other parent' ? ['parent-trdd: QQQQ0003'] : [])
+    const done = await archiveTrdd(DD, C, { ...opts, state: what === 'cancelled' ? 'cancelled' : 'complete' })
+    assert.ok(done.ok, `${what}: ${done.error}`)
+  })
+})
+
+test('two TRDDs that list the same one without a parent are both named, and no command names one of them', async () => {
+  const { DD, card, parent } = corpus()
+  parent(['derived-trdds'])
+  card('QQQQ0003', 'tasks', 'todo', [`derived-trdds: [TRDD-${C}]`])
+  card(C, 'tasks', 'human_review', [])
+  const done = await archiveTrdd(DD, C, { approver: 'user', iso: ISO, reason: 'x', state: 'complete' })
+  assert.ok(!done.ok)
+  assert.match(done.error, /TRDD-PPPP0001 and TRDD-QQQQ0003 list it .* parent-trdd <one of them>`/)
 })
