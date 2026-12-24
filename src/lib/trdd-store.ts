@@ -1980,8 +1980,8 @@ async function nptGateRefusal(designDir: string, trdd: ParsedTrdd, column: strin
 }
 
 /**
- * THE DERIVED-LINK GATE (issue 48, TRDD-Y033P6CY; TRDD-LESB9C8R). A finished or archived card takes no write, so what lint says about its link
- * to its parent has to be put right before: afterwards nobody can. Refused before any write, like the npt gate. Two findings of lint:
+ * THE DERIVED-LINK GATE (issue 48, TRDD-Y033P6CY; TRDD-LESB9C8R). A finished or archived card takes no write, so what is wrong in its own
+ * fields about its parent has to be put right before. Afterwards only the lists of open cards can change: the parent drops it, or a second card lists it too. Refused before any write, like the npt gate. Two findings of lint:
  *
  * - DERIVED-FLAG-MISSING: exactly one card lists this one in its `eht:` or `npt:`, `parent-trdd:` names that card, and `derived: true` is
  *   absent. `fix` adds it, but skips an archived card. An ambiguous lineage (two claimers) is not gated: the doctor reports it under another
@@ -2006,7 +2006,7 @@ async function derivedLinkGateRefusal(designDir: string, trdd: ParsedTrdd, colum
     const wrong = checkTrddInvariants(nodes, designDir).find((v) => v.kind === 'kindMismatch' && normalizeTrddRef(v.id) === id)
     if (!wrong) return null
     const kind = nodes.find((n) => n.id === wrong.related?.[0])?.npt.map(normalizeTrddRef).includes(id) ? 'npt' : 'eht'
-    return `${cannot} — its derived-kind ${wrong.detail}, and a finished card cannot be changed, so nobody could put that right afterwards. Run \`${toolCommand('trddgrep')} set ${trdd.id} derived-kind ${kind}\` first, then move`
+    return `${cannot} — its derived-kind ${wrong.detail}, and a finished card cannot be changed, so its own field could not be put right afterwards. Run \`${toolCommand('trddgrep')} set ${trdd.id} derived-kind ${kind}\` first, then move`
   }
   const claimers: string[] = []
   for (const card of cards) {
@@ -2018,7 +2018,7 @@ async function derivedLinkGateRefusal(designDir: string, trdd: ParsedTrdd, colum
   }
   if (claimers.length !== 1) return null
   if (normalizeTrddRef(String(trdd.frontmatter?.['parent-trdd'] ?? '')) !== claimers[0]) return null
-  return `${cannot} — TRDD-${claimers[0]} lists it in its eht:/npt: but it does not declare derived: true, and an archived card is immutable, so the doctor's DERIVED-FLAG-MISSING could never be repaired afterwards (issue 48). Run trddgrep fix ${trdd.id} first, then move`
+  return `${cannot} — TRDD-${claimers[0]} lists it in its eht:/npt: but it does not declare derived: true, and an archived card cannot be changed: the doctor's DERIVED-FLAG-MISSING could then be cleared only on open cards, by taking it out of the lists of TRDD-${claimers[0]}, which loses the link, or by a second card that lists it too, which names a parent it does not have (issue 48). Run \`${toolCommand('trddgrep')} fix ${trdd.id}\` first, then move`
 }
 
 /** A home folder path; group 1 or 2 is the account. A placeholder in angle brackets or an env variable does not match. */

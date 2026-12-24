@@ -5,16 +5,17 @@
  */
 import fs from 'fs'
 import { registryPath, type RegistryEntry } from './pillar/registry'
-import { corpusProjectName } from './pillar/prrd-init'
+import { corpusProjectNames } from './pillar/prrd-init'
 import { findTrdd, findTrddAcrossRoots } from './trdd-store'
 import { resolveTrddColumn } from './trdd-graph'
 import { readProjectId } from './trdd-project-id'
 import { dependenciesFromBlockedBy, dependencyList, declaresDependencies, type ColumnOf, type Dependency } from './trdd-dependencies'
 import { SHIPPED, refValues } from './trdd-vocabulary'
 
-function projectNameOf(designDir: string): string | null {
+/** The names a project answers to. One without Git was called "design" before, and a dependency may still say so (TRDD-H5RISNDC). */
+function projectNamesOf(designDir: string): string[] {
   const own = readProjectId(designDir)
-  return 'id' in own ? own.id : corpusProjectName(designDir)
+  return 'id' in own ? [own.id] : corpusProjectNames(designDir)
 }
 
 /** The design folders of the project named `project`, from the list of corpora the tools have opened. An unreadable list names none. */
@@ -27,7 +28,7 @@ function designDirsOf(project: string): string[] {
     return []
   }
   return Object.values(corpora)
-    .filter((c) => c.scope === 'project' && fs.existsSync(c.path) && projectNameOf(c.path) === project)
+    .filter((c) => c.scope === 'project' && fs.existsSync(c.path) && projectNamesOf(c.path).includes(project))
     .map((c) => c.path)
 }
 
@@ -65,10 +66,10 @@ function waitsFor(designDir: string, id: string): string[] {
 
 /** Why TRDD `id` cannot depend on `deps`, or null: an id that names no TRDD, itself or its own project, or a circle (3P-FLD-201). */
 export function dependencyProblem(designDir: string, id: string, deps: readonly Dependency[]): string | null {
-  const own = projectNameOf(designDir)
+  const own = projectNamesOf(designDir)
   for (const dep of deps) {
-    if (dep.kind === 'project' && dep.project === own) return `depends-on: ${dep.text} is this project itself. Name the TRDD that has to be completed first`
-    if (dep.kind === 'other-project' && dep.project === own) return `depends-on: ${dep.text} is a TRDD of this project. Write it as TRDD-${dep.id}`
+    if (dep.kind === 'project' && own.includes(dep.project)) return `depends-on: ${dep.text} is this project itself. Name the TRDD that has to be completed first`
+    if (dep.kind === 'other-project' && own.includes(dep.project)) return `depends-on: ${dep.text} is a TRDD of this project. Write it as TRDD-${dep.id}`
     if (dep.kind !== 'trdd') continue
     if (dep.id === id) return `depends-on: a TRDD cannot depend on itself (${dep.text})`
     if (!findTrddAcrossRoots(designDir, dep.id)) return `depends-on: ${dep.text} names no TRDD of this corpus. Create it first, then name it`

@@ -190,6 +190,20 @@ test('a TRDD of another project is judged by its own column, found through the r
   assert.equal(field(A, 'blocked-by'), `[other:TRDD-${C}]`)
 })
 
+test('a project without Git and PRRD is found by its folder name, and still by its old name design', () => {
+  const other = path.join(T, 'nogit', 'design')
+  for (const z of ['tasks', 'archived']) fs.mkdirSync(path.join(other, z), { recursive: true })
+  fs.mkdirSync(path.join(DD, 'requirements'), { recursive: true })
+  fs.writeFileSync(path.join(DD, 'requirements', 'PRRD.md'), '---\nproject-id: mine\n---\n\n# PRRD\n')
+  card(B, { column: 'complete', zone: 'archived', dir: other })
+  card(C, { dir: other })
+  fs.mkdirSync(path.join(T, '.claude', '3-pillars'), { recursive: true })
+  fs.writeFileSync(path.join(T, '.claude', '3-pillars', 'corpora.json'), JSON.stringify({ corpora: { [other]: { path: other, scope: 'project', firstSeen: '2026-12-23T00:00:00Z' } } }))
+  card(A)
+  ok('set', A, 'depends-on', `[nogit:TRDD-${B}, design:TRDD-${B}, nogit:TRDD-${C}]`)
+  assert.equal(field(A, 'blocked-by'), `[nogit:TRDD-${C}]`)
+})
+
 test('lint reports a stored blocked-by that is not what depends-on says, and fix corrects it with the column', () => {
   card(B)
   card(A, { extra: [`depends-on: [TRDD-${B}]`, 'blocked-by: []'] })

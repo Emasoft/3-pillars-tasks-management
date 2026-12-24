@@ -4,7 +4,7 @@ title: a TRDD whose header lost its opening line is read as one without a header
 column: testing
 status: tasked
 created: 2026-12-23T23:49:39+0100
-updated: 2026-12-24T00:48:48+0100
+updated: 2026-12-24T00:53:45+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -37,11 +37,16 @@ The reader refuses such a TRDD like the other damages, names the line, and says 
 
 ## Acceptance
 
-- [ ] nine shapes of a wrong or lost opening line are tried: lint names the damage, no write verb changes a field, and the message says what to do
-- [ ] a TRDD that never had a header is still read as before, and fix still builds one for it
-- [ ] on the real TRDDs of this machine the change names no healthy one as damaged
-- [ ] the kanban page shows such a TRDD as damaged too
-- [ ] README and lint say the same
+- [x] nine shapes of a wrong or lost opening line are tried: lint names the damage, no write verb changes a field, and the message says what to do
+- [x] a TRDD that never had a header is still read as before, and fix still builds one for it
+- [x] on the real TRDDs of this machine the change names no healthy one as damaged
+- [x] the kanban page shows such a TRDD as damaged too
+- [x] README and lint say the same
+
+## Evidence
+
+- 2026-12-24: tests/header-opening-line.test.mjs, 10 tests: eight damaged forms, a healthy TRDD, and one that never had a header (also with a rule or a sentence on top). Of the first 9 of them 7 fail on the build that was to become 0.3.0. The kanban page test holds a damaged one too. 250 tests of the files on headers, locks, scope and the page pass.
+- 2026-12-24: on 5137 real TRDDs of this machine the reader names one as damaged, the same one as before the change, and the page's short read agrees with the whole read on all of them.
 
 ## Approval log
 

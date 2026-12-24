@@ -27,21 +27,21 @@ export type CliIdentityResult =
  * WHICH name is the project depends on what the corpus declares:
  *   - a PRRD `project-id:` when it has one (the message names it);
  *   - otherwise the corpus FOLDER name, normalized the same way `prrdgrep init` normalizes it
- *     (`corpusName`, from lib/pillar/prrd-init.ts). A corpus with no PRRD used to accept any
+ *     (`corpusNames`, from lib/pillar/prrd-init.ts: the name, then the older ones that are still accepted). A corpus with no PRRD used to accept any
  *     well-formed `main-agent@X`, so an invented project name was written permanently
  *     (MBRMTQP5, GitHub issue #42).
  * A corpus whose folder name normalizes to nothing has no name to check against, so any
  * well-formed `main-agent@X` is still accepted there: no comparison can decide it.
  */
-export function mainAgentProjectMismatch(value: string, projectId: string | null, corpusName?: string | null): string | null {
+export function mainAgentProjectMismatch(value: string, projectId: string | null, corpusNames: readonly string[] = []): string | null {
   const id = parseTrddIdentity(value)
   if (!id || id.kind !== 'main-agent') return null
   if (projectId) {
     if (id.projectId === projectId) return null
     return `\`${value}\` names project "${id.projectId}", but this corpus's PRRD project-id is "${projectId}" — use \`main-agent@${projectId}\``
   }
-  if (corpusName && id.projectId !== corpusName) {
-    return `\`${value}\` names project "${id.projectId}", but this corpus is "${corpusName}" (no PRRD project-id) — use \`main-agent@${corpusName}\``
+  if (corpusNames.length > 0 && !corpusNames.includes(id.projectId)) {
+    return `\`${value}\` names project "${id.projectId}", but this corpus is "${corpusNames[0]}" (no PRRD project-id) — use \`main-agent@${corpusNames[0]}\``
   }
   return null
 }
@@ -54,11 +54,11 @@ export function resolveCliIdentity(opts: {
   /** The corpus's project-id (from its PRRD), or null when it has none. */
   projectId: string | null
   /**
-   * The corpus folder name, normalized (lib/pillar/prrd-init.ts `corpusProjectName`), or null.
+   * The names of the corpus's project folder, normalized (lib/pillar/prrd-init.ts `corpusProjectNames`), its own name first.
    * Used only when `projectId` is null: the no-PRRD rule checks `main-agent@X` against it and
-   * derives the default identity from it. Both null still refuses.
+   * derives the default identity from the first. Without any name it still refuses.
    */
-  fallbackProjectId?: string | null
+  fallbackProjectIds?: readonly string[]
 }): CliIdentityResult {
   if (opts.explicit !== undefined) {
     const parsed = parseTrddIdentity(opts.explicit)
@@ -68,11 +68,11 @@ export function resolveCliIdentity(opts: {
         error: `${opts.flag} ${JSON.stringify(opts.explicit)} is not an identity — use ${TRDD_IDENTITY_FORMS}`,
       }
     }
-    const mismatch = mainAgentProjectMismatch(opts.explicit, opts.projectId, opts.fallbackProjectId)
+    const mismatch = mainAgentProjectMismatch(opts.explicit, opts.projectId, opts.fallbackProjectIds)
     if (mismatch) return { ok: false, error: `${opts.flag} ${mismatch}` }
     return { ok: true, identity: formatTrddIdentity(parsed), source: 'flag' }
   }
-  const derived = opts.projectId ?? opts.fallbackProjectId
+  const derived = opts.projectId ?? opts.fallbackProjectIds?.[0]
   if (!derived) {
     return {
       ok: false,

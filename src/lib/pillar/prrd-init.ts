@@ -24,6 +24,7 @@ import fs from 'fs'
 import path from 'path'
 import { spawnSync } from 'child_process'
 import {
+  DESIGN_DIRNAME,
   corpusRootFor,
   LOCAL_SCOPE_SUFFIX,
   PRRD_DOCUMENT_NAME,
@@ -93,15 +94,30 @@ export function normalizeProjectId(name: string): string | null {
 }
 
 /**
- * The `project-id:` a PRRD-less corpus is checked against: the corpus folder name, normalized the same
+ * The names a PRRD-less corpus is checked against, its own name first: the name of its project folder, normalized the same
  * way normalizeProjectId normalizes the name init writes, so an invented `main-agent@X` is refused.
  * WHY the folder name and not the absence of a check (MBRMTQP5): a corpus with no PRRD project-id used to
  * accept any well-formed `main-agent@X`, and an identity field is write-once, so an invented project name
  * became permanent on the card. A name that normalizes to nothing (null) still accepts any well-formed id,
  * which is the one case no comparison can decide.
+ *
+ * With no Git repository the project is the folder that holds `design`, and for a LOCAL root the folder that holds `.claude/local/design`
+ * (TRDD-H5RISNDC). It used to be the design folder itself, so every such project was called "design". Cards signed with that name exist,
+ * so it is still accepted there, as the second name. A LOCAL root under `.claude/projects` keeps "design": the name of its folder spells the
+ * whole path of the project, account name included, and would stand in every card as its author.
  */
-export function corpusProjectName(designDir: string): string | null {
-  return normalizeProjectId(path.basename(mainCheckoutRoot(designDir) ?? path.resolve(designDir)))
+export function corpusProjectNames(designDir: string): string[] {
+  const checkout = mainCheckoutRoot(designDir)
+  const dir = path.resolve(designDir)
+  const names = [path.basename(checkout ?? projectFolderOf(dir)), ...(checkout === null ? [path.basename(dir)] : [])]
+  return [...new Set(names.map(normalizeProjectId).filter((name) => name !== null))]
+}
+
+function projectFolderOf(designDir: string): string {
+  if (path.basename(designDir) !== DESIGN_DIRNAME) return designDir
+  const holder = path.dirname(designDir)
+  if (path.dirname(holder).endsWith(path.join(path.sep, '.claude', 'projects'))) return designDir
+  return holder.endsWith(path.join(path.sep, '.claude', 'local')) ? path.dirname(path.dirname(holder)) : holder
 }
 
 /**
