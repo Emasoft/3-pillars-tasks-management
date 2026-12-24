@@ -1,10 +1,10 @@
 ---
 trdd-id: XMM8V3DZ
 title: two development packages have known vulnerabilities
-column: backburner
+column: testing
 status: tasked
 created: 2026-12-23T01:27:36+0100
-updated: 2026-12-23T01:27:36+0100
+updated: 2026-12-24T01:37:17+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -26,6 +26,10 @@ npm audit on 2026-12-23, after npm ci in a fresh clone of the 0.3.0 release bran
 ## Acceptance
 
 - [ ] npm audit reports nothing for cross-spawn and minimatch, and the full suite passes with the new versions
+
+## Evidence
+
+- 2026-12-24: cross-spawn 7.0.6 to 7.1.2 and minimatch 11.0.9 to 11.0.22, with the two packages that minimatch brings, in package-lock.json alone. npm audit finds 0 vulnerabilities. eslint, the only tool that uses them, runs clean over src and tests, and the bundles build to the same bytes. The full suite with them is still owed.
 
 ## Approval log
 
