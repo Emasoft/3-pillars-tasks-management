@@ -209,6 +209,9 @@ test('a project without Git and PRRD is found by its folder name, and still by i
   }
   card(A)
   refused(A, /is a TRDD of this project/, 'set', A, 'depends-on', `[proj:TRDD-${B}]`)
+  // Under its old name too when the TRDD is here: it would wait for itself, or two would wait for each other.
+  card(B)
+  for (const id of [A, B]) refused(A, /is a TRDD of this project/, 'set', A, 'depends-on', `[design:TRDD-${id}]`)
 })
 
 test('lint reports a stored blocked-by that is not what depends-on says, and fix corrects it with the column', () => {
