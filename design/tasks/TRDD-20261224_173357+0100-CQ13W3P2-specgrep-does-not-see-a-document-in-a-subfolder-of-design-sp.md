@@ -4,7 +4,7 @@ title: specgrep does not see a document in a subfolder of design/specs and does 
 column: backburner
 status: tasked
 created: 2026-12-24T17:33:57+0100
-updated: 2026-12-24T17:40:31+0100
+updated: 2026-12-24T17:55:58+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -31,7 +31,7 @@ Found on 2026-12-24 while the list of refusal messages was brought up to date. S
 
 ## Notes
 
-- 2026-12-24, measured with the build of 0.3.0: the list and lint exit 0 and name none of the four documents, a search for the title of one finds nothing (exit 1), show --path refuses all four, edit --path refuses the two that were tried (exit 2). The rest follows from the three folders in kinds.ts.
+- 2026-12-24, measured with the build of 0.3.0: the list and lint exit 0 and name none of the four documents, a search for the title of one finds nothing (exit 1), show --path refuses all four, edit --path refused both that were tried (the exit code was read for one: 2). The rest follows from the three folders in kinds.ts.
 
 ## Approval log
 
