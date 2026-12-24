@@ -4,7 +4,6 @@
 // own: its test kit did not hand on a value that three tests expect. So the mod tests also run with that version before a push.
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 
 const WORKFLOWS = ["ci.yml", "release.yml"];
@@ -35,8 +34,8 @@ function programIn(folder) {
   return packages.map((name) => path.join(scope, name, process.platform === "win32" ? "claude.exe" : "claude")).find((file) => fs.existsSync(file));
 }
 
-/** The path of the program of this version, fetched from npm once and then kept in the cache folder of the user. */
-export function claudeOf(version, cache = path.join(os.homedir(), ".cache", "3-pillars", "claude-code")) {
+/** The path of the program of this version, fetched from npm once and then kept in this folder. */
+export function claudeOf(version, cache) {
   const folder = path.join(cache, version);
   const there = programIn(folder);
   if (there && versionOf(there) === version) return there;

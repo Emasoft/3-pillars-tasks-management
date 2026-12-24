@@ -42,10 +42,13 @@ test('long commands are read in little work', () => {
 })
 
 for (const [name, text] of Object.entries(LONG)) {
-  test(`four times the text takes about four times the work: ${name}`, () => {
-    // 16 for a quadratic reader. Below 1 ms the clock says nothing, so both sizes get as many copies as that takes.
-    const copies = (n) => Array(Math.max(1, Math.ceil(2 / Math.max(work([text(4)]), 0.01)))).fill(text(n))
-    const ratio = work(copies(16)) / work(copies(4))
-    assert.ok(ratio < 8, `t(4n) / t(n) = ${ratio.toFixed(1)}`)
+  test(`16 times the text takes about 16 times the work: ${name}`, () => {
+    // 256 for a quadratic reader. The limit is the middle, 16 to the power 1.5: a reading may be off by a factor of 4 to either side. With 4 times
+    // the text it was a factor of 2, and a runner of GitHub went over it (8.2 and 9.5 of 8, 2026-12-24, TRDD-HNBZOTR4).
+    // Below 1 ms the clock says nothing, so both sizes get as many copies as that takes.
+    const copies = (n) => Array(Math.max(1, Math.ceil(5 / Math.max(work([text(2)]), 0.01)))).fill(text(n))
+    // The long text is read for long enough that three rounds do.
+    const ratio = work(copies(32), 3) / work(copies(2))
+    assert.ok(ratio < 64, `t(16n) / t(n) = ${ratio.toFixed(1)}`)
   })
 }
