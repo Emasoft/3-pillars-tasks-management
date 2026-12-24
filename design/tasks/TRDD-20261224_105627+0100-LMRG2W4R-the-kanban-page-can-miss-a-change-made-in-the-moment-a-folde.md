@@ -4,7 +4,7 @@ title: the kanban page can miss a change made in the moment a folder watch start
 column: testing
 status: tasked
 created: 2026-12-24T10:56:27+0100
-updated: 2026-12-24T17:40:24+0100
+updated: 2026-12-24T17:46:25+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -28,7 +28,7 @@ Seen on 2026-12-24 at a load average of 180: a test that turns the regular scan 
 ## Acceptance
 
 - [x] a card that the CLIs change is shown within seconds also when macOS tells nothing of it, at the start or later, held by a test that takes the watch away
-- [ ] the whole test file of the helper passes in every suite run made from the released commit of 0.3.0
+- [ ] the whole test file of the helper passes in all suite runs of the publish run that releases 0.3.0: two before the version bump, two inside the push
 
 ## Evidence
 

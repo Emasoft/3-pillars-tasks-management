@@ -4,7 +4,7 @@ title: a hung kanban helper is not recognised by a caller with another home fold
 column: testing
 status: tasked
 created: 2026-12-24T11:59:37+0100
-updated: 2026-12-24T17:40:28+0100
+updated: 2026-12-24T17:46:21+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -29,6 +29,7 @@ Left open on TRDD-3YR4FPV5 and shipped so in 0.3.0. A helper that does not answe
 
 - [x] a hung helper is recognised by every caller of the account, whatever HOME says, held by a test
 - [x] a foreign program that takes the call and never answers still does not stop the page
+- [ ] an account that cannot write in its 3-pillars folder gets the helper under HOME; the test of it has passed and a release holds it
 
 ## Evidence
 
