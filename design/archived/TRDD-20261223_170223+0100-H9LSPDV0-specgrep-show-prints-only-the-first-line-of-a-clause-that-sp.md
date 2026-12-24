@@ -1,10 +1,10 @@
 ---
 trdd-id: H9LSPDV0
 title: specgrep show prints only the first line of a clause that spans several lines
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T17:02:23+0100
-updated: 2026-12-23T22:42:57+0100
+updated: 2026-12-24T21:56:09+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -27,9 +27,9 @@ Seen on 2026-12-23. `specgrep --design-dir <ai-maestro>/design show 3P-ZON-05` p
 
 ## Acceptance
 
-- [ ] show prints the whole clause, up to the next clause, heading, --- divider or end of the file
-- [ ] prrdgrep show does the same for a rule of several lines, or is shown to do it already
-- [ ] a test that failed before holds each
+- [x] show prints the whole clause, up to the next clause, heading, --- divider or end of the file
+- [x] prrdgrep show does the same for a rule of several lines, or is shown to do it already
+- [x] a test that failed before holds each
 
 ## Decision
 
@@ -40,7 +40,10 @@ Seen on 2026-12-23. `specgrep --design-dir <ai-maestro>/design show 3P-ZON-05` p
 ## Evidence
 
 - 2026-12-23: tests/pillar-record-lines.test.mjs, 5 tests: all fail on the build of 0.3.0 and pass on the new one. On 13 real corpora, every seventh record (99, of which 57 have more than one line): every line shown stands in the file at its place, and none is left out before the next clause, rule, heading or divider.
+- 2026-12-24, installed 0.3.0, a scratch spec and a scratch PRRD: show prints a clause of three lines whole and stops before the next one; a rule with a second line is printed whole. The full suite with its tests passed twice in the publish run of 0.3.0, and the push went through.
 
 ## Approval log
 
 - 2026-12-23T17:02:23+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T21:55:59+0100 — column → ai_review. The work was done before the release; the evidence was read again by the main agent.
+- 2026-12-24T21:56:09+0100 — COMPLETE by main-agent@3-pillars-tasks-management. Released in 0.3.0.

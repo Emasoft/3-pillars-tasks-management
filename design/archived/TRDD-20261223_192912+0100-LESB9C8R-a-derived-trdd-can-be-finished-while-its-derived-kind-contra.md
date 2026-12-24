@@ -1,10 +1,10 @@
 ---
 trdd-id: LESB9C8R
 title: a derived TRDD can be finished while its derived-kind contradicts the list that holds it
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T19:29:12+0100
-updated: 2026-12-24T00:40:07+0100
+updated: 2026-12-24T21:56:39+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -46,7 +46,10 @@ Run on 2026-12-23. An open child with `derived-kind: eht` is moved from `eht` to
 
 - 2026-12-23: tests/derived-lists.test.mjs, 5 tests, 37 s at a load average of 190 (before: 145 s for two of them). Every refused set is explained by the fault it would have added. Four changes of the rule were tried, two of the gate, one too loose and one too strict: each makes a test fail.
 - 2026-12-24, corrects the line above: the 37 s come from two changes, not only from running the cases side by side. The first test tries 768 sets instead of 1344: the four columns of a TRDD archived without being completed (cancelled, superseded, failed, dev) are spread over the sets of flags instead of each being tried with all of them, because every rule here asks one predicate about them. Side by side alone took 74 s.
+- 2026-12-24: released in 0.3.0. The full suite with its tests passed twice in the publish run of 0.3.0, and the push went through.
 
 ## Approval log
 
 - 2026-12-23T19:29:12+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T21:56:34+0100 — column → ai_review. The work was done before the release; the evidence was read again by the main agent.
+- 2026-12-24T21:56:39+0100 — COMPLETE by main-agent@3-pillars-tasks-management. Released in 0.3.0.

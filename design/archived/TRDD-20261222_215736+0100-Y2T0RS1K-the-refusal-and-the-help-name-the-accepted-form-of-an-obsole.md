@@ -1,10 +1,10 @@
 ---
 trdd-id: Y2T0RS1K
 title: the refusal and the help name the accepted form of an obsolete acceptance box
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-12-22T21:57:36+0100
-updated: 2026-12-22T22:54:04+0100
+updated: 2026-12-24T21:54:26+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -28,6 +28,12 @@ GitHub issue 66, reported by the jev-auto-allow project on 2026-12-20. The move 
 - [x] the refusal of move, the lint finding and the help of check-box all show the form that the gate accepts
 - [x] a test runs that form through edit and move and the card completes
 
+## Evidence
+
+- 2026-12-24, installed 0.3.0: the refusal of move and the help show the form, and a card with a box written so was moved to complete. Issue 66 is answered and closed.
+
 ## Approval log
 
 - 2026-12-22T21:57:36+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T21:54:21+0100 — column → ai_review. The work was done before the release; the evidence was read again by the main agent.
+- 2026-12-24T21:54:26+0100 — COMPLETE by main-agent@3-pillars-tasks-management. Released in 0.3.0.
