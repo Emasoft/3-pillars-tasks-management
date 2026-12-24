@@ -4,7 +4,7 @@ title: a kanban tab that the browser brings back does not say what happened
 column: testing
 status: tasked
 created: 2026-12-24T22:13:53+0100
-updated: 2026-12-24T23:55:01+0100
+updated: 2026-12-25T00:36:16+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -24,6 +24,7 @@ approval-datetime: 2026-12-24T22:13:53+0100
 ## Problem
 
 On 2026-12-24 Safari was quit five seconds after the page had opened and started again half a minute later. It brought the tab back without its session cookie, and the tab said only "No access to this page: run /show-realtime-kanban to open it", beside the page that a second call had opened.
+What the system log shows: Safari was told to end at 19:00:30, restored its window at 19:00:59, and new connections to the port of the page came from 19:01:02 on. It does not show which tab made them. That the refused tab was the restored one is therefore very likely and not proven; the line on TRDD-3YR4FPV5, which is closed, states it as a fact.
 
 ## Acceptance
 
