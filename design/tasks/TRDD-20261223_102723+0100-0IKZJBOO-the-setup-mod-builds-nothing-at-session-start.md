@@ -4,7 +4,7 @@ title: the setup mod builds nothing at session start
 column: dev
 status: tasked
 created: 2026-12-23T10:27:23+0100
-updated: 2026-12-24T11:38:15+0100
+updated: 2026-12-24T11:59:34+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -42,6 +42,7 @@ Designed by the main agent on 2026-12-24 after reading hooks/plugin-setup/regist
 4. scripts/build_tools.py and the skill rebuild-binaries stay: they are for a person who changes src. Dead code goes: buildCommands, buildFailure, buildStartLine and their tests, and isNoStart when nothing else reads it.
 5. A changed file is not looked for at session start. A rebuild after a change of src is allowed and would give a false warning at every start. One case is given up with it: a copy that was cut short and left a file that is damaged and not empty. The tool then stops with the syntax error of Node, which names the file, and rebuild-binaries check compares it with the source. A checksum list would find it at the start, at the price of reading 1.6 MB each time and of telling a rebuilt file from a damaged one. If the template of the validator has such a list, this is decided again in a TRDD of its own.
 6. Tried on 2026-12-24 with the 0.2.4 plugin in a scratch config folder, after bin/lib/trddgrep.mjs was taken away and again after it was emptied: `claude plugin update`, `claude plugin install` and `claude plugin marketplace update` all succeed and bring nothing back at the same version. `claude plugin uninstall` followed by `claude plugin install` does, in both cases. Without `--keep-data` the uninstall also deletes the data folder of the plugin. So the line says: uninstall the plugin with --keep-data, then install it again; an update brings nothing back at the same version.
+7. Tried after point 6, with the file taken away: the uninstall with --keep-data and the install bring it back in user, local and project scope, but only when both name the scope. Without --scope the uninstall of a local or project install is refused. So the line names the scope too.
 
 ## Approval log
 
