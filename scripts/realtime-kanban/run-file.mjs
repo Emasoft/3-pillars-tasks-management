@@ -9,8 +9,11 @@ function accountHome() {
   if (process.env.THREEP_KANBAN_HOME) return process.env.THREEP_KANBAN_HOME
   try {
     const home = os.userInfo().homedir
-    const config = path.join(home, '.claude')
-    fs.accessSync(fs.existsSync(config) ? config : home, fs.constants.W_OK)
+    fs.accessSync(home)
+    // The nearest folder that is there decides whether the run file can be written.
+    let dir = path.dirname(runFilePath(path.join(home, '.claude')))
+    while (!fs.existsSync(dir)) dir = path.dirname(dir)
+    fs.accessSync(dir, fs.constants.W_OK)
     return home
   } catch {
     // An account without an entry, or with a home folder that is missing or read-only, as in some containers: every caller falls back alike.

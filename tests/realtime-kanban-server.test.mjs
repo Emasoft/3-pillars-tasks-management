@@ -368,7 +368,10 @@ test('TRDD-LMRG2W4R: a folder watch that tells nothing does not hold a change up
   await h.report()
   await p.next('instances')
   assert.deepEqual(columns((await p.next('cards')).upsert), { AAAAAAAA: 'todo' })
+  // Right after the folder was read, when macOS may not have started its watch yet.
+  h.write('AAAAAAAA', 'plan')
   await p.next('instances')
+  assert.deepEqual(columns((await p.next('cards')).upsert), { AAAAAAAA: 'plan' })
   // Long after the start, too.
   await sleep(7000)
   h.write('AAAAAAAA', 'dev')
@@ -731,6 +734,23 @@ test('a helper that does not answer is still the one helper, also for a caller w
 test('an account whose home folder is missing uses HOME', async () => {
   const h = await start(accountHome('/no/such/home'))
   assert.deepEqual(runOf(path.join(h.temp, '.claude')), h.run)
+})
+
+test('an account that cannot write where the run file belongs uses HOME', { skip: process.platform === 'win32' || process.getuid() === 0 }, async () => {
+  for (const locked of ['', '.claude', '.claude/3-pillars', '.claude/3-pillars/kanban-live']) {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), '3p-kanban-locked-'))
+    temps.push(home)
+    fs.mkdirSync(path.join(home, locked), { recursive: true })
+    fs.chmodSync(path.join(home, locked), 0o500)
+    try {
+      const h = await start(accountHome(home))
+      assert.deepEqual(runOf(path.join(h.temp, '.claude')), h.run, locked)
+      h.child.kill('SIGTERM')
+      await until(() => h.child.exitCode !== null, 'the end of the helper')
+    } finally {
+      fs.chmodSync(path.join(home, locked), 0o700)
+    }
+  }
 })
 
 test('a killed helper leaves the port free at once', async () => {
