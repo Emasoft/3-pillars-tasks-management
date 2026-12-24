@@ -736,7 +736,7 @@ test('an account whose home folder is missing uses HOME', async () => {
   assert.deepEqual(runOf(path.join(h.temp, '.claude')), h.run)
 })
 
-test('an account that cannot write where the run file belongs uses HOME', { skip: process.platform === 'win32' || process.getuid() === 0 }, async () => {
+test('an account that cannot write where the run file belongs uses HOME, and a wrong mode of the last folder is put right', { skip: process.platform === 'win32' || process.getuid() === 0 }, async () => {
   for (const locked of ['', '.claude', '.claude/3-pillars', '.claude/3-pillars/kanban-live']) {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), '3p-kanban-locked-'))
     temps.push(home)
@@ -744,7 +744,7 @@ test('an account that cannot write where the run file belongs uses HOME', { skip
     fs.chmodSync(path.join(home, locked), 0o500)
     try {
       const h = await start(accountHome(home))
-      assert.deepEqual(runOf(path.join(h.temp, '.claude')), h.run, locked)
+      assert.deepEqual(runOf(path.join(locked.endsWith('kanban-live') ? home : h.temp, '.claude')), h.run, locked)
       h.child.kill('SIGTERM')
       await until(() => h.child.exitCode !== null, 'the end of the helper')
     } finally {

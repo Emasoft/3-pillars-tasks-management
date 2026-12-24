@@ -191,6 +191,8 @@ Rows of the `edit` verb added after release 0.2.4 (printed after `trddgrep: `):
 | 171 | `` refusing the edit: the card must keep a line starting `title:` `` | 2 | stderr | `edit` | src/lib/pillar/edit-guard.ts |
 | 172 | `refusing the edit: the card must keep its title` | 2 | stderr | `edit` | src/lib/pillar/edit-guard.ts |
 | 173 | `` refusing the edit: write a changed title on a line starting `title:` `` | 2 | stderr | `edit` | src/lib/pillar/edit-guard.ts |
+| 174 | `<id> cannot move from '<column>' to '<column>': <why>. <what to do first>, or pass --allow-skip with --reason <why>`. `<why>` is one of: `it would skip <columns>`; `'<column>' is not on its way, because release-via is <value>`; `'<column>' is the last column it held before '<column>'`; `no column that it held before '<column>' is recorded`; `'<column>' has no place in the order of the columns`; `it is a proposal and not approved yet` | 2 | stderr | `move`, `archive --as` | src/lib/trdd-store.ts (orderGate), src/lib/column-order.ts |
+| 175 | `--allow-skip needs --reason <why the columns are skipped>` | 2 | stderr | `move`, `archive` | src/lib/trdd-store.ts (orderGate) |
 ## Lib text for `res.error` (rows 44, 46, 55, 64)
 
 These strings reach stderr through `trddgrep: ${res.error}`. The exit code is the status rule in each row. Strings copied from the lib:

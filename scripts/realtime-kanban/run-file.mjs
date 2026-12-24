@@ -10,10 +10,12 @@ function accountHome() {
   try {
     const home = os.userInfo().homedir
     fs.accessSync(home)
-    // The nearest folder that is there decides whether the run file can be written.
-    let dir = path.dirname(runFilePath(path.join(home, '.claude')))
+    // The nearest folder that is there decides whether the run file can be written. Its own folder, when it belongs to the account, is
+    // opened up by writePrivate, so a wrong mode there is no reason to go elsewhere.
+    const own = path.dirname(runFilePath(path.join(home, '.claude')))
+    let dir = own
     while (!fs.existsSync(dir)) dir = path.dirname(dir)
-    fs.accessSync(dir, fs.constants.W_OK)
+    if (dir !== own || fs.statSync(dir).uid !== process.getuid?.()) fs.accessSync(dir, fs.constants.W_OK)
     return home
   } catch {
     // An account without an entry, or with a home folder that is missing or read-only, as in some containers: every caller falls back alike.
