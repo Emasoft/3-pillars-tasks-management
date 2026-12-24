@@ -239,6 +239,10 @@ test('a nonce works once and its cookie is HttpOnly and SameSite=Strict', async 
   assert.equal(first.headers.location, '/')
   assert.match(first.headers['set-cookie'][0], /; HttpOnly; SameSite=Strict/)
   assert.equal((await call(h.port, { path: `/?n=${nonce}` })).status, 403)
+  // What a tab shows that the browser brought back without its cookie (TRDD-UKN30LKN).
+  const back = await call(h.port, { path: '/' })
+  assert.equal(back.status, 403)
+  assert.match(back.text, /Close this tab and run \/show-realtime-kanban/)
 })
 
 test('an expired nonce is refused', async () => {
@@ -674,6 +678,7 @@ test('exits after the idle time with no page, and not while a page is open', asy
   await until(() => lonely.child.exitCode !== null, 'the idle exit')
   assert.equal(lonely.child.exitCode, 0)
   assert.ok(!fs.existsSync(lonely.file))
+  assert.deepEqual(endOf(lonely), ['no page was open for a while', 0])
   const h = await start({ THREEP_KANBAN_IDLE_MS: '6000' })
   const p = await h.page()
   await p.next('hello')
@@ -684,15 +689,44 @@ test('exits after the idle time with no page, and not while a page is open', asy
   assert.ok(!fs.existsSync(h.file))
 })
 
+/** Why the helper ended and with how many pages, from the note it leaves for the next launcher (TRDD-KVALLACC). */
+function endOf(h) {
+  const file = path.join(h.temp, '.claude', '3-pillars', 'kanban-live', 'end.json')
+  if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600)
+  const note = JSON.parse(fs.readFileSync(file, 'utf8'))
+  assert.ok(Math.abs(Date.now() - Date.parse(note.at)) < 60000, note.at)
+  return [note.why, note.pages]
+}
+
 for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
-  test(`${signal} removes the run file`, { skip: process.platform === 'win32' }, async () => {
+  test(`${signal} removes the run file and is named in the note of the end`, { skip: process.platform === 'win32' }, async () => {
     const h = await start()
+    const p = await h.page()
+    await p.next('hello')
     h.child.kill(signal)
     await until(() => h.child.exitCode !== null, 'the exit')
     assert.equal(h.child.exitCode, 0)
     assert.ok(!fs.existsSync(h.file))
+    assert.deepEqual(endOf(h), [signal, 1])
   })
 }
+
+test('TRDD-KVALLACC: an error of the helper is in the note, without folders and secrets', async () => {
+  const preload = path.join(fs.mkdtempSync(path.join(os.tmpdir(), '3p-kanban-crash-')), 'crash.cjs')
+  temps.push(path.dirname(preload))
+  fs.writeFileSync(preload, `
+const file = process.env.HOME + '/crash-now'
+setInterval(() => {
+  if (require('node:fs').existsSync(file)) throw new TypeError('cannot read ' + file + ' with ${'ab'.repeat(32)}')
+}, 200)
+`)
+  const h = await start({ NODE_OPTIONS: `--require ${preload}` })
+  fs.writeFileSync(path.join(h.temp, 'crash-now'), '')
+  await until(() => h.child.exitCode !== null, 'the crash')
+  assert.notEqual(h.child.exitCode, 0)
+  assert.deepEqual(endOf(h), ['TypeError: cannot read crash-now with …', 0])
+  assert.ok(!fs.existsSync(h.file))
+})
 
 test('keeps a run file that another pid has taken over', { skip: process.platform === 'win32' }, async () => {
   const h = await start()
@@ -737,6 +771,7 @@ test('a second helper ends by itself, whatever its config folder and home folder
   assert.deepEqual(runOf(h.env.CLAUDE_CONFIG_DIR), h.run)
   assert.deepEqual(runOf(path.join(h.temp, '.claude')), h.run)
   assert.equal(h.child.exitCode, null)
+  assert.ok(!fs.existsSync(path.join(h.temp, '.claude', '3-pillars', 'kanban-live', 'end.json')), 'it was never the helper, so it has no end to tell')
   // It says who it is without a secret, so that the second one could know.
   const who = await call(h.port, { path: '/who' })
   assert.match(who.text, /^\{"v":1,"kanban":"[0-9a-f]{32}"\}$/)

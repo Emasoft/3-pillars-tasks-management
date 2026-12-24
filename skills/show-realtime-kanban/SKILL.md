@@ -33,7 +33,7 @@ The page never changes a card. Its only controls are the project names on top, w
 
 ## Output
 
-The address of the page, or the line that it is already open, then the number of running sessions with a board and their projects. The address works once, for the browser that opens it. To open the page again after it was closed, run the skill again. Exit 0: the page is open, or its address is printed because no browser could be started. Exit 1: the helper did not start or does not answer. Exit 2: no usable Node.
+The address of the page, or the line that it is already open, then the number of running sessions with a board and their projects. When the last helper ended while the page was open, a line before that says when and why. The address works once, for the browser that opens it. To open the page again after it was closed, run the skill again. Exit 0: the page is open, or its address is printed because no browser could be started. Exit 1: the helper did not start or does not answer. Exit 2: no usable Node.
 
 ## Error Handling
 
@@ -43,6 +43,7 @@ The address of the page, or the line that it is already open, then the number of
 - A project's cards are missing but its name is on top without a border: it is hidden. Click the name, or "All".
 - A selected blocked card turns nothing red: its blocker is a decision, or a card or project with no running session.
 - The page says that it is offline: the helper stopped. Run the skill again; the same page comes back within seconds, and no second one is opened.
+- A tab says that it has no access: the browser was closed since, and brought the tab back. Close that tab and run the skill again.
 - "already open", but no page is to be seen: it is a tab in another window. Close that tab and run the skill again to have it in front.
 
 ## Examples

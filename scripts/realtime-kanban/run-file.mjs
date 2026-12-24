@@ -79,3 +79,14 @@ export function readPageNote() {
 
 export const writePageNote = (session) => writePrivate(pageNotePath(), { v: 1, session })
 export const removePageNote = () => fs.rmSync(pageNotePath(), { force: true })
+
+const endNotePath = () => path.join(path.dirname(runFilePath()), 'end.json')
+
+/** When and why the last helper ended, and how many pages were open. It has no other output, so this is its only trace (TRDD-KVALLACC). */
+export const writeEndNote = (why, pages) => writePrivate(endNotePath(), { v: 1, at: new Date().toISOString(), why, pages })
+
+export function readEndNote() {
+  const note = readJson(endNotePath())
+  const at = Date.parse(note?.at)
+  return note?.v === 1 && at && typeof note.why === 'string' && Number.isInteger(note.pages) ? { at, why: note.why, pages: note.pages } : null
+}
