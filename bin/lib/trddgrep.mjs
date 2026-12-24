@@ -6851,6 +6851,7 @@ function corpusProjectNames(designDir2) {
 function projectFolderOf(designDir2) {
   if (path13.basename(designDir2) !== DESIGN_DIRNAME) return designDir2;
   const holder = path13.dirname(designDir2);
+  if (path13.dirname(holder).endsWith(path13.join(path13.sep, ".claude", "projects"))) return designDir2;
   return holder.endsWith(path13.join(path13.sep, ".claude", "local")) ? path13.dirname(path13.dirname(holder)) : holder;
 }
 function isoLocalNow(d = /* @__PURE__ */ new Date()) {
@@ -7526,9 +7527,9 @@ __export(trdd_dependency_lookup_exports, {
   dependencyProblem: () => dependencyProblem
 });
 import fs11 from "fs";
-function projectNameOf(designDir2) {
+function projectNamesOf(designDir2) {
   const own = readProjectId(designDir2);
-  return "id" in own ? own.id : corpusProjectNames(designDir2)[0] ?? null;
+  return "id" in own ? [own.id] : corpusProjectNames(designDir2);
 }
 function designDirsOf(project) {
   let corpora;
@@ -7537,7 +7538,7 @@ function designDirsOf(project) {
   } catch {
     return [];
   }
-  return Object.values(corpora).filter((c) => c.scope === "project" && fs11.existsSync(c.path) && projectNameOf(c.path) === project).map((c) => c.path);
+  return Object.values(corpora).filter((c) => c.scope === "project" && fs11.existsSync(c.path) && projectNamesOf(c.path).includes(project)).map((c) => c.path);
 }
 function columnLookup(designDir2) {
   const known = /* @__PURE__ */ new Map();
@@ -7566,10 +7567,10 @@ function waitsFor(designDir2, id) {
   return [...named2, ...npt].flatMap((d) => d.kind === "trdd" ? [d.id] : []);
 }
 function dependencyProblem(designDir2, id, deps) {
-  const own = projectNameOf(designDir2);
+  const own = projectNamesOf(designDir2);
   for (const dep of deps) {
-    if (dep.kind === "project" && dep.project === own) return `depends-on: ${dep.text} is this project itself. Name the TRDD that has to be completed first`;
-    if (dep.kind === "other-project" && dep.project === own) return `depends-on: ${dep.text} is a TRDD of this project. Write it as TRDD-${dep.id}`;
+    if (dep.kind === "project" && own.includes(dep.project)) return `depends-on: ${dep.text} is this project itself. Name the TRDD that has to be completed first`;
+    if (dep.kind === "other-project" && own.includes(dep.project)) return `depends-on: ${dep.text} is a TRDD of this project. Write it as TRDD-${dep.id}`;
     if (dep.kind !== "trdd") continue;
     if (dep.id === id) return `depends-on: a TRDD cannot depend on itself (${dep.text})`;
     if (!findTrddAcrossRoots(designDir2, dep.id)) return `depends-on: ${dep.text} names no TRDD of this corpus. Create it first, then name it`;
@@ -10054,7 +10055,7 @@ async function derivedLinkGateRefusal(designDir2, trdd, column, archiving = fals
   }
   if (claimers.length !== 1) return null;
   if (normalizeTrddRef3(String(trdd.frontmatter?.["parent-trdd"] ?? "")) !== claimers[0]) return null;
-  return `${cannot} \u2014 TRDD-${claimers[0]} lists it in its eht:/npt: but it does not declare derived: true, and an archived card cannot be changed: the doctor's DERIVED-FLAG-MISSING could then be cleared only by taking it out of the lists of TRDD-${claimers[0]}, as long as that one is open, which loses the link (issue 48). Run \`${toolCommand("trddgrep")} fix ${trdd.id}\` first, then move`;
+  return `${cannot} \u2014 TRDD-${claimers[0]} lists it in its eht:/npt: but it does not declare derived: true, and an archived card cannot be changed: the doctor's DERIVED-FLAG-MISSING could then be cleared only on open cards, by taking it out of the lists of TRDD-${claimers[0]}, which loses the link, or by a second card that lists it too, which names a parent it does not have (issue 48). Run \`${toolCommand("trddgrep")} fix ${trdd.id}\` first, then move`;
 }
 function homePathGateRefusal(trdd, logText) {
   const refuse = (where) => `refusing to finish or archive ${trdd.id}: ${where} holds a home folder path, or text a release check reads as one (/Users/<name>/ or /home/<name>/, also inside a longer path); start a relative path at that folder without the leading slash, or write the account segment as <name>, in web links and routes too; a real link cannot be kept as written (reopen a finished card with move first; an archived card can no longer be edited)`;

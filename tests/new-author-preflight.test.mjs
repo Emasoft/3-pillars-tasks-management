@@ -139,7 +139,7 @@ test('env without a TRDD corpus says new would refuse and creates nothing', () =
 
 // TRDD-H5RISNDC: with no Git repository the project was called after the design folder, so every such project was "design".
 test('without Git the project is the folder that holds design; the old name design is still accepted, an invented one is not', () => {
-  for (const [dir, name] of [['nogit/design', 'nogit'], ['localproj/.claude/local/design', 'localproj'], ['.claude/projects/-Code-probe/design', 'Code-probe']]) {
+  for (const [dir, name] of [['nogit/design', 'nogit'], ['localproj/.claude/local/design', 'localproj'], ['.claude/projects/-Code-probe/design', 'design']]) {
     const dd = corpus(path.join(T, dir), null)
     assert.match(cli(['--design-dir', dd, 'env']).stdout, new RegExp(`^new_author=main-agent@${name} \\(from project folder name\\)$`, 'm'))
     const mint = (...author) => cli(['--design-dir', dd, 'new', '--title', `probe ${author.at(-1) ?? 'default'}`, '--task-type', 'bugfix', '--body', 'b', ...author])
@@ -159,4 +159,19 @@ test('inside a Git repository the name design is not accepted', () => {
   const r = cli(['--design-dir', dd, 'new', '--title', 'probe', '--task-type', 'bugfix', '--body', 'b', '--author', 'main-agent@design'])
   assert.equal(r.status, 2, r.stdout)
   assert.ok(r.stderr.includes('this corpus is "withgit"'), r.stderr)
+})
+
+// TRDD-E8QQB5YU, cancelled: from a link into .claude/local every write would be refused and env would name an author all the same. It cannot
+// happen while the CLI is given the real path of its working folder, which this holds.
+test('from a link into .claude/local env names the LOCAL root, and new writes there', () => {
+  const top = path.join(T, 'linked')
+  const dd = corpus(path.join(top, '.claude', 'local', 'design'), null)
+  assert.equal(spawnSync('git', ['init', '--quiet', top]).status, 0)
+  const start = path.join(top, 'shortcut')
+  fs.symlinkSync(path.join(top, '.claude', 'local'), start)
+  const at = (...args) => spawnSync(NODE, [DIST, ...args], { cwd: start, encoding: 'utf8', env: { ...process.env, HOME: path.join(T, 'home'), PWD: start, NO_COLOR: '1' } })
+  assert.match(at('env').stdout, /^corpus_rule=cwd\n[^]*^new_author=main-agent@linked /m)
+  const made = at('new', '--title', 'probe', '--task-type', 'bugfix', '--body', 'b')
+  assert.equal(made.status, 0, made.stderr)
+  assert.ok(cardTexts(dd).some((t) => t.includes('\ncreated-by: main-agent@linked\n')))
 })

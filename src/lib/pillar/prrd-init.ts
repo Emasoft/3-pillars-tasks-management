@@ -103,7 +103,8 @@ export function normalizeProjectId(name: string): string | null {
  *
  * With no Git repository the project is the folder that holds `design`, and for a LOCAL root the folder that holds `.claude/local/design`
  * (TRDD-H5RISNDC). It used to be the design folder itself, so every such project was called "design". Cards signed with that name exist,
- * so it is still accepted there, as the second name.
+ * so it is still accepted there, as the second name. A LOCAL root under `.claude/projects` keeps "design": the name of its folder spells the
+ * whole path of the project, account name included, and would stand in every card as its author.
  */
 export function corpusProjectNames(designDir: string): string[] {
   const checkout = mainCheckoutRoot(designDir)
@@ -115,6 +116,7 @@ export function corpusProjectNames(designDir: string): string[] {
 function projectFolderOf(designDir: string): string {
   if (path.basename(designDir) !== DESIGN_DIRNAME) return designDir
   const holder = path.dirname(designDir)
+  if (path.dirname(holder).endsWith(path.join(path.sep, '.claude', 'projects'))) return designDir
   return holder.endsWith(path.join(path.sep, '.claude', 'local')) ? path.dirname(path.dirname(holder)) : holder
 }
 

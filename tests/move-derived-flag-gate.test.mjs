@@ -158,6 +158,9 @@ test("move to an archive column refuses while DERIVED-FLAG-MISSING is open, name
   assert.ok(out.includes("DERIVED-FLAG-MISSING"), out)
   assert.ok(out.includes("derived: true"), out)
   assert.match(out, new RegExp(`trddgrep(\\.mjs)? fix ${C}\``), out)
+  // What could still clear the finding afterwards: the two routes that the tests above take.
+  assert.match(out, /could then be cleared only on open cards, by taking it out of the lists of TRDD-\w{8}, which loses the link, or by a second card that lists it too/)
+  assert.doesNotMatch(out, /never/)
   assert.equal(locate(C).zone, "tasks", "a refused archive moved the card")
   assert.equal(fs.readFileSync(locate(C).file, "utf8"), before, "a refused archive wrote")
 })

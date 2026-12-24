@@ -1981,7 +1981,7 @@ async function nptGateRefusal(designDir: string, trdd: ParsedTrdd, column: strin
 
 /**
  * THE DERIVED-LINK GATE (issue 48, TRDD-Y033P6CY; TRDD-LESB9C8R). A finished or archived card takes no write, so what is wrong in its own
- * fields about its parent has to be put right before. Afterwards only the lists of the parent can change, and only while that one is open. Refused before any write, like the npt gate. Two findings of lint:
+ * fields about its parent has to be put right before. Afterwards only the lists of open cards can change: the parent drops it, or a second card lists it too. Refused before any write, like the npt gate. Two findings of lint:
  *
  * - DERIVED-FLAG-MISSING: exactly one card lists this one in its `eht:` or `npt:`, `parent-trdd:` names that card, and `derived: true` is
  *   absent. `fix` adds it, but skips an archived card. An ambiguous lineage (two claimers) is not gated: the doctor reports it under another
@@ -2018,7 +2018,7 @@ async function derivedLinkGateRefusal(designDir: string, trdd: ParsedTrdd, colum
   }
   if (claimers.length !== 1) return null
   if (normalizeTrddRef(String(trdd.frontmatter?.['parent-trdd'] ?? '')) !== claimers[0]) return null
-  return `${cannot} — TRDD-${claimers[0]} lists it in its eht:/npt: but it does not declare derived: true, and an archived card cannot be changed: the doctor's DERIVED-FLAG-MISSING could then be cleared only by taking it out of the lists of TRDD-${claimers[0]}, as long as that one is open, which loses the link (issue 48). Run \`${toolCommand('trddgrep')} fix ${trdd.id}\` first, then move`
+  return `${cannot} — TRDD-${claimers[0]} lists it in its eht:/npt: but it does not declare derived: true, and an archived card cannot be changed: the doctor's DERIVED-FLAG-MISSING could then be cleared only on open cards, by taking it out of the lists of TRDD-${claimers[0]}, which loses the link, or by a second card that lists it too, which names a parent it does not have (issue 48). Run \`${toolCommand('trddgrep')} fix ${trdd.id}\` first, then move`
 }
 
 /** A home folder path; group 1 or 2 is the account. A placeholder in angle brackets or an env variable does not match. */

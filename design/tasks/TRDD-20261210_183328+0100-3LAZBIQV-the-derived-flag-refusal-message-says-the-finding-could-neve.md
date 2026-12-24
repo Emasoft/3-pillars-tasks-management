@@ -4,7 +4,7 @@ title: the derived-flag refusal message says the finding could never be repaired
 column: testing
 status: tasked
 created: 2026-12-10T18:33:28+0100
-updated: 2026-12-24T01:18:45+0100
+updated: 2026-12-24T01:32:10+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -29,7 +29,7 @@ Found 2026-12-10 after TRDD-7V7UDHSD. The message of derivedFlagGateRefusal in s
 
 ## Evidence
 
-- 2026-12-24: the message says that the finding could then be cleared only on the lists of the parent while it is open, which loses the link, and gives the command as it can be run; the comment over the function says the same. A child that one parent lists in both npt and eht is tried in tests/derived-lists.test.mjs: no way to finish it leaves the finding.
+- 2026-12-24: the message names both ways that can still clear the finding, each on an open card: the parent drops the TRDD, which loses the link, or a second one lists it too, which names a parent it does not have. The comment over the function says the same, and tests/move-derived-flag-gate.test.mjs holds the sentence and takes both ways. It also gives the command as it can be run. A child that one parent lists in both npt and eht is tried in tests/derived-lists.test.mjs: no way to finish it leaves the finding.
 
 ## Acceptance
 

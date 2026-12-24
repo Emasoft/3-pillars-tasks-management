@@ -4,7 +4,7 @@ title: a project without Git gets design as its project name
 column: testing
 status: tasked
 created: 2026-12-23T02:10:34+0100
-updated: 2026-12-24T01:19:34+0100
+updated: 2026-12-24T01:32:17+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -25,11 +25,11 @@ Found 2026-12-23 while checking TRDD-3TO6TJQT. corpusProjectName in src/lib/pill
 
 ## Acceptance
 
-- [x] with no Git repository and no PRRD project-id, new and env name the folder that holds design, and the LOCAL root names its project too; cards that already say main-agent@design stay valid; tests hold it
+- [x] with no Git repository and no PRRD project-id, new and env name the folder that holds design, and a LOCAL root inside the project names it too; cards that already say main-agent@design stay valid; tests hold it
 
 ## Evidence
 
-- 2026-12-24: tests/new-author-preflight.test.mjs. Without Git: the folder that holds design, the folder of the project of an in-tree LOCAL root, and the folder name under ~\/.claude\/projects without its first dash (it spells the path of the project). main-agent@design is still accepted there; an invented name is refused, and inside a Git repository main-agent@design is refused as before.
+- 2026-12-24: tests/new-author-preflight.test.mjs. Without Git: the folder that holds design, and the folder of the project of an in-tree LOCAL root. A LOCAL root under .claude/projects keeps the name design, on purpose: its folder name spells the whole path of the project, account name included. main-agent@design is still accepted without Git; an invented name is refused, and inside a Git repository main-agent@design is refused as before. A dependency that names such a project design is still found too: tests/depends-on.test.mjs.
 
 ## Approval log
 
