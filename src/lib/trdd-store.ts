@@ -2011,11 +2011,12 @@ async function derivedLinkGateRefusal(designDir: string, trdd: ParsedTrdd, colum
   const cannot = `${trdd.id} cannot ${DEFINITIVE_COLUMNS.has(column) ? `move to '${column}'` : 'be archived'}`
   const namesParent = String(trdd.frontmatter?.['parent-trdd'] ?? '').trim() !== ''
   // One that is archived without having been completed is not judged: its parent drops it anyway.
+  // `fix` of the parent comes before `fix` of the child: it puts a child that only derived-trdds: names into eht:, where the second looks for it.
   const holders = namesParent || !SHIPPED.has(column) ? [] : openHoldersOf(designDir, trdd.id)
   if (holders.length > 0) {
     const [who, parent] = holders.length === 1 ? [`TRDD-${holders[0]} lists`, holders[0]] : [`${holders.map((h) => `TRDD-${h}`).join(' and ')} list`, '<one of them>']
     const run = (rest: string): string => `\`${toolCommand('trddgrep')} ${rest}\``
-    return `${cannot} — ${who} it in derived-trdds: but it names no parent in parent-trdd:. A finished card cannot be changed, so the two could then only be made to agree by taking it out of the list, which loses the record. If it was created for that TRDD, first run ${run(`set ${trdd.id} parent-trdd ${parent}`)} and ${run(`fix ${trdd.id}`)}. If it was not, first take it out of that list`
+    return `${cannot} — ${who} it in derived-trdds: but it names no parent in parent-trdd:. A finished card cannot be changed, so the two could then only be made to agree by taking it out of the list, which loses the record. If it was created for that TRDD, first run ${run(`set ${trdd.id} parent-trdd ${parent}`)}, ${run(`fix ${parent}`)} and ${run(`fix ${trdd.id}`)}, in this order. If it was not, first take it out of that list`
   }
   // WHY: a card with no parent-trdd can never be the claimed child (no claimer id is empty), so skip the corpus walk.
   if (!derived && !namesParent) return null

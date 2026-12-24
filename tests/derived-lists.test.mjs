@@ -203,12 +203,13 @@ test('a TRDD that an open one lists in derived-trdds is not completed while it n
     const done = await finish()
     assert.equal(done.ok, !has(place, 'derived-trdds'), `${what}: ${done.error}`)
     if (done.ok) return
-    assert.match(done.error, /TRDD-PPPP0001 lists it .* set CCCC0002 parent-trdd PPPP0001` and `[^`]* fix CCCC0002`/, what)
+    assert.match(done.error, /TRDD-PPPP0001 lists it .* set CCCC0002 parent-trdd PPPP0001`, `[^`]* fix PPPP0001` and `[^`]* fix CCCC0002`/, what)
     assert.ok((await setTrddField(DD, C, 'parent-trdd', P, { iso: ISO })).ok, what)
-    for (const id of [C, P]) fixCorpus(DD, { selector: (c) => c.id === id, neighbourhoodOf: id })
+    for (const id of [P, C]) fixCorpus(DD, { selector: (c) => c.id === id, neighbourhoodOf: id })
     const again = await finish()
     assert.ok(again.ok, `${what}, after the commands of the refusal: ${again.error}`)
-    assert.deepEqual([...findings()], [], what)
+    // A child in npt and in eht has a fault of its own, which this gate does not judge.
+    assert.deepEqual([...findings()], has(place, 'npt') && has(place, 'eht') ? ['GRAPH-TWO-PARENTS'] : [], what)
   })
 })
 
