@@ -4,7 +4,7 @@ title: the setup mod builds nothing at session start
 column: testing
 status: tasked
 created: 2026-12-23T10:27:23+0100
-updated: 2026-12-24T14:40:12+0100
+updated: 2026-12-24T14:55:19+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -46,7 +46,7 @@ Designed by the main agent on 2026-12-24 after reading hooks/plugin-setup/regist
 
 ## Evidence
 
-- 2026-12-24, 7402c3a2: built by the mods-expert agent, its whole change read by the main agent. No session start runs a process for the bundles; a test that takes a bundle away fails on the code before, which started scripts/build_tools.py. Missing, empty and non-file bundles are named with the uninstall and install commands, their scope and --keep-data. The plugin-setup tests, switches.test.ts and tests/plugin-setup-config.test.mjs pass. Not tried: a live session with a bundle taken away, and Windows. One small gap: when the host refuses to show one bundle, a missing one before it is not named in that run.
+- 2026-12-24, 7402c3a2: built by the mods-expert agent; the main agent read its change of the mod and, later that day, of the tests. No session start runs a process for the bundles; by the report of the agent, the test for that fails on the code before, which started scripts/build_tools.py. Missing, empty and non-file bundles are named with the way back. The commands were tried as the mod prints them, with the plugin name alone, in user, local and project scope, with the file taken away and with it emptied: it came back in all six cases. Run by the main agent: the three plugin-setup test files (156 tests), switches.test.ts (33) and tests/plugin-setup-config.test.mjs (11) pass. Not tried: a live session with a bundle taken away, and Windows. Two things to know: the check stops at a bundle that the host refuses to show, so the others are then not named; and a switch that was off under the old name plugin-setup.build is on again under the new one, which only prints a line.
 
 ## Approval log
 
