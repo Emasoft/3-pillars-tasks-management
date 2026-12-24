@@ -20,6 +20,8 @@ const MAX_VIEW_BYTES = 2 * 1024 * 1024
 // so changes that come close together share one.
 const SETTLE_MS = 300
 const RECHECK_MS = 150
+// macOS starts a folder watch a moment after it was asked for, later on a busy machine, and never tells what changed in between.
+const FRESH_WATCH_MS = [1000, 5000]
 const CARD_NAME = /^TRDD-\d{8}_\d{6}[+-]\d{4}-([A-Za-z0-9]{8})-/
 
 const isGone = (error) => error.code === 'ENOENT' || error.code === 'ENOTDIR'
@@ -286,6 +288,7 @@ export function watchProject({ project, folders }, pollMs, changed) {
       const watcher = fs.watch(dir, () => request())
       watcher.on('error', () => unwatch(dir))
       watchers.set(dir, watcher)
+      for (const delay of FRESH_WATCH_MS) setTimeout(() => request(0), delay)
     } catch {
       // No watcher to be had (a limit, a network folder): the regular scan still sees every change.
     }
