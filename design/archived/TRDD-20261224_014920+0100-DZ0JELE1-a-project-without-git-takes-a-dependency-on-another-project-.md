@@ -1,10 +1,10 @@
 ---
 trdd-id: DZ0JELE1
 title: a project without Git takes a dependency on another project named design for one of its own
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-12-24T01:49:20+0100
-updated: 2026-12-24T10:01:51+0100
+updated: 2026-12-24T22:12:39+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -34,7 +34,9 @@ Found by the review of TRDD-H5RISNDC, 2026-12-24. A project without Git and proj
 
 - 2026-12-24: tests/depends-on.test.mjs failed on that refusal before the change and passes after it, 18 tests. The three files that sign as main-agent@design (biark-approval-routes, biark-header-routes, write-verbs-locks) pass on the final code.
 - 2026-12-24, after a review: with the first version a TRDD could wait for itself as design:TRDD-<own id>, because it was found in its own folder and the check of circles reads only names without a project. It is refused now (0224386e, built in 513f1856). On that build tests/depends-on.test.mjs passes, 18 of 18; the new case failed before the build. The first evidence named three of the five files that sign as main-agent@design; biark-lifecycle-sinks and title-scalar were run now too, and all five pass.
+- 2026-12-24: 0.3.0 (aa819a69) is published and installed. The four suite runs of that publish passed on this machine: two before the version bump (99 pytest tests each, which run every node test file) and two inside the push. On GitHub the runs of 0.3.0 failed on two other things (TRDD-HNBZOTR4).
 
 ## Approval log
 
 - 2026-12-24T01:49:20+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T22:12:39+0100 — COMPLETE by main-agent@3-pillars-tasks-management. released in 0.3.0, installed, and every box is met.

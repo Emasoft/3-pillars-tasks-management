@@ -1,10 +1,10 @@
 ---
 trdd-id: 3YR4FPV5
 title: one kanban server and one kanban page on the whole machine
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-12-24T10:24:12+0100
-updated: 2026-12-24T11:28:20+0100
+updated: 2026-12-24T22:13:01+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: user
 task-type: feature
@@ -57,9 +57,11 @@ Limits: a page that disconnected keeps its place for 10 s, one of a killed helpe
 ## Evidence
 
 - 2026-12-24, 5b66b203, at a load average of 160 to 185: tests/realtime-kanban-server.test.mjs has eight tests for this and tests/realtime-kanban-open.test.mjs four, which passed whole in three later runs of the server file and one of the launcher file; before that two of them failed once, because the test read the run file that a killed helper had left. Ten launchers at the same moment from five config folders: one helper alive, one address given, nine answers that the page is open. In a real browser (Brave, headless): first call, call while open, call after SIGKILL of the helper, call after the page was closed gave 1, 1, 1 and 2 windows and always one connected page. A helper stopped with SIGSTOP was not replaced. Not tried: Windows, Linux, Safari and Firefox. Two accounts of one machine have one helper each, because the cards of one are not the other's to read.
+- 2026-12-24: 0.3.0 (aa819a69) is published and installed. The four suite runs of that publish passed on this machine: two before the version bump (99 pytest tests each, which run every node test file) and two inside the push. On GitHub the runs of 0.3.0 failed on two other things (TRDD-HNBZOTR4). With the installed plugin: one helper, one page, and a call while the page was open said so and opened nothing. On the very first try the second call did open a page. The system log says why: Safari was quit at 19:00:30, five seconds after the page had opened, so no page was open any more, and more than 10 s later the helper gave the next caller an address. Safari started again at 19:01:00 and brought the old tab back without its access. The text of such a tab is TRDD work of its own.
 
 ## Approval log
 
 - 2026-12-24T10:24:12+0100 — MANDATE issued by user (min-approval-requirement: user). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-24T10:55:50+0100 — column → dev. ordered by the USER for the release in progress.
 - 2026-12-24T11:10:40+0100 — column → testing. waits for one full suite run.
+- 2026-12-24T22:13:01+0100 — COMPLETE by main-agent@3-pillars-tasks-management. released in 0.3.0, installed, and every box is met.

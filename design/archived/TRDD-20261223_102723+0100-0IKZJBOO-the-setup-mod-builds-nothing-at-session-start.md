@@ -1,10 +1,10 @@
 ---
 trdd-id: 0IKZJBOO
 title: the setup mod builds nothing at session start
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T10:27:23+0100
-updated: 2026-12-24T14:55:19+0100
+updated: 2026-12-24T22:12:51+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -47,6 +47,7 @@ Designed by the main agent on 2026-12-24 after reading hooks/plugin-setup/regist
 ## Evidence
 
 - 2026-12-24, 7402c3a2: built by the mods-expert agent; the main agent read its change of the mod and, later that day, of the tests. No session start runs a process for the bundles; by the report of the agent, the test for that fails on the code before, which started scripts/build_tools.py. Missing, empty and non-file bundles are named with the way back. The commands were tried as the mod prints them, with the plugin name alone, in user, local and project scope, with the file taken away and with it emptied: it came back in all six cases. Run by the main agent: the three plugin-setup test files (156 tests), switches.test.ts (33) and tests/plugin-setup-config.test.mjs (11) pass. Not tried: a live session with a bundle taken away, and Windows. Two things to know: the check stops at a bundle that the host refuses to show, so the others are then not named; and a switch that was off under the old name plugin-setup.build is on again under the new one, which only prints a line.
+- 2026-12-24: 0.3.0 (aa819a69) is published and installed. The four suite runs of that publish passed on this machine: two before the version bump (99 pytest tests each, which run every node test file) and two inside the push. On GitHub the runs of 0.3.0 failed on two other things (TRDD-HNBZOTR4).
 
 ## Approval log
 
@@ -55,3 +56,4 @@ Designed by the main agent on 2026-12-24 after reading hooks/plugin-setup/regist
 - 2026-12-24T11:38:10+0100 — column → todo. design settled, the last open question was tried.
 - 2026-12-24T11:38:15+0100 — column → dev. design settled, the last open question was tried.
 - 2026-12-24T14:40:12+0100 — column → testing. waits for one full suite run.
+- 2026-12-24T22:12:51+0100 — COMPLETE by main-agent@3-pillars-tasks-management. released in 0.3.0, installed, and every box is met.
