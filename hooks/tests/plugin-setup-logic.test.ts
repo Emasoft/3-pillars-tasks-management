@@ -5,16 +5,15 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import {
+  BUNDLES_STOPPED,
   FILES_STOPPED,
   RULES_LOCK,
   RULES_NOTICES,
   absolutePath,
   baseOf,
-  buildCommands,
-  buildDecision,
-  buildFailure,
-  buildStartLine,
+  bundlesDecision,
   bundlesFor,
+  bundlesLine,
   chooseNode,
   cmpSemver,
   decideRule,
@@ -29,7 +28,6 @@ import {
   installOutcome,
   isHeldBack,
   isMissing,
-  isNoStart,
   lockGiveUpLine,
   lockLostLine,
   lockWaitMs,
@@ -71,6 +69,7 @@ import {
   tokenValues,
   utf8,
   versionLine,
+  type BundleState,
   type FileResult,
   type ProbedNode,
   type Semver,
@@ -80,10 +79,10 @@ import {
 // This plugin's setup.config.json, written out. tests/plugin-setup-config.test.mjs checks the real file against the
 // plugin's own facts; these tests check the decisions on a copy of it.
 const RAW = {
-  schema: 1,
+  schema: 2,
   plugin: '3-pillars-tasks-management',
   bundles: { '*': ['bin/lib/card-graph.mjs', 'bin/lib/prrdgrep.mjs', 'bin/lib/specgrep.mjs', 'bin/lib/trddgrep.mjs'] },
-  build: { script: 'scripts/build_tools.py', args: [] },
+  rebuildSkill: 'rebuild-binaries',
   deps: {
     manifests: ['package.json', 'package-lock.json'],
     packages: [{ name: 'better-sqlite3', check: 'node_modules/better-sqlite3/build/Release/better_sqlite3.node' }],
@@ -128,6 +127,8 @@ const errorsOf = (raw: unknown): string[] => {
   const parsed = parseConfig(raw)
   return parsed.ok ? [] : parsed.errors
 }
+/** The state of each named bundle, as the wiring hands it to bundlesDecision; a declared bundle not named counts as missing. */
+const states = (entries: Record<string, BundleState>): Map<string, BundleState> => new Map(Object.entries(entries))
 
 describe('parseConfig', () => {
   test('the config parses into the same values when dataDirEnv is omitted', () => {
@@ -138,14 +139,31 @@ describe('parseConfig', () => {
     expect(parseConfig([])).toEqual({ ok: false, errors: ['the config is not a JSON object'] })
   })
   test('an unknown key and a missing key are both listed, with what follows from them', () => {
-    expect(errorsOf(rawWith({ tools: [], build: undefined }))).toEqual([
+    expect(errorsOf(rawWith({ tools: [], rebuildSkill: undefined }))).toEqual([
       'the config has an unknown key "tools"',
-      'the config.build is missing',
-      'build must be an object',
+      'the config.rebuildSkill is missing',
+      'rebuildSkill must be a kebab-case skill name, or null when the plugin has no skill that rebuilds its bundles',
     ])
   })
-  test('the schema must be 1 and the plugin name kebab-case', () => {
-    expect(errorsOf(rawWith({ schema: 2, plugin: 'My Plugin' }))).toEqual(['the config schema must be 1', 'plugin must be a kebab-case plugin name'])
+  // WHY (TRDD-0IKZJBOO): schema 1 had build, which a session start no longer runs. A copy of the config made for schema 1
+  // is refused as a whole, so its build is never read as if it still ran, and a config of schema 2 may not carry one.
+  test('a config made for schema 1, with its build, is refused, and so is a build in a config of schema 2', () => {
+    expect(errorsOf(rawWith({ schema: 1, build: { script: 'scripts/build_tools.py', args: [] }, rebuildSkill: undefined }))).toEqual([
+      'the config has an unknown key "build"',
+      'the config.rebuildSkill is missing',
+      'the config schema must be 2',
+      'rebuildSkill must be a kebab-case skill name, or null when the plugin has no skill that rebuilds its bundles',
+    ])
+    expect(errorsOf(rawWith({ build: { script: 'scripts/build_tools.py', args: [] } }))).toEqual(['the config has an unknown key "build"'])
+  })
+  test('the rebuild skill is a kebab-case name, or null for a plugin with no such skill', () => {
+    for (const bad of ['', 'Rebuild', 'a--b', 'a-', '/x', 'x:y', 3, true, ['rebuild-binaries']])
+      expect(errorsOf(rawWith({ rebuildSkill: bad }))).toEqual(['rebuildSkill must be a kebab-case skill name, or null when the plugin has no skill that rebuilds its bundles'])
+    const parsed = parseConfig(rawWith({ rebuildSkill: null }))
+    expect(parsed.ok && parsed.config.rebuildSkill).toBe(null)
+  })
+  test('the schema must be 2 and the plugin name kebab-case', () => {
+    expect(errorsOf(rawWith({ schema: 3, plugin: 'My Plugin' }))).toEqual(['the config schema must be 2', 'plugin must be a kebab-case plugin name'])
     for (const bad of ['-a', 'a-', 'a--b', 'A-b', 'a_b', ''])
       expect(errorsOf(rawWith({ plugin: bad }))).toEqual(['plugin must be a kebab-case plugin name'])
     for (const good of ['a', '3-pillars-tasks-management', 'a1-b2'])
@@ -209,7 +227,7 @@ describe('parseConfig', () => {
   })
 })
 
-describe('build', () => {
+describe('bundles', () => {
   test('platformOf maps the names of $.session.machine() to the config keys', () => {
     expect(platformOf('Darwin', 'arm64')).toEqual({ os: 'darwin', arch: 'arm64' })
     expect(platformOf('Linux', 'aarch64')).toEqual({ os: 'linux', arch: 'arm64' })
@@ -225,41 +243,59 @@ describe('build', () => {
     expect(bundlesFor(configOf(rawWith({ bundles: { 'win32-x64': ['b/w.exe'] } })), { os: 'linux', arch: 'x64' })).toBe(null)
   })
   test('switched off: nothing is checked, even with every bundle missing', () => {
-    expect(buildDecision({ config: CONFIG, enabled: false, platform: MAC, root: '/r', present: new Set() })).toEqual({ kind: 'off' })
+    expect(bundlesDecision({ config: CONFIG, enabled: false, platform: MAC, states: new Map() })).toEqual({ kind: 'off' })
   })
-  test('an unknown system and a platform with no key build nothing and say why', () => {
-    expect(buildDecision({ config: CONFIG, enabled: true, platform: null, root: '/r', present: new Set() })).toEqual({
+  test('an unknown system and a platform with no key check nothing and say why', () => {
+    expect(bundlesDecision({ config: CONFIG, enabled: true, platform: null, states: new Map() })).toEqual({
       kind: 'unsupported',
-      line: '3-pillars-tasks-management setup: this system is not darwin, linux or win32, so no bundle was checked or built',
+      line: '3-pillars-tasks-management setup: this system is not darwin, linux or win32, so no bundle was checked',
     })
     const config = configOf(rawWith({ bundles: { 'linux-x64': ['b/tool'] } }))
-    expect(buildDecision({ config, enabled: true, platform: MAC, root: '/r', present: new Set() })).toEqual({
+    expect(bundlesDecision({ config, enabled: true, platform: MAC, states: new Map() })).toEqual({
       kind: 'unsupported',
-      line: '3-pillars-tasks-management setup: the setup config declares no bundle for darwin-arm64, so none was checked or built',
+      line: '3-pillars-tasks-management setup: the setup config declares no bundle for darwin-arm64, so none was checked',
     })
   })
-  test('every bundle present: no build', () => {
-    expect(buildDecision({ config: CONFIG, enabled: true, platform: MAC, root: '/r', present: new Set(ALL) })).toEqual({ kind: 'none', bundles: ALL })
+  test('every bundle present: no line', () => {
+    const all = states({ 'bin/lib/card-graph.mjs': 'present', 'bin/lib/prrdgrep.mjs': 'present', 'bin/lib/specgrep.mjs': 'present', 'bin/lib/trddgrep.mjs': 'present' })
+    expect(bundlesDecision({ config: CONFIG, enabled: true, platform: MAC, states: all })).toEqual({ kind: 'none', bundles: ALL })
   })
-  test('one bundle missing: the build script runs, and a present file that is no declared bundle stands in for nothing', () => {
-    const present = new Set(['bin/lib/card-graph.mjs', 'bin/lib/prrdgrep.mjs', 'bin/lib/specgrep.mjs', 'bin/lib/other.mjs'])
-    expect(buildDecision({ config: CONFIG, enabled: true, platform: MAC, root: '/r', present })).toEqual({
-      kind: 'build',
+  // WHY toEqual on the whole decision (TRDD-0IKZJBOO): users never compile, so a missing bundle gives a line and no
+  // command; toEqual fails on a key it does not list, so a command added back to the decision turns this red.
+  test('a missing bundle and an empty one are each named, with the uninstall that keeps the data, the install in the same scope and the rebuild skill; a present file that is no declared bundle stands in for nothing', () => {
+    const s = states({ 'bin/lib/card-graph.mjs': 'present', 'bin/lib/prrdgrep.mjs': 'present', 'bin/lib/specgrep.mjs': 'empty', 'bin/lib/other.mjs': 'present' })
+    expect(bundlesDecision({ config: CONFIG, enabled: true, platform: MAC, states: s })).toEqual({
+      kind: 'missing',
+      missing: ['bin/lib/specgrep.mjs', 'bin/lib/trddgrep.mjs'],
+      line:
+        '3-pillars-tasks-management setup: bin/lib/specgrep.mjs is empty and bin/lib/trddgrep.mjs is missing, so the tools that need them cannot run. ' +
+        'To get them back, uninstall the plugin with `claude plugin uninstall 3-pillars-tasks-management --scope <scope> --keep-data` (--keep-data keeps its data folder), ' +
+        'then install it again with `claude plugin install 3-pillars-tasks-management --scope <scope>`, where <scope> is the scope it is installed in: user, project or local ' +
+        '(`claude plugin list` shows it). An update brings nothing back at the same version. ' +
+        'Somebody who changed the source rebuilds them with /3-pillars-tasks-management:rebuild-binaries.',
+    })
+  })
+  test('one bundle that is not a file is named as such, as it and not them; a config with no rebuild skill leaves that part out', () => {
+    const config = configOf(rawWith({ rebuildSkill: null }))
+    const s = states({ 'bin/lib/card-graph.mjs': 'present', 'bin/lib/prrdgrep.mjs': 'present', 'bin/lib/specgrep.mjs': 'present', 'bin/lib/trddgrep.mjs': 'not a file' })
+    expect(bundlesDecision({ config, enabled: true, platform: MAC, states: s })).toEqual({
+      kind: 'missing',
       missing: ['bin/lib/trddgrep.mjs'],
-      commands: [['python3', '/r/scripts/build_tools.py']],
+      line:
+        '3-pillars-tasks-management setup: bin/lib/trddgrep.mjs is not a file, so the tools that need it cannot run. ' +
+        'To get it back, uninstall the plugin with `claude plugin uninstall 3-pillars-tasks-management --scope <scope> --keep-data` (--keep-data keeps its data folder), ' +
+        'then install it again with `claude plugin install 3-pillars-tasks-management --scope <scope>`, where <scope> is the scope it is installed in: user, project or local ' +
+        '(`claude plugin list` shows it). An update brings nothing back at the same version.',
     })
   })
-  test('on win32 the build tries py -3, then python, with a Windows path', () => {
-    expect(buildCommands(CONFIG, 'win32', 'C:\\p')).toEqual([
-      ['py', '-3', 'C:\\p\\scripts\\build_tools.py'],
-      ['python', 'C:\\p\\scripts\\build_tools.py'],
-    ])
-  })
-  test('buildFailure: a non-zero exit, a bundle still missing after exit 0, a build killed, and a clean build', () => {
-    expect(buildFailure(CONFIG, 2, ['bin/lib/trddgrep.mjs'])).toBe('3-pillars-tasks-management setup: scripts/build_tools.py exited 2; still missing: bin/lib/trddgrep.mjs')
-    expect(buildFailure(CONFIG, 0, ['bin/lib/trddgrep.mjs'])).toBe('3-pillars-tasks-management setup: scripts/build_tools.py exited 0; still missing: bin/lib/trddgrep.mjs')
-    expect(buildFailure(CONFIG, null, [])).toBe('3-pillars-tasks-management setup: scripts/build_tools.py exited without a status')
-    expect(buildFailure(CONFIG, 0, [])).toBe(null)
+  test('three bundles are listed with commas and a last and', () => {
+    expect(bundlesLine(CONFIG, [{ rel: 'b/a', state: 'missing' }, { rel: 'b/b', state: 'empty' }, { rel: 'b/c', state: 'missing' }])).toBe(
+      '3-pillars-tasks-management setup: b/a is missing, b/b is empty and b/c is missing, so the tools that need them cannot run. ' +
+        'To get them back, uninstall the plugin with `claude plugin uninstall 3-pillars-tasks-management --scope <scope> --keep-data` (--keep-data keeps its data folder), ' +
+        'then install it again with `claude plugin install 3-pillars-tasks-management --scope <scope>`, where <scope> is the scope it is installed in: user, project or local ' +
+        '(`claude plugin list` shows it). An update brings nothing back at the same version. ' +
+        'Somebody who changed the source rebuilds them with /3-pillars-tasks-management:rebuild-binaries.',
+    )
   })
 })
 
@@ -653,12 +689,10 @@ describe('shims', () => {
 })
 
 describe('the machine (increment 5b)', () => {
-  test('a missing path and a command that never started are told apart from a refusal and a timeout by the host text', () => {
+  test('a missing path is told apart from a refusal by the host text', () => {
     expect(isMissing('3-pillars-tasks-management: $.fs.stat(/x) failed: ENOENT')).toBe(true)
     expect(isMissing('3-pillars-tasks-management: $.fs.stat(/x) failed: EACCES')).toBe(false)
     expect(isMissing('3-pillars-tasks-management: $.fs.stat(/x) failed: ENOENT, and more')).toBe(false)
-    expect(isNoStart('p: $.process.run(py) failed to start: ENOENT: Executable not found in $PATH: "py"')).toBe(true)
-    expect(isNoStart('p: $.process.run(py) aborted: still running after 600000ms')).toBe(false)
   })
 
   test('a relative path is made absolute from the session folder; an absolute one is kept as it is', () => {
@@ -751,13 +785,6 @@ describe('the machine (increment 5b)', () => {
     expect(manifestDepNames('[1]')).toBe(null)
     expect(manifestDepNames('{')).toBe(null)
   })
-
-  test('the line of a build that never finished names each command tried and what is still missing', () => {
-    expect(buildStartLine(CONFIG, [{ argv0: 'py', why: 'failed to start: ENOENT' }, { argv0: 'python', why: 'aborted: still running after 600000ms' }], ['bin/lib/trddgrep.mjs'])).toBe(
-      '3-pillars-tasks-management setup: scripts/build_tools.py could not be run (py: failed to start: ENOENT; python: aborted: still running after 600000ms); still missing: bin/lib/trddgrep.mjs',
-    )
-    expect(buildStartLine(CONFIG, [{ argv0: 'python3', why: 'x' }], [])).toBe('3-pillars-tasks-management setup: scripts/build_tools.py could not be run (python3: x)')
-  })
 })
 
 describe('shims and rules together (increment 5c)', () => {
@@ -848,6 +875,7 @@ describe('shims and rules together (increment 5c)', () => {
   })
   test('the lines of a refused look and of the record of refusals (change C)', () => {
     expect(lookLine(CONFIG, '/root', 'EACCES', FILES_STOPPED)).toBe(`${P}/root could not be checked (EACCES), so the shims and rules stopped there`)
+    expect(lookLine(CONFIG, 'bin/lib/trddgrep.mjs', 'EACCES', BUNDLES_STOPPED)).toBe(`${P}bin/lib/trddgrep.mjs could not be checked (EACCES), so the check of the bundles stopped there`)
     expect(recordReadLine(CONFIG, '/d/.rules-install-notices.json', 'EACCES')).toBe(`${P}the record of refusals /d/.rules-install-notices.json could not be read (EACCES), so every refusal was shown again and the record was not updated`)
     expect(recordWriteLine('/d/.rules-install-notices.json', 'EACCES')).toBe('the record of refusals /d/.rules-install-notices.json was not written (EACCES)')
   })
