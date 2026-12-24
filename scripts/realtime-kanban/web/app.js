@@ -155,13 +155,15 @@ const pattern = (() => {
   kind.append(make('span', 'scope'), make('span', 'type'))
   const dates = make('div', 'dates')
   dates.append(make('span', 'created', 'Created '), make('time', 'created'), make('span', 'updated', 'Updated '), make('time', 'updated'))
-  el.append(first, kind, make('p', 'title'), make('p', 'name'), dates)
+  const face = make('div', 'face')
+  face.append(first, kind, make('p', 'title'), make('p', 'name'), dates)
+  el.append(face)
   return el
 })()
 
 function buildCard() {
   const el = pattern.cloneNode(true)
-  const [first, kind, title, name, dates] = el.children
+  const [first, kind, title, name, dates] = el.firstElementChild.children
   const [id, eye] = first.children
   const [scope, type] = kind.children
   const parts = { id, type, eye, title, name, scope, created: dates.children[1], updated: dates.children[3], extra: null }

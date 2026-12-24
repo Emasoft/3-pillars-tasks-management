@@ -10176,7 +10176,8 @@ function orderGate(trdd, column, allowSkip, reason) {
   if (allowSkip && !reason?.trim()) {
     return { refusal: { ok: false, status: 400, error: "--allow-skip needs --reason <why the columns are skipped>" } };
   }
-  const breach = column === trdd.column ? null : orderBreach(trdd.column ?? "", column, trdd.frontmatter ?? {});
+  const headerless = Object.keys(trdd.frontmatter ?? {}).length === 0;
+  const breach = column === trdd.column || headerless ? null : orderBreach(trdd.column ?? "", column, trdd.frontmatter ?? {});
   if (!breach) return { log: "" };
   if (allowSkip) return { log: ` ${breach.log} (--allow-skip).` };
   return { refusal: { ok: false, status: 409, error: `${trdd.id} cannot move from '${trdd.column || "no column"}' to '${column}': ${breach.why}. ${breach.instead}, or pass --allow-skip with --reason <why>` } };

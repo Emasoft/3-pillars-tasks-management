@@ -19,6 +19,9 @@ const MAX_VIEW_BYTES = 2 * 1024 * 1024
 // One write is a few events: a temp file, a rename, often a second folder. Each scan looks at every file of the project,
 // so changes that come close together share one.
 const SETTLE_MS = 300
+// A change that comes alone is shown almost at once. What follows it within a moment waits for the next scan, which is shared as above.
+const FIRST_MS = 40
+const QUIET_MS = 1000
 const RECHECK_MS = 150
 // A folder watch is only the fast way. macOS starts one late, and on a busy machine it lost 49 of 200 changes (2026-12-24, TRDD-LMRG2W4R). A
 // file that is made, replaced or removed also changes the time of its folder, so that time is looked at this often: one stat for each folder.
@@ -265,8 +268,9 @@ export function watchProject({ project, folders }, pollMs, changed) {
   let busy = false
   let again = false
   let stopped = false
+  let ended = 0 // when the last scan ended
 
-  function request(delay = SETTLE_MS) {
+  function request(delay = Date.now() - ended > QUIET_MS ? FIRST_MS : SETTLE_MS) {
     if (stopped) return
     if (busy) again = true
     else timer ??= setTimeout(run, delay)
@@ -306,6 +310,7 @@ export function watchProject({ project, folders }, pollMs, changed) {
       console.error(`kanban: a scan of ${project.name} failed: ${error.message}`)
     }
     busy = false
+    ended = Date.now()
     if (again) request()
   }
 
