@@ -280,7 +280,11 @@ test('TRDD-6UQZQI53: a card whose header trddgrep refuses is shown as damaged, i
   const h = await start({ THREEP_KANBAN_POLL_MS: '600000' })
   const file = h.write('AAAAAAAA', 'dev')
   const healthy = fs.readFileSync(file, 'utf8')
-  const put = (id, text) => fs.writeFileSync(file.replace('AAAAAAAA', id), text.replace('AAAAAAAA', id))
+  const put = (id, text) => {
+    // Replaced in one step, as the CLIs do.
+    fs.writeFileSync(`${file}.tmp`, text.replace('AAAAAAAA', id))
+    fs.renameSync(`${file}.tmp`, file.replace('AAAAAAAA', id))
+  }
   put('STRAY001', healthy.replace('title: card AAAAAAAA', 'title: x\n---'))
   // The rule in the text would be taken for the closing line.
   put('LOSTEND1', `${healthy.replace('\n---\n\n# body', '\n\n# body')}\n---\n`)
@@ -352,8 +356,8 @@ test('a session shows its project; a move, a new card and a deleted one reach th
   assert.deepEqual([gone.upsert, ids(gone.remove)], [[], ['BBBBBBBB']])
 })
 
-test('a change made while a folder watch is only starting is shown within seconds, without the regular scan', async () => {
-  // A watch that never tells anything, which is what one does for its first moments.
+test('TRDD-LMRG2W4R: a folder watch that tells nothing does not hold a change up, without the regular scan', async () => {
+  // macOS loses changes on a busy machine; here it loses all of them.
   const deaf = path.join(fs.mkdtempSync(path.join(os.tmpdir(), '3p-kanban-deaf-')), 'deaf.cjs')
   temps.push(path.dirname(deaf))
   fs.writeFileSync(deaf, `require('node:fs').watch = () => Object.assign(new (require('node:events'))(), { close() {} })\n`)
@@ -365,8 +369,16 @@ test('a change made while a folder watch is only starting is shown within second
   await p.next('instances')
   assert.deepEqual(columns((await p.next('cards')).upsert), { AAAAAAAA: 'todo' })
   await p.next('instances')
+  // Long after the start, too.
+  await sleep(7000)
   h.write('AAAAAAAA', 'dev')
   assert.deepEqual(columns((await p.next('cards')).upsert), { AAAAAAAA: 'dev' })
+  // The first card in a folder that was not there.
+  h.write('BBBBBBBB', 'proposal', { at: 'proj/design/proposals' })
+  assert.deepEqual(columns((await p.next('cards')).upsert), { BBBBBBBB: 'proposal' })
+  await p.next('instances')
+  fs.rmSync(h.write('AAAAAAAA', 'dev'))
+  assert.deepEqual(ids((await p.next('cards')).remove), ['AAAAAAAA'])
 })
 
 test('a project carries its repository from the Git remote, in a worktree too, and never a password of its address', async () => {
