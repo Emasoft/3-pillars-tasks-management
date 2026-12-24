@@ -411,6 +411,55 @@ test('TRDD-LMRG2W4R: a folder watch that tells nothing does not hold a change up
   assert.deepEqual(ids((await p.next('cards')).remove), ['AAAAAAAA'])
 })
 
+test('TRDD-AFS5HTNJ: a file that a watcher names is read alone, and a card that changes folder or goes is told once', async () => {
+  const { watchProject } = await import('../scripts/realtime-kanban/projects.mjs')
+  const temp = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), '3p-kanban-named-'))
+  temps.push(temp)
+  const [tasks, archived] = ['tasks', 'archived'].map((zone) => path.join(temp, zone))
+  for (const dir of [tasks, archived]) fs.mkdirSync(dir)
+  const name = (id) => `TRDD-20261222_120000+0100-${id}-slug.md`
+  // In place: that leaves the time of the folder alone, so only the event can lead to the file.
+  const put = (dir, id, column) => fs.writeFileSync(path.join(dir, name(id)), `---\ntrdd-id: ${id}\ntitle: ${id}\ncolumn: ${column}\n---\n`)
+  for (let i = 0; i < 20; i++) put(tasks, `CARD00${String(i).padStart(2, '0')}`, 'todo')
+  const real = { watch: fs.watch, stat: fs.promises.stat }
+  const hears = new Map()
+  let looked = []
+  fs.watch = (dir, hear) => {
+    hears.set(dir, hear)
+    return { on() {}, close() {} }
+  }
+  fs.promises.stat = (file, ...rest) => {
+    if (String(file).endsWith('.md')) looked.push(path.basename(file))
+    return real.stat(file, ...rest)
+  }
+  const told = []
+  let watch
+  try {
+    watch = watchProject({ project: { key: temp, name: 'p' }, folders: [{ scope: 'project', dir: tasks }, { scope: 'project', dir: archived }] }, 600000, (change) => told.push(change))
+    await until(() => watch.cards.size === 20, 'the first scan')
+    looked = []
+    put(tasks, 'CARD0007', 'dev')
+    hears.get(tasks)('change', name('CARD0007'))
+    await until(() => told.length === 2, 'the change')
+    assert.deepEqual(columns(told[1].upsert), { CARD0007: 'dev' })
+    assert.deepEqual(looked, [name('CARD0007')])
+    // The two halves of a move may come apart: the card is only gone when a look at every file misses it too.
+    fs.renameSync(path.join(tasks, name('CARD0009')), path.join(archived, name('CARD0009')))
+    put(archived, 'CARD0009', 'complete')
+    hears.get(tasks)('rename', name('CARD0009'))
+    await until(() => told.length === 3, 'the move')
+    assert.deepEqual([columns(told[2].upsert), told[2].remove], [{ CARD0009: 'complete' }, []])
+    fs.rmSync(path.join(tasks, name('CARD0011')))
+    hears.get(tasks)('rename', name('CARD0011'))
+    await until(() => told.length === 4, 'the deleted card')
+    assert.deepEqual([told[3].upsert, ids(told[3].remove)], [[], ['CARD0011']])
+  } finally {
+    Object.assign(fs, { watch: real.watch })
+    fs.promises.stat = real.stat
+    watch?.stop()
+  }
+})
+
 test('a project carries its repository from the Git remote, in a worktree too, and never a password of its address', async () => {
   const h = await start()
   const config = (dir, url) => {

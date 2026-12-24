@@ -1,4 +1,4 @@
-/* global document, window, EventSource, ResizeObserver, requestAnimationFrame */
+/* global document, window, CSSStyleSheet, EventSource, ResizeObserver, requestAnimationFrame */
 
 import { admit, allOn, blockerCards, blockerProjects, createColours, createSwitches, firstBlocker, isOn, noneOn, toggleAll, toggleProject } from './logic.js'
 import { createHalos } from './halo.js'
@@ -10,6 +10,8 @@ const SLIDE_MS = 420
 const GLOW_MS = 2200
 // Between two updates of the board, once the cards of the first have landed. What comes meanwhile is shown as one.
 const PAUSE_MS = 300
+// In pixels; no card is lower. With it the first screen of a new board is found without measuring one.
+const LOWEST_CARD = 140
 // A card pushed again near its landing still needs a visible stretch to travel.
 const RETARGET_MIN_MS = 260
 const MAX_ANIMATED = 60
@@ -55,6 +57,8 @@ let everReported = false
 let scheduled = null
 let restUntil = 0
 let moveRank = 0
+/** The lanes of a new board whose cards below the first screen are still to come: { list, els }. */
+let below = []
 /** Newest first: { card, from, to, el }; more than are shown, so a filter still finds some. */
 let moves = []
 /** The cards selected by a click, and the elements coloured as their blockers. */
@@ -94,10 +98,23 @@ function assignColours(keys) {
   for (const key of [...keys].sort()) colourOf(key)
 }
 
+/** One rule for each colour, shared by all that have it. As a value of its own on each card it took Safari twice the time to show a large board. */
+const colourRules = new CSSStyleSheet()
+document.adoptedStyleSheets.push(colourRules)
+const colourNames = new Set()
+const colourNameOf = new WeakMap()
+
 function paint(el, project) {
   const { hue, tone } = colourOf(project.key)
-  el.style.setProperty('--hue', String(hue))
-  el.style.setProperty('--tone', String(tone))
+  const name = `colour-${hue}-${tone}`
+  if (!colourNames.has(name)) {
+    colourNames.add(name)
+    colourRules.insertRule(`.${name} { --hue: ${hue}; --tone: ${tone}; }`)
+  }
+  const old = colourNameOf.get(el)
+  if (old) el.classList.remove(old)
+  el.classList.add(name)
+  colourNameOf.set(el, name)
 }
 
 // ---- lanes and cards ----
@@ -155,15 +172,13 @@ const pattern = (() => {
   kind.append(make('span', 'scope'), make('span', 'type'))
   const dates = make('div', 'dates')
   dates.append(make('span', 'created', 'Created '), make('time', 'created'), make('span', 'updated', 'Updated '), make('time', 'updated'))
-  const face = make('div', 'face')
-  face.append(first, kind, make('p', 'title'), make('p', 'name'), dates)
-  el.append(face)
+  el.append(first, kind, make('p', 'title'), make('p', 'name'), dates)
   return el
 })()
 
 function buildCard() {
   const el = pattern.cloneNode(true)
-  const [first, kind, title, name, dates] = el.firstElementChild.children
+  const [first, kind, title, name, dates] = el.children
   const [id, eye] = first.children
   const [scope, type] = kind.children
   const parts = { id, type, eye, title, name, scope, created: dates.children[1], updated: dates.children[3], extra: null }
@@ -623,6 +638,7 @@ function refreshBlocked() {
 function flush() {
   scheduled = null
   if (!shownColumns) return
+  addBelow(true)
   const groups = listProjects()
   assignColours(groups.keys())
   admit(switches, groups.keys())
@@ -688,6 +704,15 @@ function refilter() {
   schedule(true)
 }
 
+/** Adds the cards below the first screen: a lane at a time, so that the page answers in between, or all, before cards are moved or measured. */
+function addBelow(all = false) {
+  do {
+    const next = below.shift()
+    next?.list.append(...next.els)
+  } while (all && below.length)
+  if (below.length) setTimeout(addBelow)
+}
+
 function firstPaint(data) {
   haltAll()
   halos.clear()
@@ -709,7 +734,15 @@ function firstPaint(data) {
     if (!byLane.has(view.lane)) byLane.set(view.lane, [])
     byLane.get(view.lane).push(view)
   }
-  for (const [lane, list] of byLane) lanes.get(lane).list.append(...list.sort(compare).map((view) => view.el))
+  below = []
+  const screen = Math.ceil(window.innerHeight / LOWEST_CARD)
+  for (const [lane, list] of byLane) {
+    const els = list.sort(compare).map((view) => view.el)
+    lanes.get(lane).list.append(...els.slice(0, screen))
+    if (els.length > screen) below.push({ list: lanes.get(lane).list, els: els.slice(screen) })
+  }
+  // Once the first screen is drawn. A hidden page draws nothing, and gets the rest when it is looked at.
+  requestAnimationFrame(() => setTimeout(addBelow))
   tickCounts(false)
   renderProjects(groups)
   renderMoves()
