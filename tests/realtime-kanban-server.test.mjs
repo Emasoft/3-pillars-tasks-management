@@ -352,6 +352,23 @@ test('a session shows its project; a move, a new card and a deleted one reach th
   assert.deepEqual([gone.upsert, ids(gone.remove)], [[], ['BBBBBBBB']])
 })
 
+test('a change made while a folder watch is only starting is shown within seconds, without the regular scan', async () => {
+  // A watch that never tells anything, which is what one does for its first moments.
+  const deaf = path.join(fs.mkdtempSync(path.join(os.tmpdir(), '3p-kanban-deaf-')), 'deaf.cjs')
+  temps.push(path.dirname(deaf))
+  fs.writeFileSync(deaf, `require('node:fs').watch = () => Object.assign(new (require('node:events'))(), { close() {} })\n`)
+  const h = await start({ THREEP_KANBAN_POLL_MS: '600000', NODE_OPTIONS: `--require ${deaf}` })
+  h.write('AAAAAAAA')
+  const p = await h.page()
+  await p.next('hello')
+  await h.report()
+  await p.next('instances')
+  assert.deepEqual(columns((await p.next('cards')).upsert), { AAAAAAAA: 'todo' })
+  await p.next('instances')
+  h.write('AAAAAAAA', 'dev')
+  assert.deepEqual(columns((await p.next('cards')).upsert), { AAAAAAAA: 'dev' })
+})
+
 test('a project carries its repository from the Git remote, in a worktree too, and never a password of its address', async () => {
   const h = await start()
   const config = (dir, url) => {

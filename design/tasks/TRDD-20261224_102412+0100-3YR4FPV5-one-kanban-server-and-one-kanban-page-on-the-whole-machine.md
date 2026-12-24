@@ -1,11 +1,11 @@
 ---
 trdd-id: 3YR4FPV5
 title: one kanban server and one kanban page on the whole machine
-column: backburner
+column: testing
 status: tasked
 created: 2026-12-24T10:24:12+0100
-updated: 2026-12-24T10:24:12+0100
-current-owner: user
+updated: 2026-12-24T11:10:40+0100
+current-owner: main-agent@3-pillars-tasks-management
 created-by: user
 task-type: feature
 min-approval-requirement: user
@@ -41,17 +41,24 @@ approval-datetime: 2026-12-24T10:24:12+0100
 4. The server grants a page: only when none is connected, and to one caller. The grant holds until the page has connected or its address has expired; a page that disconnects keeps its place for some seconds, because a reload looks the same. Another caller waits, and then says that the page is open and does nothing.
 5. A server that was killed while a page was open leaves a note. The next one keeps the cookie of that page valid and waits for it for some seconds, so the old page comes back by itself and no second one is opened beside it.
 6. One case is not "do nothing", on purpose: the server runs and no page is open, because the reader closed it. Then the call opens the page, so there is one again.
+The order at the top is of the USER. The rest of this TRDD, also this design and its point 6, was written by the main agent, although the header names the USER as creator.
 
 ## Acceptance
 
-- [ ] ten calls at the same moment end with one server and one page, also with different config folders
-- [ ] a server that does not answer is not replaced, and a server started without the launcher ends when one runs
-- [ ] a call while the page is open starts nothing and opens nothing, and says so
-- [ ] a call after the reader closed the page opens one page
-- [ ] after the server was killed with a page open, the next call ends with that page connected again and no second one
-- [ ] another program on the port does not stop the page
-- [ ] the skill, the README and CLAUDE.md say it
+- [x] ten calls at the same moment end with one server and one page, also with different config folders
+- [x] a server that does not answer is not replaced, and a server started without the launcher ends when one runs
+- [x] a call while the page is open starts nothing and opens nothing, and says so
+- [x] a call after the reader closed the page opens one page
+- [x] after the server was killed with a page open, the next call ends with that page connected again and no second one
+- [x] another program on the port does not stop the page
+- [x] the skill, the README and CLAUDE.md say it
+
+## Evidence
+
+- 2026-12-24, 5b66b203, at a load average of 160 to 185: tests/realtime-kanban-server.test.mjs has eight tests for this and tests/realtime-kanban-open.test.mjs four, each run at least twice without a failure. Ten launchers at the same moment from five config folders: one helper alive, one address given, nine answers that the page is open. In a real browser (Brave, headless): first call, call while open, call after SIGKILL of the helper, call after the page was closed gave 1, 1, 1 and 2 windows and always one connected page. A helper stopped with SIGSTOP was not replaced. Not tried: Windows, Linux, Safari and Firefox. Two accounts of one machine have one helper each, because the cards of one are not the other's to read.
 
 ## Approval log
 
 - 2026-12-24T10:24:12+0100 — MANDATE issued by user (min-approval-requirement: user). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T10:55:50+0100 — column → dev. ordered by the USER for the release in progress.
+- 2026-12-24T11:10:40+0100 — column → testing. waits for one full suite run.
