@@ -4,7 +4,7 @@ title: specgrep does not see a document in a subfolder of design/specs and does 
 column: backburner
 status: tasked
 created: 2026-12-24T17:33:57+0100
-updated: 2026-12-24T17:55:58+0100
+updated: 2026-12-24T18:41:09+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -32,6 +32,10 @@ Found on 2026-12-24 while the list of refusal messages was brought up to date. S
 ## Notes
 
 - 2026-12-24, measured with the build of 0.3.0: the list and lint exit 0 and name none of the four documents, a search for the title of one finds nothing (exit 1), show --path refuses all four, edit --path refused both that were tried (the exit code was read for one: 2). The rest follows from the three folders in kinds.ts.
+
+## Plan
+
+- 2026-12-24, from reading the code, nothing run: listDocuments in src/lib/pillar/store.ts gives the files of one folder to the list, the search, lint and the index. For the spec kind, and only there, the root folder is to be read with its subfolders, without proposals/ and archived/, which are read on their own, and without a folder reached through a link, so that nothing outside the corpus is read and no file comes twice. spec-read.ts compares the folder of a path given with --path by itself and has to use the same list. The four documents hold no line that lint would take for a record of a spec.
 
 ## Approval log
 
