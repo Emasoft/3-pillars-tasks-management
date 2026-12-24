@@ -7567,10 +7567,10 @@ function waitsFor(designDir2, id) {
   return [...named2, ...npt].flatMap((d) => d.kind === "trdd" ? [d.id] : []);
 }
 function dependencyProblem(designDir2, id, deps) {
-  const own = projectNamesOf(designDir2);
+  const own = projectNamesOf(designDir2)[0];
   for (const dep of deps) {
-    if (dep.kind === "project" && own.includes(dep.project)) return `depends-on: ${dep.text} is this project itself. Name the TRDD that has to be completed first`;
-    if (dep.kind === "other-project" && own.includes(dep.project)) return `depends-on: ${dep.text} is a TRDD of this project. Write it as TRDD-${dep.id}`;
+    if (dep.kind === "project" && dep.project === own) return `depends-on: ${dep.text} is this project itself. Name the TRDD that has to be completed first`;
+    if (dep.kind === "other-project" && dep.project === own) return `depends-on: ${dep.text} is a TRDD of this project. Write it as TRDD-${dep.id}`;
     if (dep.kind !== "trdd") continue;
     if (dep.id === id) return `depends-on: a TRDD cannot depend on itself (${dep.text})`;
     if (!findTrddAcrossRoots(designDir2, dep.id)) return `depends-on: ${dep.text} names no TRDD of this corpus. Create it first, then name it`;

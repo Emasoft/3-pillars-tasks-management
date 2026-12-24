@@ -66,10 +66,11 @@ function waitsFor(designDir: string, id: string): string[] {
 
 /** Why TRDD `id` cannot depend on `deps`, or null: an id that names no TRDD, itself or its own project, or a circle (3P-FLD-201). */
 export function dependencyProblem(designDir: string, id: string, deps: readonly Dependency[]): string | null {
-  const own = projectNamesOf(designDir)
+  // Only the current name: the old one, design, may mean any other project without Git (TRDD-DZ0JELE1).
+  const own = projectNamesOf(designDir)[0]
   for (const dep of deps) {
-    if (dep.kind === 'project' && own.includes(dep.project)) return `depends-on: ${dep.text} is this project itself. Name the TRDD that has to be completed first`
-    if (dep.kind === 'other-project' && own.includes(dep.project)) return `depends-on: ${dep.text} is a TRDD of this project. Write it as TRDD-${dep.id}`
+    if (dep.kind === 'project' && dep.project === own) return `depends-on: ${dep.text} is this project itself. Name the TRDD that has to be completed first`
+    if (dep.kind === 'other-project' && dep.project === own) return `depends-on: ${dep.text} is a TRDD of this project. Write it as TRDD-${dep.id}`
     if (dep.kind !== 'trdd') continue
     if (dep.id === id) return `depends-on: a TRDD cannot depend on itself (${dep.text})`
     if (!findTrddAcrossRoots(designDir, dep.id)) return `depends-on: ${dep.text} names no TRDD of this corpus. Create it first, then name it`
