@@ -8,6 +8,7 @@ import { expect, type MockClock } from 'claude-code/testing'
 
 import { cleanMasked } from '../debug-log/logic'
 import { envelopeOf } from '../switches/logic'
+import { GIVE_UP_MS } from './slow'
 
 // The test runtime has the host's setTimeout; the hooks tsconfig names no Node or DOM library, so it is declared here.
 declare const setTimeout: (handler: () => void, ms: number) => unknown
@@ -67,15 +68,15 @@ export function answerSetupHost(on: any, w: SetupHost, frame: readonly string[])
  * WHY a real-time pause and a real-time bound, not a count of clock moves (TRDD-P0F9IGRW 5d, one failure in four runs on
  * a loaded machine): the shims and rules hash file bytes with crypto.subtle, which is no $ call, so settle() can return
  * while that hash still runs. A loop bounded by 400 clock moves then ran out in real time before the run ended, and the
- * end line came too late. Each round now gives such work a moment of real time before the clock moves; the bound is 4 s
- * of real time, under the kit's 5 s per test. WHY it is its own function (TRDD-F4POR8CA): the row of
+ * end line came too late. Each round now gives such work a moment of real time before the clock moves; the bound is
+ * GIVE_UP_MS of real time, under the watch of the test (SLOW). WHY it is its own function (TRDD-F4POR8CA): the row of
  * plugin-setup-io.test.ts that starts the session itself and then waited on one settle() failed the same way, once in
  * four runs on a loaded machine (nothing at all was logged when that settle() returned; which wait it missed was not
  * found), so it waits here too.
  */
 export async function untilDone(w: SetupHost, before: number): Promise<void> {
   const ends = (): number => w.said.filter((line) => line.text === DONE_LINE).length
-  const deadline = Date.now() + 4000
+  const deadline = Date.now() + GIVE_UP_MS
   while (ends() === before && Date.now() < deadline) {
     await w.clock.settle()
     if (ends() !== before) break

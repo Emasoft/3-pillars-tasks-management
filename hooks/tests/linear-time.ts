@@ -1,4 +1,4 @@
-// The growth measurement of the linearity tests (redact-linear-*.test.ts). Its own module, so both files share it.
+// The growth measurement of the linearity tests (redact-linear-*.test.ts). Its own module, so its files share it.
 import { expect, test } from 'claude-code/testing'
 
 import { MAX_TEXT_BYTES, byteLength, redact } from '../requirements-drafts/logic'
@@ -37,8 +37,8 @@ const MAX_ROUNDS = 15
 // timeout names a test that ran too long, and nothing around the kit run stops a hang (the comment
 // named tests/test_mod_tests.py, which does not exist). The kit runs each test file in its own process,
 // all at once, and the tests of one file one after another.
-// The linearity tests are in two files, because the kit runs each file in a process of its own and stops one after 600 s:
-// in one file they took 571 s at a load average of 190.
+// The linearity tests are in four files, because the kit runs each file in a process of its own and stops one after 600 s:
+// in one file they took 571 s at a load average of 190, in two 588 and 527 s on 2026-12-24.
 export const LINEAR_TEST = { timeoutMs: 140_000 }
 
 /** An input of at least size characters: unit repeated, after head and before tail. */
@@ -48,17 +48,21 @@ export const repeated = (unit: string, head = '', tail = '') => (size: number) =
 /** What is timed: redact, but for the tests of the measurement itself. */
 export type Scan = (text: string) => unknown
 
+/** Reads the time in milliseconds. The tests of the measurement itself pass one that counts work, which no load can change. */
+export type Clock = () => number
+const realTime: Clock = () => performance.now()
+
 /** The time of runs scans of text, back to back, in milliseconds. */
-function timed(text: string, runs: number, scan: Scan): number {
-  const begin = performance.now()
+function timed(text: string, runs: number, scan: Scan, clock: Clock): number {
+  const begin = clock()
   for (let run = 0; run < runs; run += 1) scan(text)
-  return performance.now() - begin
+  return clock() - begin
 }
 
 /** The warm time of text: one untimed run, then the faster of two timed runs. */
-function warmTime(text: string, scan: Scan): number {
-  timed(text, 1, scan)
-  return Math.min(timed(text, 1, scan), timed(text, 1, scan))
+function warmTime(text: string, scan: Scan, clock: Clock): number {
+  timed(text, 1, scan, clock)
+  return Math.min(timed(text, 1, scan, clock), timed(text, 1, scan, clock))
 }
 
 /**
@@ -70,9 +74,9 @@ function warmTime(text: string, scan: Scan): number {
  * The earlier cap of 1M characters timed 4n inputs of 4,194,304 characters, over the limit even in
  * ASCII. The timer is a parameter so a test can run the search with one that never reaches MIN_RUN_MS.
  */
-export function runSize(make: (size: number) => string, warm: (text: string) => number, minRunMs = MIN_RUN_MS): number {
+export function runSize(make: (size: number) => string, warm: (text: string) => number): number {
   let size = MIN_RUN_SIZE
-  while (byteLength(make(size * 8)) <= MAX_TEXT_BYTES && warm(make(size)) < minRunMs) size *= 2
+  while (byteLength(make(size * 8)) <= MAX_TEXT_BYTES && warm(make(size)) < MIN_RUN_MS) size *= 2
   return size
 }
 
@@ -84,16 +88,16 @@ export function runSize(make: (size: number) => string, warm: (text: string) => 
  * slip in between two preemptions or garbage collections while a long one cannot (timed one run each,
  * linear scans showed ratios of 8.2 to 13.1 at a load average of 225, measured on 2026-10-31).
  */
-function growth(make: (size: number) => string, scan: Scan, minRunMs: number): { ratio: number; large: number } {
-  const size = runSize(make, (text) => warmTime(text, scan), minRunMs)
+function growth(make: (size: number) => string, scan: Scan, clock: Clock): { ratio: number; large: number } {
+  const size = runSize(make, (text) => warmTime(text, scan, clock))
   const small = make(size)
   const large = make(size * 4)
-  timed(small, 1, scan)
-  timed(large, 1, scan)
+  timed(small, 1, scan, clock)
+  timed(large, 1, scan, clock)
   let fastLarge = Infinity
   const ratio = medianGrowth(() => {
-    const quarter = timed(small, 4, scan) / 4
-    const whole = timed(large, 1, scan)
+    const quarter = timed(small, 4, scan, clock) / 4
+    const whole = timed(large, 1, scan, clock)
     fastLarge = Math.min(fastLarge, whole)
     return whole / quarter
   })
@@ -122,14 +126,14 @@ export function medianGrowth(round: () => number): number {
  * three test runs shared the machine, 3 of 270 single measurements of linear shapes reached 8 and
  * others fell to 1.2, which for a quadratic scan would read about 5 (measured on 2026-10-31).
  */
-export function notLinear(shapes: Record<string, (size: number) => string>, scan: Scan = redact, minRunMs = MIN_RUN_MS): string[] {
+export function notLinear(shapes: Record<string, (size: number) => string>, scan: Scan = redact, clock: Clock = realTime): string[] {
   const slow: string[] = []
   for (const [name, make] of Object.entries(shapes)) {
     let fastest = Infinity
     const ratios: number[] = []
     let high = 0
     while (high < 2 && ratios.length - high < 2) {
-      const { ratio, large } = growth(make, scan, minRunMs)
+      const { ratio, large } = growth(make, scan, clock)
       fastest = Math.min(fastest, large)
       ratios.push(ratio)
       if (ratio >= GROWTH_LIMIT) high += 1
