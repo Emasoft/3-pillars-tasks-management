@@ -55,7 +55,7 @@ const SCRIPT = 'text/javascript; charset=utf-8'
 const FILES = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/app.css': ['app.css', 'text/css; charset=utf-8'],
-  ...Object.fromEntries(['app', 'glow', 'logic', 'markdown', 'tips', 'viewer'].map((name) => [`/${name}.js`, [`${name}.js`, SCRIPT]])),
+  ...Object.fromEntries(['app', 'glow', 'halo', 'logic', 'markdown', 'tips', 'viewer'].map((name) => [`/${name}.js`, [`${name}.js`, SCRIPT]])),
 }
 const TOKEN_ROUTES = new Set(['GET /health', 'POST /open', 'POST /report'])
 const HEADERS = {

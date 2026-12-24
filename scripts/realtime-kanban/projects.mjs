@@ -123,22 +123,15 @@ function damageOf(text, name) {
   }
 }
 
-/** The fields of a card file, or null when it has no header; `damaged` says why trddgrep refuses it. */
-async function readHeader(file, name, size) {
-  const handle = await fsp.open(file)
-  try {
-    const read = async (length) => {
-      const { buffer, bytesRead } = await handle.read(Buffer.alloc(length), 0, length, 0)
-      return buffer.toString('utf8', 0, bytesRead)
-    }
-    let text = await read(HEAD_BYTES)
-    if (headerOf(text) === 'open' && size > HEAD_BYTES) text = await read(MORE_BYTES)
-    const [header, damaged] = [headerOf(text), damageOf(text, name)]
-    if (damaged) return { ...(header === 'open' ? {} : header), damaged }
-    return header === 'open' ? null : header
-  } finally {
-    await handle.close()
-  }
+/** The fields of a card file, or null when it has no header, and the print of its content; `damaged` says why trddgrep refuses it. */
+async function readCardFile(file, name) {
+  const bytes = await fsp.readFile(file)
+  const print = createHash('sha1').update(bytes).digest('base64')
+  let text = bytes.toString('utf8', 0, HEAD_BYTES)
+  if (headerOf(text) === 'open' && bytes.length > HEAD_BYTES) text = bytes.toString('utf8', 0, MORE_BYTES)
+  const [header, damaged] = [headerOf(text), damageOf(text, name)]
+  if (damaged) return { print, header: { ...(header === 'open' ? {} : header), damaged } }
+  return { print, header: header === 'open' ? null : header }
 }
 
 function cardOf(project, scope, name, header, mtimeMs) {
@@ -262,7 +255,7 @@ async function inPool(jobs, run) {
 
 /** Reads a project's cards, then calls changed({upsert, remove}) for each change until stop(). */
 export function watchProject({ project, folders }, pollMs, changed) {
-  let files = new Map() // path -> {stamp, mtimeMs, card}
+  let files = new Map() // path -> {stamp, print, since, mtimeMs, card}
   const cards = new Map() // k -> card, as last told
   const places = new Map() // k -> its file
   const missing = new Set()
@@ -341,12 +334,14 @@ export function watchProject({ project, folders }, pollMs, changed) {
         if (!stat.isFile()) return
         const stamp = `${stat.mtimeMs}:${stat.size}:${stat.ino}`
         if (held?.stamp === stamp) return next.set(file, held)
-        const header = await readHeader(file, name, stat.size)
-        const card = header ? cardOf(project, scope, name, header, stat.mtimeMs) : null
+        const { print, header } = await readCardFile(file, name)
+        // Touched and not changed, as a checkout of Git does it: the page lights up what changed, so the old time stays.
+        const since = held?.print === print ? held.since : stat.mtimeMs
+        const card = header ? cardOf(project, scope, name, header, since) : null
         // Caught half-written: the last known card stays, and with no stamp the file is read again. Damaged at that second look too, it is so.
         const doubtful = held?.card && !held.card.damaged && (!card || (card.damaged && !held.doubtful))
         if (doubtful && card) again = true
-        next.set(file, doubtful ? { ...held, stamp: '', doubtful: true } : { stamp, mtimeMs: stat.mtimeMs, card })
+        next.set(file, doubtful ? { ...held, stamp: '', doubtful: true } : { stamp, print, since, mtimeMs: stat.mtimeMs, card })
       } catch (error) {
         if (!isGone(error) && held) next.set(file, held)
       }

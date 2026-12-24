@@ -1,13 +1,13 @@
 /* global document, window, EventSource, ResizeObserver, requestAnimationFrame */
 
-import { admit, allOn, blockerCards, blockerProjects, createColours, createSwitches, firstBlocker, isOn, noneOn, RECENT_MS, toggleAll, toggleProject } from './logic.js'
-import { createGlow } from './glow.js'
+import { admit, allOn, blockerCards, blockerProjects, createColours, createSwitches, firstBlocker, isOn, noneOn, toggleAll, toggleProject } from './logic.js'
+import { createHalos } from './halo.js'
 import { createTips } from './tips.js'
 import { createViewer } from './viewer.js'
 
 const GLIDE_MS = 700
 const SLIDE_MS = 420
-const GLOW_MS = 1500
+const GLOW_MS = 2200
 // Between two updates of the board, once the cards of the first have landed. What comes meanwhile is shown as one.
 const PAUSE_MS = 300
 // A card pushed again near its landing still needs a visible stretch to travel.
@@ -164,7 +164,7 @@ function buildCard() {
   const [first, kind, title, name, dates] = el.children
   const [id, eye] = first.children
   const [scope, type] = kind.children
-  const parts = { id, type, eye, title, name, scope, created: dates.children[1], updated: dates.children[3], extra: null, halo: null }
+  const parts = { id, type, eye, title, name, scope, created: dates.children[1], updated: dates.children[3], extra: null }
   return { el, parts, lane: null, card: null, rank: 0, movedAt: 0, shown: false }
 }
 
@@ -534,7 +534,7 @@ function plan() {
       if (!view) continue
       views.delete(k)
       picked.delete(k)
-      halos.remove(view)
+      halos.drop(view.el)
       if (view.shown) {
         work.leaving.push({ view })
         work.lanes.add(view.lane)
@@ -715,40 +715,9 @@ function firstPaint(data) {
   if (viewer.key()) viewer.sync(model.get(viewer.key()))
 }
 
-// ---- the glow of recent changes ----
+// ---- the halo of recent changes ----
 
-const halos = (() => {
-  const slow = createGlow({ calm, frame: (level) => ({ opacity: level.toFixed(3) }), onEnd: (el) => {
-    el.parentElement?.classList.remove('warm')
-    el.remove()
-  } })
-  const remove = (view) => {
-    const { halo } = view.parts
-    if (!halo) return
-    slow.remove(halo)
-    halo.remove()
-    view.el.classList.remove('warm')
-    view.parts.halo = null
-  }
-  const refresh = () => {
-    const now = Date.now()
-    for (const view of views.values()) {
-      const at = Math.max(view.card.changed || 0, view.movedAt)
-      if (!view.shown || now - at >= RECENT_MS) {
-        remove(view)
-        continue
-      }
-      if (!view.parts.halo) {
-        view.parts.halo = make('span', 'halo')
-        view.el.append(view.parts.halo)
-        view.el.classList.add('warm')
-      }
-      slow.add(view.parts.halo, at)
-    }
-    slow.refresh()
-  }
-  return { remove, refresh, clear: slow.clear }
-})()
+const halos = createHalos({ calm, make, recent: () => [...views.values()].filter((view) => view.shown).map((view) => ({ el: view.el, at: Math.max(view.card.changed || 0, view.movedAt) })) })
 
 // ---- the reader ----
 

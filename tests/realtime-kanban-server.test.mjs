@@ -72,7 +72,7 @@ async function start(extra = {}) {
   fs.writeFileSync(path.join(web, 'index.html'), '<!doctype html><title>k</title>')
   fs.writeFileSync(path.join(web, 'app.js'), '// js')
   fs.writeFileSync(path.join(web, 'app.css'), '/* css */')
-  for (const name of ['glow', 'logic', 'markdown', 'viewer']) fs.writeFileSync(path.join(web, `${name}.js`), '// js')
+  for (const name of ['glow', 'halo', 'logic', 'markdown', 'viewer']) fs.writeFileSync(path.join(web, `${name}.js`), '// js')
   // HOME too: the search for a project stops at the home folder.
   const env = { ...process.env, HOME: temp, THREEP_KANBAN_HOME: temp, CLAUDE_CONFIG_DIR: path.join(temp, 'config'), THREEP_KANBAN_WEB_DIR: web, THREEP_KANBAN_PORTS: String(await freePorts()), ...extra }
   const child = spawn(process.execPath, [SERVER], { env, stdio: ['ignore', 'ignore', 'inherit'] })
@@ -215,7 +215,7 @@ test('serves only the fixed page files, with the security headers, to a cookie h
   const cookie = await h.cookie()
   assert.ok(cookie.startsWith(`kanban_${h.port}=`))
   for (const [route, type] of [['/', 'text/html'], ['/app.css', 'text/css'],
-    ...['app', 'glow', 'logic', 'markdown', 'viewer'].map((name) => [`/${name}.js`, 'text/javascript'])]) {
+    ...['app', 'glow', 'halo', 'logic', 'markdown', 'viewer'].map((name) => [`/${name}.js`, 'text/javascript'])]) {
     const res = await call(h.port, { path: route, headers: { cookie } })
     assert.equal(res.status, 200, route)
     assert.ok(res.headers['content-type'].startsWith(type), res.headers['content-type'])
@@ -354,6 +354,29 @@ test('a session shows its project; a move, a new card and a deleted one reach th
   fs.rmSync(h.write('BBBBBBBB', 'dev'))
   const gone = await p.next('cards')
   assert.deepEqual([gone.upsert, ids(gone.remove)], [[], ['BBBBBBBB']])
+})
+
+test('TRDD-AFS5HTNJ: a file that is written again with the same content did not change, and one with new content did', async () => {
+  const h = await start()
+  const file = h.write('AAAAAAAA')
+  const old = new Date(Date.now() - 5 * 3600e3)
+  fs.utimesSync(file, old, old)
+  const p = await h.page()
+  await p.next('hello')
+  await h.report()
+  await p.next('instances')
+  assert.equal((await p.next('cards')).upsert[0].changed, old.getTime())
+  await p.next('instances')
+  // A new file with the same bytes and a new time, as a checkout of Git leaves it. The second card shows that the scan has passed.
+  h.write('AAAAAAAA')
+  h.write('BBBBBBBB')
+  const seen = await p.next('cards')
+  assert.deepEqual(columns(seen.upsert), { BBBBBBBB: 'todo' })
+  await p.next('instances')
+  h.write('AAAAAAAA', 'todo', { body: '# other words' })
+  const [changed] = (await p.next('cards')).upsert
+  assert.equal(changed.id, 'AAAAAAAA')
+  assert.ok(Date.now() - changed.changed < 60000)
 })
 
 test('TRDD-LMRG2W4R: a folder watch that tells nothing does not hold a change up, without the regular scan', async () => {
