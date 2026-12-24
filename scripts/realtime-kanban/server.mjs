@@ -41,10 +41,10 @@ const KEEPALIVE_MS = ms('THREEP_KANBAN_KEEPALIVE_MS', 15000)
 const LATE_MS = ms('THREEP_KANBAN_LATE_MS', 15000)
 const NONCE_MS = ms('THREEP_KANBAN_NONCE_MS', 60000)
 // A page that disconnects may only be reloading: its place is kept this long.
-const RELOAD_MS = ms('THREEP_KANBAN_RELOAD_MS', 5000)
+const RELOAD_MS = ms('THREEP_KANBAN_RELOAD_MS', 10000)
 // A page that was open when the last helper ended tries again every RETRY_MS, and gets this long to come back.
 const RETRY_MS = 2000
-const RETURN_MS = ms('THREEP_KANBAN_RETURN_MS', 10000)
+const RETURN_MS = ms('THREEP_KANBAN_RETURN_MS', 15000)
 // A program that takes the call on our port and says nothing for this long, and is not in the run file, is not a helper that is starting.
 const SILENT_MS = ms('THREEP_KANBAN_SILENT_MS', 15000)
 // The override exists for tests, which run before or without the real page files.
