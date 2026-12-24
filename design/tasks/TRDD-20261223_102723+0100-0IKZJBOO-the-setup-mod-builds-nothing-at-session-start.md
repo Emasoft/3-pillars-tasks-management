@@ -43,7 +43,6 @@ Designed by the main agent on 2026-12-24 after reading hooks/plugin-setup/regist
 5. A changed file is not looked for at session start. A rebuild after a change of src is allowed and would give a false warning at every start. One case is given up with it: a copy that was cut short and left a file that is damaged and not empty. The tool then stops with the syntax error of Node, which names the file, and rebuild-binaries check compares it with the source. A checksum list would find it at the start, at the price of reading 1.6 MB each time and of telling a rebuilt file from a damaged one. If the template of the validator has such a list, this is decided again in a TRDD of its own.
 6. To be tried before the line is worded: which command of Claude Code really brings a deleted bundle back in the plugin cache at the same version (update, or uninstall and install), in a scratch config folder.
 
-
 ## Approval log
 
 - 2026-12-23T10:27:23+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.

@@ -4,7 +4,7 @@ title: one kanban server and one kanban page on the whole machine
 column: testing
 status: tasked
 created: 2026-12-24T10:24:12+0100
-updated: 2026-12-24T11:10:40+0100
+updated: 2026-12-24T11:28:20+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: user
 task-type: feature
@@ -42,6 +42,7 @@ approval-datetime: 2026-12-24T10:24:12+0100
 5. A server that was killed while a page was open leaves a note. The next one keeps the cookie of that page valid and waits for it for some seconds, so the old page comes back by itself and no second one is opened beside it.
 6. One case is not "do nothing", on purpose: the server runs and no page is open, because the reader closed it. Then the call opens the page, so there is one again.
 The order at the top is of the USER. The rest of this TRDD, also this design and its point 6, was written by the main agent, although the header names the USER as creator.
+Limits: a page that disconnected keeps its place for 10 s, one of a killed helper for 15 s, and an address that was given out for 60 s. A page that needs longer to come back meets a second one. A helper that does not answer is known by the run file under the home folder; one that hangs is not recognised by a caller with another HOME, who then gets a second helper after 15 s.
 
 ## Acceptance
 
@@ -55,7 +56,7 @@ The order at the top is of the USER. The rest of this TRDD, also this design and
 
 ## Evidence
 
-- 2026-12-24, 5b66b203, at a load average of 160 to 185: tests/realtime-kanban-server.test.mjs has eight tests for this and tests/realtime-kanban-open.test.mjs four, each run at least twice without a failure. Ten launchers at the same moment from five config folders: one helper alive, one address given, nine answers that the page is open. In a real browser (Brave, headless): first call, call while open, call after SIGKILL of the helper, call after the page was closed gave 1, 1, 1 and 2 windows and always one connected page. A helper stopped with SIGSTOP was not replaced. Not tried: Windows, Linux, Safari and Firefox. Two accounts of one machine have one helper each, because the cards of one are not the other's to read.
+- 2026-12-24, 5b66b203, at a load average of 160 to 185: tests/realtime-kanban-server.test.mjs has eight tests for this and tests/realtime-kanban-open.test.mjs four, which passed whole in three later runs of the server file and one of the launcher file; before that two of them failed once, because the test read the run file that a killed helper had left. Ten launchers at the same moment from five config folders: one helper alive, one address given, nine answers that the page is open. In a real browser (Brave, headless): first call, call while open, call after SIGKILL of the helper, call after the page was closed gave 1, 1, 1 and 2 windows and always one connected page. A helper stopped with SIGSTOP was not replaced. Not tried: Windows, Linux, Safari and Firefox. Two accounts of one machine have one helper each, because the cards of one are not the other's to read.
 
 ## Approval log
 

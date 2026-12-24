@@ -4,7 +4,7 @@ title: smaller holes left by the finished-card review
 column: todo
 status: tasked
 created: 2026-12-18T20:51:06+0100
-updated: 2026-12-20T17:10:14+0100
+updated: 2026-12-24T11:19:27+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -56,6 +56,7 @@ From the review of TRDD-XTWFDBEX, reproduced there and below its blocking bar. (
 - 2026-12-20 correction of the probe note above, after reading the rank table (trdd-vocabulary.ts 361 to 368: none 0, orchestrator 1, chief-of-staff 2, manager 3, user 4, maestro 4). The judge main-agent@z35 is NOT on that ladder, so 'a lower-ranked approver moves a floor-user card' was wrong: it was an approver identity that carries no rank. Re-probed with a titled approver: move --approver orchestrator@z36 on a floor-user card exit 2, 'refusing to move — --approver orchestrator@z36 is not an identity — use user | main-agent@<project-id> | <agent-name>#<agent-uuid>'. So the identity grammar admits no title, and the verbs cannot rank an approver at all: a judge-versus-floor rule cannot be written on the stored judge without a registry that maps an identity to a title. That is the reason no rule compares them, a fact read from the refusal and the table; the earlier 'self-attested, honest mistakes only' reason stays an inference. No refusal claim beyond this one case. Load read now: 27.7 (15:38). Count of cards closed on boxes written by the main agent: not recounted; the 18 on this card plus J6NRZ9NE box 3, FQ8T7LC4 and UQSL6F6W are named, no total is claimed.
 - 2026-12-20 gap 5 move, probed now: scratch corpus under /tmp (own design folder, no PRRD), one OPEN card whose first line is a damaged fence ('-- -'), header fields otherwise normal and column todo, and a finished example in the body (a line 'column: complete' between two --- lines). trddgrep move <id> dev: first try exit 2 because the approver named another project ('use main-agent@design'); second try with that approver exit 2, message 'trddgrep: could not run — cannot set a frontmatter field: the document does not open with a --- fence'. The file was not changed (first lines read back identical; whole-file diff not run). So move refuses a damaged-opening card with a clear reason, as set/append/check-box do; no frozen-versus-open mix-up appeared here because the card stays open and unparseable. Limit: one shape of damage ('-- -'), one target column. Output files /tmp/3p-staff/g5-move.txt and g5-move2.txt (scratch).
 - 2026-12-20 correction of the gap 5 move note above: the byte compare it lacked is done. A copy of the probe card taken before a third move run, then cmp after it: exit 0, the whole file is byte-identical (move exit 2 again). The refusal text came from the second try (approver name accepted); the first try only exercised the approver-name check. The earlier line comparing move with set, append and check-box rests on earlier probes of those verbs, not on this run; this run covers move alone, one damage shape (a '-- -' opening), one target column (dev).
+- 2026-12-24: `edit` of a finished TRDD whose header is not closed is refused with the advice to pass --no-bump, and with it the edit is refused too, for the right reason. The first message should give that reason at once.
 
 ## Approval log
 
