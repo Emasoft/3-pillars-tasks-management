@@ -2,6 +2,63 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.3.0] — 2026-12-24
+
+### Bug Fixes
+
+- **trddgrep:** A blocker is named in blocked-by, never found by a command or a pattern (97801a0)
+- **trddgrep:** Every write judges the header of a TRDD as the reader sees it, whole (9b40fec)
+- **kanban page:** Show a card with a damaged header as damaged, with the reason (TRDD-6UQZQI53) (dc58d22)
+- **specgrep, prrdgrep:** Show and search read the whole clause or rule, not its first line (TRDD-H9LSPDV0, TRDD-3RM68BZO) (f0969fd)
+- **trddgrep:** A derived TRDD is finished or archived only with a right link to its parent (TRDD-LESB9C8R, TRDD-QLJWGO0V) (7c928ee)
+- **trddgrep:** Lint and fix agree on a TRDD that has no header at all (TRDD-WY9140OP) (4c9b14b)
+- **trddgrep:** A header without its opening line is damage, not a TRDD without a header (TRDD-NG8SIGQ6) (6dbd6ce)
+- **trddgrep:** A project without Git is called after its folder, and a refusal names both ways out (TRDD-H5RISNDC, TRDD-3LAZBIQV) (36bfbb1)
+- **trddgrep:** Lint does not call a refused or cancelled proposal unapproved work (TRDD-HB61Z81E) (311a2ce)
+- **trddgrep:** A listed TRDD that names no parent is not completed, and no TRDD waits for itself under the name design (TRDD-AQBQCTH8, TRDD-DZ0JELE1) (37fdfd1)
+- **kanban page:** Read a folder again shortly after its watch started (TRDD-LMRG2W4R) (c0418fb)
+- **kanban page:** A page has longer to come back before another one may open (TRDD-3YR4FPV5) (3959990)
+- **trddgrep:** A TRDD that cannot be read does not stop the others from being completed (TRDD-AQBQCTH8) (11d40aa)
+- **trddgrep:** One TRDD that cannot be read does not stop derived ones and parents either (TRDD-AQBQCTH8) (e5b38e9)
+- **plugin-setup:** A session start builds nothing; a missing tool file is named with the way to get it back (TRDD-0IKZJBOO) (cb4a7b5)
+- **kanban page:** A hung helper is recognised whatever HOME says (TRDD-YSNUFI14) (25a5dd9)
+- **kanban page:** Do not rely on macOS telling every change of a folder (TRDD-LMRG2W4R) (e6dafe7)
+
+### Documentation
+
+- Describe the new commands, which CLI copy runs, and the kanban page (0493f08)
+- **design:** The cards and reports behind this release (908236c)
+- **design:** The cards of this release, without the retired blocker fields (b725ffa)
+- **design:** The field spec and the cards that follow it (d48637e)
+- Archiving from any column, and what to do with a damaged header (3fb8a80)
+- **design:** The cards of the header work, closed with their tests (dbad178)
+- **design:** The cards of the damaged header on the kanban page and of the mod test limits (5c8c1d3)
+- **design:** What the review corrected on three cards (c672b8a)
+- **design:** The cards of the last fixes, and what checking the reported issues on the release build has found (cbb75a9)
+
+### Features
+
+- **cli:** Use Node's own SQLite, guard card headers and finished cards, lint one card (35fdb77)
+- **realtime-kanban:** A live page with the cards of every running session (4b3a1a6)
+- **hooks:** Refuse subagent writes in the design folder, and report the session to the kanban page (432c237)
+- **trddgrep:** Dependencies, key phrases and derived TRDDs, in a closed header schema (03b6e67)
+- **kanban page:** One helper and one page on the whole machine (TRDD-3YR4FPV5) (7db42c2)
+
+### Miscellaneous Tasks
+
+- Bring the release pipeline and the commit hooks to the current plugin canon (a5695cd)
+
+### Testing
+
+- Judge the growth of a scan by pairs of runs, and hold no made-up password in one piece (2f868bf)
+- **mods:** Do not let the load of the machine fail a test that does not judge speed (TRDD-EG2D8LRO) (06b6e32)
+- **publish:** The tag check does not read the remote that publish.py names for its hook (TRDD-OP62G7QK) (192559d)
+- **mods:** Judge speed without the clock of a busy machine (TRDD-2VX3AEHD) (3e01dbf)
+- **trddgrep:** Folder names that the spell check knows (TRDD-H5RISNDC) (b90bd69)
+
+### Build
+
+- **deps:** Take the fixed versions of cross-spawn and minimatch (TRDD-XMM8V3DZ) (4ae70fc)
 ## [0.2.4] — 2026-11-29
 
 ### Bug Fixes
@@ -30,6 +87,7 @@ All notable changes to this project will be documented in this file.
 - Bump version to 0.2.4 (076c965)
 - Bump version to 0.2.4 (263f3ef)
 - Bump version to 0.2.4 (6ce511a)
+- Bump version to 0.2.4 (8eaf03a)
 
 ### Testing
 
