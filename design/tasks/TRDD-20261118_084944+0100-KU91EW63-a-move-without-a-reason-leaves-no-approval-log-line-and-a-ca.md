@@ -4,7 +4,7 @@ title: A move without a reason leaves no Approval log line and a card can skip c
 column: dev
 status: tasked
 created: 2026-11-18T08:49:44+0100
-updated: 2026-12-24T16:44:37+0100
+updated: 2026-12-24T17:24:40+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -40,6 +40,7 @@ Check what this plugin's `trddgrep move` does in both cases, compare it with the
 - 2026-12-09 main agent: GitHub issue 50 (Emasoft/3-pillars-tasks-management) tracks this card: move accepts a hop that skips lifecycle columns, and no machine-readable table of legal transitions exists. Not yet tested on the plugin build by the main agent; close the issue after that test and a push.
 - 2026-12-11 main agent: correction to the 2026-12-09 line above: the plugin build was tested on 2026-12-07 (see ## Issue), so only the push is still open for closing issue 50.
 2026-12-13 decision by the main agent: backward moves stay legal, as rule 5 of the shipped table (TRDD-I4Y21VED) says. This overrides the earlier listing of dev to todo as a defect on this card.
+- 2026-12-24 main agent: built in a clone, for the release after 0.3.0. 16 new tests passed before the last two edits; they and the 15 adapted test files have to run once the release of 0.3.0 is out, and the scan of the changed files has to finish: it ran into its limit twice on the loaded machine.
 ## Design
 
 - Written by the main agent on 2026-12-11. The table it enforces is designed on TRDD-I4Y21VED.
