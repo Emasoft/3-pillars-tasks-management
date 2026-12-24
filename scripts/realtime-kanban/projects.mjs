@@ -20,8 +20,9 @@ const MAX_VIEW_BYTES = 2 * 1024 * 1024
 // so changes that come close together share one.
 const SETTLE_MS = 300
 const RECHECK_MS = 150
-// macOS starts a folder watch a moment after it was asked for, later on a busy machine, and never tells what changed in between.
-const FRESH_WATCH_MS = [1000, 5000]
+// A folder watch is only the fast way. macOS starts one late, and on a busy machine it lost 49 of 200 changes (2026-12-24, TRDD-LMRG2W4R). A
+// file that is made, replaced or removed also changes the time of its folder, so that time is looked at this often: one stat for each folder.
+const GLANCE_MS = 2000
 const CARD_NAME = /^TRDD-\d{8}_\d{6}[+-]\d{4}-([A-Za-z0-9]{8})-/
 
 const isGone = (error) => error.code === 'ENOENT' || error.code === 'ENOTDIR'
@@ -266,6 +267,7 @@ export function watchProject({ project, folders }, pollMs, changed) {
   const places = new Map() // k -> its file
   const missing = new Set()
   const watchers = new Map()
+  const times = new Map() // folder -> its time when it was last read, 0 while it is not there
   let timer = null
   let busy = false
   let again = false
@@ -288,10 +290,17 @@ export function watchProject({ project, folders }, pollMs, changed) {
       const watcher = fs.watch(dir, () => request())
       watcher.on('error', () => unwatch(dir))
       watchers.set(dir, watcher)
-      for (const delay of FRESH_WATCH_MS) setTimeout(() => request(0), delay)
     } catch {
       // No watcher to be had (a limit, a network folder): the regular scan still sees every change.
     }
+  }
+
+  const timeOf = (dir) => fsp.stat(dir).then((stat) => stat.mtimeMs, () => 0)
+
+  async function glance() {
+    const now = await Promise.all(folders.map(({ dir }) => timeOf(dir)))
+    if (folders.some(({ dir }, i) => times.has(dir) && times.get(dir) !== now[i])) request(0)
+    if (!stopped) setTimeout(glance, GLANCE_MS)
   }
 
   async function run() {
@@ -312,6 +321,8 @@ export function watchProject({ project, folders }, pollMs, changed) {
     const jobs = []
     await Promise.all(folders.map(async ({ scope, dir }) => {
       let names
+      // Before the names: what changes from here on makes the next glance read the folder again.
+      times.set(dir, await timeOf(dir))
       try {
         names = await fsp.readdir(dir)
         watch(dir)
@@ -378,6 +389,7 @@ export function watchProject({ project, folders }, pollMs, changed) {
 
   const poll = setInterval(() => request(0), pollMs)
   request(0)
+  setTimeout(glance, GLANCE_MS)
   return {
     project,
     cards,
