@@ -92,7 +92,8 @@ test('move to dev passes when the npt ref resolves to no card, as lint counts on
 for (const target of ['backburner', 'design', 'todo', 'verify_assumptions', 'plan']) {
   test(`move to ${target} stays legal with an open npt card`, () => {
     card(OPEN, { column: 'dev' })
-    card(PARENT, { column: 'design_human_review', npt: [OPEN] })
+    // Back from plan, so that each target is one that the order of the columns allows.
+    card(PARENT, { column: target === 'plan' ? 'verify_assumptions' : 'plan', npt: [OPEN] })
     const r = cli(['move', PARENT, target])
     assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
     assert.equal(column(PARENT), target)
