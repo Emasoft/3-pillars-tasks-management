@@ -1,10 +1,10 @@
 ---
 trdd-id: KU91EW63
 title: A move without a reason leaves no Approval log line and a card can skip columns
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T08:49:44+0100
-updated: 2026-12-25T03:52:47+0100
+updated: 2026-12-25T12:47:24+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -58,6 +58,7 @@ Check what this plugin's `trddgrep move` does in both cases, compare it with the
 
 - 2026-12-25: move and archive follow the transition table of the shipped rules; every move writes a line in the Approval log. tests/column-order.test.mjs has 17 tests. A first run of all 54 test files that move or archive TRDDs failed in 12 of 924 tests, all of them test TRDDs that jumped over columns themselves; they start one legal step before now. The whole suite then passed on Linux and macOS (pull request 71). The rule stopped the main agent twice on the same day when it tried to walk a TRDD over three columns at once.
 - 2026-12-25, tried by hand on scratch TRDDs with the build of the release branch: every hop reported in issue 50 is refused with exit 2, keeps its column and names the skipped columns (todo to complete, with a finished checklist; backburner to todo and to dev; design to dev and to human_review), and archive as completed from todo too. dev back to todo and dev to testing pass without a reason, and both leave a line in the Approval log. --allow-skip without --reason is refused; with one the line names what was skipped.
+- 2026-12-25: released with 0.4.0 and tried with the installed copy: design to dev is refused with exit 2, names the skipped columns and changes nothing; a legal move without a reason leaves a line in the Approval log; --allow-skip with a reason is logged with the columns it skipped.
 
 ## Approval log
 
@@ -75,3 +76,5 @@ Check what this plugin's `trddgrep move` does in both cases, compare it with the
 - 2026-12-24T16:44:11+0100 — column → dispatch. Plan: one module that reads the table, one gate called by advanceColumn and archiveTrdd, --allow-skip on move and archive, a log line for every move, the rules text, the tests.
 - 2026-12-24T16:44:14+0100 — column → dev. By the main agent, in a clone, so that the release tree stays as it is.
 - 2026-12-25T03:39:23+0100 — column → testing by main-agent@3-pillars-tasks-management. built and tested; waits for the release after 0.3.0 and the answer on issue 50.
+- 2026-12-25T12:47:22+0100 — column → ai_review. released with 0.4.0.
+- 2026-12-25T12:47:24+0100 — COMPLETE by main-agent@3-pillars-tasks-management. every box is met; released with 0.4.0 on 2026-12-25.

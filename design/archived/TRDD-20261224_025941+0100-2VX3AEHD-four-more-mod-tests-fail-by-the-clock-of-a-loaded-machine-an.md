@@ -1,10 +1,10 @@
 ---
 trdd-id: 2VX3AEHD
 title: four more mod tests fail by the clock of a loaded machine and stop a release
-column: blocked
-status: tasked
+column: complete
+status: archived
 created: 2026-12-24T02:59:41+0100
-updated: 2026-12-25T03:47:29+0100
+updated: 2026-12-25T12:48:52+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -18,8 +18,7 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-24T02:59:41+0100
 depends-on: [TRDD-HNBZOTR4]
-blocked-by: [TRDD-HNBZOTR4]
-pre-block-column: testing
+blocked-by: []
 ---
 
 # four more mod tests fail by the clock of a loaded machine and stop a release
@@ -55,6 +54,7 @@ No limit is raised to get a pass. Each test judges what it is for, without the c
 
 - 2026-12-24, b0df8734: 675 of 675 mod tests in 287 s at a load average of 160, before the files were balanced; the longest two then took 285 and 279 s, and shapes were moved between them after that run. Planted faults, each on a scratch copy: a reader that goes over the whole text at each command reads 12.2 against the limit of 8; eight times the work takes 189 ms; a growth limit of 20 fails the test of the measurement; a session that never stops waiting for the lock fails both lock tests after 50 s.
 - 2026-12-25: 676 of 676 mod tests at a load average of 395 to 456; the slowest file, redact-linear-c, took 225 s of the 600 s, the next ones 191, 188 and 187 s. The speed test with 16 times the text, with planted work that grows with the square of the text and is half of the own work of the reader at the small size: 84, 268, 244 and 237 for the four texts, over the limit of 64; without it 6, 3, 19 and 24.
+- 2026-12-25: 0.4.0 is released with the speed test that compares 16 times the text, and CI of the released commit is green on Linux and macOS.
 
 ## Approval log
 
@@ -62,3 +62,6 @@ No limit is raised to get a pass. Each test judges what it is for, without the c
 - 2026-12-24T10:02:33+0100 — column → dev. stops the release.
 - 2026-12-24T10:02:44+0100 — column → testing. the release run is its test.
 - 2026-12-25T01:18:12+0100 — column → blocked. depends-on was set; blocked-by is now [TRDD-HNBZOTR4].
+- 2026-12-25T12:47:57+0100 — column → testing. TRDD-HNBZOTR4 changed; blocked-by is now [].
+- 2026-12-25T12:48:48+0100 — column → ai_review. released with 0.4.0.
+- 2026-12-25T12:48:52+0100 — COMPLETE by main-agent@3-pillars-tasks-management. every box is met; released with 0.4.0 on 2026-12-25.

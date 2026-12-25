@@ -1,10 +1,10 @@
 ---
 trdd-id: KVALLACC
 title: the kanban helper leaves no trace of why it ended
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-12-24T20:12:41+0100
-updated: 2026-12-25T02:31:18+0100
+updated: 2026-12-25T12:47:31+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -34,9 +34,12 @@ On 2026-12-24 a helper of the installed 0.3.0, started at 19:11:57, was gone by 
 
 - 2026-12-24, built for the release after 0.3.0: the helper writes end.json (mode 0600, in its folder) with the time, the reason and the number of open pages. The call that starts the next helper says it when a page was open and the end is under 10 minutes old; a helper that was killed cannot write, and its run file, which stays, says so. Tests hold the idle time, the three signals, an error without folders and long hex strings, and the line of the launcher after a signal, after a kill and for an old end. The cause of the early end on 2026-12-24 is still not known: the system log of macOS says nothing about it.
 - 2026-12-25: the test of the launcher failed once, in the first run of the whole suite; in 58 repeats it passed, 16 of them beside commands of the main agent that did not hit it. The cause is almost certainly the node-close hook of this machine. Tried with the order made sure: three orphans of Node that a background job starts during a command of the session are running when it ends and are ended with it. During the suite the hook reported such an end for a script in the temp folder, and ending the stand-in browser of the test by hand gives the same failure. The stand-in drops the mark of the session now, as the helper does.
+- 2026-12-25: released with 0.4.0.
 
 ## Approval log
 
 - 2026-12-24T20:12:41+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-24T23:54:51+0100 — column → dev by main-agent@3-pillars-tasks-management. built on 2026-12-24 for the release after 0.3.0.
 - 2026-12-24T23:54:54+0100 — column → testing by main-agent@3-pillars-tasks-management. waits for the release after 0.3.0.
+- 2026-12-25T12:47:28+0100 — column → ai_review. released with 0.4.0.
+- 2026-12-25T12:47:31+0100 — COMPLETE by main-agent@3-pillars-tasks-management. every box is met; released with 0.4.0 on 2026-12-25.

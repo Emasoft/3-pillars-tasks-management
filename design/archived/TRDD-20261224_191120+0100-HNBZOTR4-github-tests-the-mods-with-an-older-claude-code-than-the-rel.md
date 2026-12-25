@@ -1,10 +1,10 @@
 ---
 trdd-id: HNBZOTR4
 title: GitHub tests the mods with an older Claude Code than the release gate, and the release of 0.3.0 is red there
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-12-24T19:11:20+0100
-updated: 2026-12-25T04:39:17+0100
+updated: 2026-12-25T12:47:57+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -28,7 +28,7 @@ Found on 2026-12-24, right after 0.3.0 was released. The Release workflow failed
 
 - [x] ci.yml and release.yml install a version with which the whole mod suite passes, shown by a run of that version
 - [x] a test fails before a push when the version in the two files is not the one the mods were checked with
-- [ ] CI and Release are green on GitHub for the next released commit
+- [x] CI and Release are green on GitHub for the next released commit
 
 ## Notes
 
@@ -40,6 +40,7 @@ Found on 2026-12-24, right after 0.3.0 was released. The Release workflow failed
 - 2026-12-25, pull request 71, CI run 51704531654: all four halves of the tests pass, two on Linux and two on macOS, with Claude Code 2.1.354 and with the speed test at 16 times the text. The run as a whole is red for other reasons: no macOS machine was free for one bundle job, three commit subjects were too long, the validator found two lines of the kanban page, and the spell check did not know the cut names of TRDD files. The last three are changed, and a second pull request repeats the whole run.
 - 2026-12-25, pull request 72 at 35c6938, CI run 51714964333: one macOS half of the tests failed, and with it the check Test. All others are green: Lint, Validate, Commitlint, the bundles on three systems, both Linux halves and the other macOS half. The commit 'fix(kanban page): an event that does not name its file is not ignored' says that every check is green; that was written before the result was read and is wrong.
 - 2026-12-25, for the archived TRDD-ACYN09LC and TRDD-MIONPPG9, which cannot be changed: the macOS failure in pull request 72 was in tests/test_own_temp.py itself, after both had been closed. Very likely cause: macOS answers EPERM for a process group whose ended process is not cleared away yet, which the waiting loop of the test took for gone. Tried directly: with a process cleared away after 1 s the old loop returns at once and the new one waits. The changed test has to pass on Linux and macOS in the next run. ACYN09LC also had a change of its own, the warning for a folder that cannot be removed, which its last log line leaves out.
+- 2026-12-25: 0.4.0 is released as 689993f; the CI run 51777356260 and the Release run 51777355581 of that commit both succeeded. They install Claude Code 2.1.354.
 
 ## Approval log
 
@@ -52,3 +53,5 @@ Found on 2026-12-24, right after 0.3.0 was released. The Release workflow failed
 - 2026-12-25T01:19:49+0100 — column → dispatch by main-agent@3-pillars-tasks-management. done by the main agent.
 - 2026-12-25T01:19:53+0100 — column → dev by main-agent@3-pillars-tasks-management. built on 2026-12-24 in the working clone, before this walk.
 - 2026-12-25T01:19:56+0100 — column → testing by main-agent@3-pillars-tasks-management. waits for planted faults in all four texts, the mod suite and a green run on GitHub.
+- 2026-12-25T12:47:53+0100 — column → ai_review. released with 0.4.0.
+- 2026-12-25T12:47:57+0100 — COMPLETE by main-agent@3-pillars-tasks-management. every box is met; released with 0.4.0 on 2026-12-25.

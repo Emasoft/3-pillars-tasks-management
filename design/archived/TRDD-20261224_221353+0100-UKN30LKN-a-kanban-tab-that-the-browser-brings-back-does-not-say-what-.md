@@ -1,10 +1,10 @@
 ---
 trdd-id: UKN30LKN
 title: a kanban tab that the browser brings back does not say what happened
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-12-24T22:13:53+0100
-updated: 2026-12-25T00:54:46+0100
+updated: 2026-12-25T12:47:37+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -34,9 +34,12 @@ What the system log shows: Safari was told to end at 19:00:30, restored its wind
 ## Evidence
 
 - 2026-12-24, built for the release after 0.3.0; tests/realtime-kanban-server.test.mjs holds the text, and the Error Handling of the skill names the case.
+- 2026-12-25: released with 0.4.0.
 
 ## Approval log
 
 - 2026-12-24T22:13:53+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-24T23:54:57+0100 — column → dev by main-agent@3-pillars-tasks-management. built on 2026-12-24 for the release after 0.3.0.
 - 2026-12-24T23:55:01+0100 — column → testing by main-agent@3-pillars-tasks-management. waits for the release after 0.3.0.
+- 2026-12-25T12:47:34+0100 — column → ai_review. released with 0.4.0.
+- 2026-12-25T12:47:37+0100 — COMPLETE by main-agent@3-pillars-tasks-management. every box is met; released with 0.4.0 on 2026-12-25.
