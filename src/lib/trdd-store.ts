@@ -1295,7 +1295,8 @@ function minApprovalSuffix(fm: Record<string, unknown>): string {
  * constant is the store's own use of the same rule, and the two are kept in step by
  * the test that asserts the approval record is never written on a pending column.
  */
-const PENDING_COLUMNS: ReadonlySet<string> = new Set(['proposal', 'superseded'])
+// `cancelled` (TRDD-1D8GNEJM): who cancels work rules against it. Written as an approval, the archive would keep it for good.
+const PENDING_COLUMNS: ReadonlySet<string> = new Set(['proposal', 'superseded', 'cancelled'])
 
 /**
  * THE APPROVAL RECORD, when a transition NAMES an approver (ai-maestro#181).
