@@ -3939,14 +3939,36 @@ import fs2 from "fs";
 import path5 from "path";
 function listDocuments(root, kind, zone) {
   const dir = zone ? path5.join(root, zone) : root;
-  let names;
+  if (kind.subfolders) return readSubfolders(root, kind, zone).files;
+  return entriesOf(dir, kind, () => fs2.readdirSync(dir)).filter((n) => kind.isDocument(n)).sort().map((n) => path5.join(dir, n));
+}
+function entriesOf(dir, kind, read) {
   try {
-    names = fs2.readdirSync(dir);
+    return read();
   } catch (err) {
     if (err?.code === "ENOENT") return [];
     throw new Error(`cannot read ${kind.label} zone ${dir}: ${err.message}`);
   }
-  return names.filter((n) => kind.isDocument(n)).sort().map((n) => path5.join(dir, n));
+}
+function readSubfolders(root, kind, zone) {
+  const top = zone ? path5.join(root, zone) : root;
+  const files = [];
+  const linked = [];
+  const read = (dir) => {
+    for (const entry of entriesOf(dir, kind, () => fs2.readdirSync(dir, { withFileTypes: true }))) {
+      const at = path5.join(dir, entry.name);
+      const isLink = entry.isSymbolicLink();
+      if (entry.isDirectory() || isLink && fs2.statSync(at, { throwIfNoEntry: false })?.isDirectory()) {
+        if (kind.zones.includes(path5.relative(root, at))) continue;
+        if (isLink) linked.push(at);
+        else read(at);
+      } else if (kind.isDocument(entry.name)) {
+        files.push(at);
+      }
+    }
+  };
+  read(top);
+  return { files: files.sort(), linked: linked.sort() };
 }
 function readDocument(filePath, kind, zone) {
   let raw;

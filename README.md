@@ -10,7 +10,7 @@ A Claude Code plugin with the offline tools of the 3-pillars design system. A pr
 |---|---|---|
 | TRDD (task card) | `design/tasks/*.md`, `design/proposals/*.md` | `trddgrep` |
 | PRRD (project rules, golden and silver) | `design/requirements/PRRD.md` | `prrdgrep` |
-| Specs | `design/specs/` | `specgrep` |
+| Specs | `design/specs/`, subfolders included | `specgrep` |
 
 ## Installation
 

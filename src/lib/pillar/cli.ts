@@ -46,7 +46,7 @@ import { findDesignRoot, type DesignRootRule } from './design-root'
 import { userDesignRoot } from './user-design-root'
 import { initPrrdScope, isoLocalNow, PRRD_UPDATED_KEY, PRRD_VERSION_KEY, PrrdNoFrontmatterError, upgradePrrd } from './prrd-init'
 import { formatMetaBlock, MetaSetError, metaViolations, newRuleMeta, parseMetaArg, ruleData, setMetaKey, splitMeta, type MetaEntry } from './prrd-meta'
-import { assertCorpusRoot, findRecord, recordSpanEnd, recordsOf, walkDocuments, walkRecords, type PillarRecord } from './store'
+import { assertCorpusRoot, findRecord, linkedFolders, recordSpanEnd, recordsOf, walkDocuments, walkRecords, type PillarRecord } from './store'
 import { isFenceRefusal, refuseLanguageFence } from '../gray-matter-nocache'
 import { askForErrorClass, classOfError, ERROR_CLASSES, finish, type ErrorClass } from './finish'
 import { documentLockKeyFor, insertLines, replaceAtLines, StaleDocumentError, type LineEdit, type ReplaceOpts } from './edit'
@@ -739,10 +739,13 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
           const where = `${path.relative(root, f.filePath) || path.basename(f.filePath)}:${f.line}`
           console.log(`${C.r('ERROR')} ${C.d(where.padEnd(28))} ${f.message}`)
         }
+        const left = leftOut(root, kind)
         if (findings.length) {
+          for (const l of left) console.error(`${tool}: ${l}`)
           console.error(`${tool}: ${findings.length} finding(s) across ${documents} document(s)`)
           return finish(1, 'ANSWER')
         }
+        if (left.length) return dieRefused(left)
         console.log(C.g(`${tool}: ${documents} document(s), ${records} record(s) — clean`))
         return process.exit(0)
       }
@@ -1549,13 +1552,19 @@ function updatedStampEdits(kind: PillarKind, lines: readonly string[], edits: re
  */
 function readableRecords(root: string, kind: PillarKind): { records: PillarRecord[]; refused: string[] } {
   const records: PillarRecord[] = []
-  const refused: string[] = []
+  const refused = leftOut(root, kind)
   for (const doc of walkDocuments(root, kind)) {
     if (isFenceRefusal(doc.parseError)) refused.push(doc.parseError as string)
     else records.push(...recordsOf(doc, kind))
   }
   return { records, refused }
 }
+
+/** One line for each linked folder of the corpus, which is not read (TRDD-CQ13W3P2). */
+function leftOut(root: string, kind: PillarKind): string[] {
+  return linkedFolders(root, kind).map((dir) => `${dir} is a linked folder and was not read, because a link can lead out of the corpus`)
+}
+
 /** id-exact beats id-prefix beats text. Ties keep corpus order, which is sorted. */
 function search(all: PillarRecord[], pattern: string, kind: PillarKind): PillarRecord[] {
   if (!pattern) return all
@@ -1686,7 +1695,9 @@ ${C.b(t)} — query and EDIT the ${kind.label} corpus (offline; no server)
       stderr, and exit 3 — a partial answer never exits 0 (every document refused:
       empty stdout, exit 3). show and edit refuse such a file outright (exit 2). The
       tools never edit a language-fenced file, so it can only be fixed BY HAND: turn
-      its opening fence into a bare --- holding YAML.
+      its opening fence into a bare --- holding YAML.${kind.subfolders ? `
+      Subfolders are read too. A LINKED folder is not, because a link can lead out of the
+      corpus: list, search and lint name it on stderr and exit 3 (lint: 1 with findings).` : ''}
 
   ${C.c(`${cmd} edit <id> --expect X --replace Y`)}
   ${C.c(`${cmd} edit <id> --at-line N --expect X --replace Y`)}

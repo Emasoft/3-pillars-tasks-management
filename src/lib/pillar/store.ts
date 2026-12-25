@@ -157,17 +157,51 @@ export function assertCorpusRoot(root: string, kind: PillarKind): void {
  */
 export function listDocuments(root: string, kind: PillarKind, zone: string): string[] {
   const dir = zone ? path.join(root, zone) : root
-  let names: string[]
+  if (kind.subfolders) return readSubfolders(root, kind, zone).files
+  return entriesOf(dir, kind, () => fs.readdirSync(dir))
+    .filter((n) => kind.isDocument(n))
+    .sort()
+    .map((n) => path.join(dir, n))
+}
+
+/** A folder that is not there holds nothing. Any other fault of a read is thrown. */
+function entriesOf<T>(dir: string, kind: PillarKind, read: () => T[]): T[] {
   try {
-    names = fs.readdirSync(dir)
+    return read()
   } catch (err) {
     if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') return []
     throw new Error(`cannot read ${kind.label} zone ${dir}: ${(err as Error).message}`)
   }
-  return names
-    .filter((n) => kind.isDocument(n))
-    .sort()
-    .map((n) => path.join(dir, n))
+}
+
+/**
+ * The documents of one zone with all its subfolders, in the order of their paths, and the linked folders in it (TRDD-CQ13W3P2). A linked
+ * folder is not read, because it can lie outside the corpus or lead back into it. The zone `''` leaves the folders of the other zones to them.
+ */
+function readSubfolders(root: string, kind: PillarKind, zone: string): { files: string[]; linked: string[] } {
+  const top = zone ? path.join(root, zone) : root
+  const files: string[] = []
+  const linked: string[] = []
+  const read = (dir: string): void => {
+    for (const entry of entriesOf(dir, kind, () => fs.readdirSync(dir, { withFileTypes: true }))) {
+      const at = path.join(dir, entry.name)
+      const isLink = entry.isSymbolicLink()
+      if (entry.isDirectory() || (isLink && fs.statSync(at, { throwIfNoEntry: false })?.isDirectory())) {
+        if (kind.zones.includes(path.relative(root, at))) continue
+        if (isLink) linked.push(at)
+        else read(at)
+      } else if (kind.isDocument(entry.name)) {
+        files.push(at)
+      }
+    }
+  }
+  read(top)
+  return { files: files.sort(), linked: linked.sort() }
+}
+
+/** The linked folders of the corpus, which no walk reads. A caller that answers for the whole corpus has to name them. */
+export function linkedFolders(root: string, kind: PillarKind): string[] {
+  return kind.subfolders ? kind.zones.flatMap((zone) => readSubfolders(root, kind, zone).linked) : []
 }
 
 /**

@@ -92,6 +92,11 @@ export interface PillarKind {
    * same walk without a special case.
    */
   zones: readonly string[]
+  /**
+   * True when a zone is read with its subfolders (specs, TRDD-CQ13W3P2). TRDDs are not: their folder is their state, and only the zones
+   * themselves say one.
+   */
+  subfolders?: boolean
   /** Is this filename one of this pillar's documents? */
   isDocument(fileName: string): boolean
   source: RecordSource
@@ -296,10 +301,10 @@ export const SPEC_KIND: PillarKind = {
   name: 'spec',
   label: 'spec',
   corpusSubdir: 'specs',
-  // Flat today. `proposals/` and `archived/` exist but are EMPTY (verified with
-  // find(1) — an earlier glob-based count of mine said 65 and was meaningless).
-  // They are listed so a spec that lands there is not silently invisible.
   zones: ['', 'proposals', 'archived'],
+  // A spec in several parts stands in a folder of its own. Passed over without a word, it was in no list, no search and no lint, and could
+  // not be edited with the tool (TRDD-CQ13W3P2).
+  subfolders: true,
   isDocument: (n) => n.endsWith('.md') && n !== 'README.md',
   source: {
     mode: 'per-line',

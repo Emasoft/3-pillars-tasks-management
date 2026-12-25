@@ -185,10 +185,10 @@ var init_kinds = __esm({
       name: "spec",
       label: "spec",
       corpusSubdir: "specs",
-      // Flat today. `proposals/` and `archived/` exist but are EMPTY (verified with
-      // find(1) — an earlier glob-based count of mine said 65 and was meaningless).
-      // They are listed so a spec that lands there is not silently invisible.
       zones: ["", "proposals", "archived"],
+      // A spec in several parts stands in a folder of its own. Passed over without a word, it was in no list, no search and no lint, and could
+      // not be edited with the tool (TRDD-CQ13W3P2).
+      subfolders: true,
       isDocument: (n) => n.endsWith(".md") && n !== "README.md",
       source: {
         mode: "per-line",
@@ -5557,14 +5557,39 @@ function assertCorpusRoot(root, kind) {
 }
 function listDocuments(root, kind, zone) {
   const dir = zone ? path8.join(root, zone) : root;
-  let names;
+  if (kind.subfolders) return readSubfolders(root, kind, zone).files;
+  return entriesOf(dir, kind, () => fs5.readdirSync(dir)).filter((n) => kind.isDocument(n)).sort().map((n) => path8.join(dir, n));
+}
+function entriesOf(dir, kind, read) {
   try {
-    names = fs5.readdirSync(dir);
+    return read();
   } catch (err) {
     if (err?.code === "ENOENT") return [];
     throw new Error(`cannot read ${kind.label} zone ${dir}: ${err.message}`);
   }
-  return names.filter((n) => kind.isDocument(n)).sort().map((n) => path8.join(dir, n));
+}
+function readSubfolders(root, kind, zone) {
+  const top = zone ? path8.join(root, zone) : root;
+  const files = [];
+  const linked = [];
+  const read = (dir) => {
+    for (const entry2 of entriesOf(dir, kind, () => fs5.readdirSync(dir, { withFileTypes: true }))) {
+      const at = path8.join(dir, entry2.name);
+      const isLink = entry2.isSymbolicLink();
+      if (entry2.isDirectory() || isLink && fs5.statSync(at, { throwIfNoEntry: false })?.isDirectory()) {
+        if (kind.zones.includes(path8.relative(root, at))) continue;
+        if (isLink) linked.push(at);
+        else read(at);
+      } else if (kind.isDocument(entry2.name)) {
+        files.push(at);
+      }
+    }
+  };
+  read(top);
+  return { files: files.sort(), linked: linked.sort() };
+}
+function linkedFolders(root, kind) {
+  return kind.subfolders ? kind.zones.flatMap((zone) => readSubfolders(root, kind, zone).linked) : [];
 }
 function readDocument(filePath, kind, zone) {
   let raw;
@@ -6578,11 +6603,11 @@ async function readSpecSourceLines(root, given, kind = SPEC_KIND) {
     const rootEntry = await lstat(selectedRoot, { bigint: true });
     if (!rootEntry.isDirectory()) throw classedError("NOT-FOUND", `${noun} corpus root must be a regular directory`);
     const physicalRoot = await realpath(selectedRoot);
-    const zone = kind.zones.find((z) => parent === path11.join(selectedRoot, z) || parent === path11.join(physicalRoot, z));
-    if (zone === void 0 || !kind.isDocument(name)) {
+    const below = [selectedRoot, physicalRoot].map((r) => path11.relative(r, parent)).find((rel) => rel.split(path11.sep)[0] !== ".." && !path11.isAbsolute(rel));
+    if (below === void 0 || !(kind.subfolders || kind.zones.includes(below)) || !kind.isDocument(name)) {
       throw classedError("NOT-FOUND", `--path is not a ${noun} document in the selected corpus`);
     }
-    const folder = path11.join(physicalRoot, zone);
+    const folder = path11.join(physicalRoot, below);
     const folderEntry = await lstat(folder, { bigint: true });
     if (!folderEntry.isDirectory() || await realpath(parent) !== folder) {
       throw classedError("NOT-FOUND", `${noun} zone must be a regular directory inside the corpus`);
@@ -7509,10 +7534,13 @@ async function runPillarCli(kind, argv) {
           const where = `${path14.relative(root, f.filePath) || path14.basename(f.filePath)}:${f.line}`;
           console.log(`${C.r("ERROR")} ${C.d(where.padEnd(28))} ${f.message}`);
         }
+        const left = leftOut(root, kind);
         if (findings.length) {
+          for (const l of left) console.error(`${tool}: ${l}`);
           console.error(`${tool}: ${findings.length} finding(s) across ${documents} document(s)`);
           return finish(1, "ANSWER");
         }
+        if (left.length) return dieRefused(left);
         console.log(C.g(`${tool}: ${documents} document(s), ${records} record(s) \u2014 clean`));
         return process.exit(0);
       }
@@ -8043,12 +8071,15 @@ function updatedStampEdits(kind, lines, edits, iso) {
 }
 function readableRecords(root, kind) {
   const records = [];
-  const refused = [];
+  const refused = leftOut(root, kind);
   for (const doc of walkDocuments(root, kind)) {
     if (isFenceRefusal(doc.parseError)) refused.push(doc.parseError);
     else records.push(...recordsOf(doc, kind));
   }
   return { records, refused };
+}
+function leftOut(root, kind) {
+  return linkedFolders(root, kind).map((dir) => `${dir} is a linked folder and was not read, because a link can lead out of the corpus`);
 }
 function search(all, pattern, kind) {
   if (!pattern) return all;
@@ -8133,7 +8164,9 @@ ${C.b(t)} \u2014 query and EDIT the ${kind.label} corpus (offline; no server)
       stderr, and exit 3 \u2014 a partial answer never exits 0 (every document refused:
       empty stdout, exit 3). show and edit refuse such a file outright (exit 2). The
       tools never edit a language-fenced file, so it can only be fixed BY HAND: turn
-      its opening fence into a bare --- holding YAML.
+      its opening fence into a bare --- holding YAML.${kind.subfolders ? `
+      Subfolders are read too. A LINKED folder is not, because a link can lead out of the
+      corpus: list, search and lint name it on stderr and exit 3 (lint: 1 with findings).` : ""}
 
   ${C.c(`${cmd} edit <id> --expect X --replace Y`)}
   ${C.c(`${cmd} edit <id> --at-line N --expect X --replace Y`)}

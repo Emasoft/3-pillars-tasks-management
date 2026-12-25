@@ -4,7 +4,7 @@ title: specgrep does not see a document in a subfolder of design/specs and does 
 column: backburner
 status: tasked
 created: 2026-12-24T17:33:57+0100
-updated: 2026-12-24T18:53:02+0100
+updated: 2026-12-25T06:51:59+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -26,8 +26,8 @@ Found on 2026-12-24 while the list of refusal messages was brought up to date. S
 
 ## Acceptance
 
-- [ ] specgrep lists, searches, shows, edits and lints a document in any subfolder of design/specs, or names it as left out; a test holds it
-- [ ] the four documents in design/specs/kanbangrep/ can be shown and edited, and lint has no new finding about them, or the findings are dealt with
+- [x] specgrep lists, searches, shows, edits and lints a document in any subfolder of design/specs, or names it as left out; a test holds it
+- [x] the four documents in design/specs/kanbangrep/ can be shown and edited, and lint has no new finding about them, or the findings are dealt with
 
 ## Notes
 
@@ -41,6 +41,10 @@ Found on 2026-12-24 while the list of refusal messages was brought up to date. S
 - The two other places that read a folder, in index-verify.ts and index-decision.ts, look for index files and for the zones of TRDDs, not for specs, and stay as they are.
 - Measured on 2026-12-24: SPEC_DECLARATION_RE, the pattern by which lint knows a record of a spec, matches no line of the four documents. The pattern for citations of the spec kind is defined in kinds.ts and used nowhere in src/, hooks/, scripts/ or tests/, so no lint of citations exists that could report them.
 - Tests: a document in a subfolder of design/specs, of proposals/ and of archived/, one two levels down, a linked folder that is named with exit 3 and not read, a linked file that is read as before, no file twice, and corpora of all three kinds without subfolders that list what they listed before.
+
+## Evidence
+
+- 2026-12-25: specgrep reads the subfolders of its three folders; a linked folder is named on stderr and the answer is partial. tests/spec-subfolders.test.mjs, 6 tests, all pass; the five that were written first fail on the build of 0.4.0. On the specs of this project lint reads 12 documents instead of 8 and is clean, show --path gives each of the four documents of design/specs/kanbangrep/ whole, and one of them was edited with the tool.
 
 ## Approval log
 

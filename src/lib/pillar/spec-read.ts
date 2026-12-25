@@ -32,12 +32,13 @@ export async function readSpecSourceLines(root: string, given: string, kind: Pil
     const rootEntry = await lstat(selectedRoot, { bigint: true })
     if (!rootEntry.isDirectory()) throw classedError("NOT-FOUND", `${noun} corpus root must be a regular directory`)
     const physicalRoot = await realpath(selectedRoot)
-    const zone = kind.zones.find((z) =>
-      parent === path.join(selectedRoot, z) || parent === path.join(physicalRoot, z))
-    if (zone === undefined || !kind.isDocument(name)) {
+    const below = [selectedRoot, physicalRoot].map((r) => path.relative(r, parent))
+      .find((rel) => rel.split(path.sep)[0] !== ".." && !path.isAbsolute(rel))
+    // The check of the real path below keeps a linked folder out, as in every walk of the corpus.
+    if (below === undefined || !(kind.subfolders || kind.zones.includes(below)) || !kind.isDocument(name)) {
       throw classedError("NOT-FOUND", `--path is not a ${noun} document in the selected corpus`)
     }
-    const folder = path.join(physicalRoot, zone)
+    const folder = path.join(physicalRoot, below)
     const folderEntry = await lstat(folder, { bigint: true })
     if (!folderEntry.isDirectory() || await realpath(parent) !== folder) {
       throw classedError("NOT-FOUND", `${noun} zone must be a regular directory inside the corpus`)
