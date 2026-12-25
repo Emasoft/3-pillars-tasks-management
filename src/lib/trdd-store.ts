@@ -29,7 +29,7 @@ import { TRDD_KIND, TRDD_ZONES, projectDesignDirForLocal, splitTrddFilename, trd
 import { assertCorpusRoot, listDocuments, readDocument, walkDocuments } from './pillar/store'
 import { DISPLACED_REFUSAL, STRAY_REFUSAL, LOST_REFUSAL, UNOPENED_REFUSAL, isFenceRefusal, titleSurvivesHeader, yamlFragmentParses } from './gray-matter-nocache'
 import { updatedValueRefusal, validateTrddFieldEdits } from './trdd-edit-guard'
-import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, statusForZone, DEFINITIVE_COLUMNS, FIELD_KEY_GRAMMAR, findUnsafeText, parseSupersededById, refValues, splitFlowList, supersededByFlowList, supersededByListRefusal } from './trdd-vocabulary'
+import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, statusForZone, DEFINITIVE_COLUMNS, FIELD_KEY_GRAMMAR, findUnsafeText, parseSupersededById, refValues, bareId, bareIdList, splitFlowList, supersededByFlowList, supersededByListRefusal } from './trdd-vocabulary'
 import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedRepairable, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, restorableColumn, TRDD_ID_REFUSAL } from './pillar/trdd-candidate'
 import { orderBreach } from './column-order'
 import { OBSOLETE_BOX_FORM, acceptanceBoxes, countAcceptanceBoxes, hasAcceptanceHeading } from './trdd-body'
@@ -132,7 +132,8 @@ export interface DependentChange {
 
 export type TrddResult =
   // `tracked` (TRDD-HTWXJ3HD): true only when the zone move went through `git mv`, so only then is a rename staged; a LOCAL *_localscope.md card is gitignored and moves by plain rename.
-  | { ok: true; id: string; from?: TrddZone; to?: TrddZone; column?: string; filePath: string; created?: boolean; stagedRename?: { from: string; to: string }; dependencyMove?: { from: string; to: string }; released?: DependentChange[]; tracked?: boolean; cleanupWarning?: string }
+  // `value` is what `set` wrote, where that is another spelling of what was given.
+  | { ok: true; id: string; value?: string; from?: TrddZone; to?: TrddZone; column?: string; filePath: string; created?: boolean; stagedRename?: { from: string; to: string }; dependencyMove?: { from: string; to: string }; released?: DependentChange[]; tracked?: boolean; cleanupWarning?: string }
   /** `errorClass` only where the status does not say it (finish.ts, classOfResult). */
   | { ok: false; error: string; status: number; errorClass?: ErrorClass }
 
@@ -2366,6 +2367,8 @@ function setTrddFieldOnly(designDir: string, id: string, field: string, value: s
       if (bad) return { ok: false, status: 400, error: `refusing the set — ${bad}` }
       value = keyPhrasesValue(value)
     }
+    if (field === 'parent-trdd') value = bareId(value)
+    if (field === 'npt' || field === 'eht' || field === 'derived-trdds') value = bareIdList(value)
     const named = field === 'depends-on' || field === 'npt' ? await namedDependencies(designDir, trdd, field, value) : null
     if (named && !named.ok) return { ok: false, status: 409, error: `refusing the set — ${named.error}; nothing was changed` }
     const derived = field === 'npt' || field === 'eht' || field === 'derived-trdds' ? derivedEdits(designDir, trdd, field, value) : null
@@ -2573,6 +2576,7 @@ function setTrddFieldOnly(designDir: string, id: string, field: string, value: s
     return {
       ok: true,
       id: trdd.id,
+      value: content.match(new RegExp(`^${escapeRe(field)}: (.*)$`, 'm'))?.[1] ?? value,
       column: dependencyMove?.to ?? trdd.column ?? '',
       filePath: renamedTo ?? trdd.filePath,
       ...(stagedRename ? { stagedRename } : {}),

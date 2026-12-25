@@ -22,7 +22,7 @@ import path from 'path'
 import os from 'os'
 import { TRDD_ZONES, isoLocal, type TrddZone } from './trdd-store'
 import {
-  AUTHORITY_RANK, VALID_COLUMNS, expectedZone, statusForZone, parseTrddIdentity, TRDD_IDENTITY_FORMS, addsUnsafeText, findUnsafeText,
+  AUTHORITY_RANK, VALID_COLUMNS, expectedZone, statusForZone, parseTrddIdentity, TRDD_IDENTITY_FORMS, addsUnsafeText, bareId, findUnsafeText,
 } from './trdd-vocabulary'
 import { LOCAL_SCOPE_SUFFIX, scopeOfDesignDir, trddSlugFromTitle } from './pillar/kinds'
 import { ensurePatternIgnored, LOCAL_SCOPE_FILE_IGNORE_PATTERN, type InitStep } from './pillar/prrd-init'
@@ -177,7 +177,9 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
   // The grammar is also the injection guard this line used to be — it admits no colon, no
   // whitespace and no control character, so no value can forge a second frontmatter line.
   if (!parseTrddIdentity(author)) throw classedError('AUTHOR', `author must be an identity — ${TRDD_IDENTITY_FORMS} (got "${author.slice(0, 40)}")`)
-  const idShape = /^[A-Za-z0-9]{8}$/
+  // An id is written TRDD-ABCD1234 everywhere else, and lower case names the same TRDD; the header holds the bare one (TRDD-DXKVPO0J).
+  opts = { ...opts, parent: opts.parent && bareId(opts.parent), npt: opts.npt?.map(bareId), eht: opts.eht?.map(bareId) }
+  const idShape = /^[A-Z0-9]{8}$/
   for (const [field, val] of [['parent', opts.parent ? [opts.parent] : []], ['npt', opts.npt ?? []], ['eht', opts.eht ?? []]] as const) {
     for (const v of val) {
       if (!idShape.test(v)) throw new Error(`${field} entries must be 8-char base36 TRDD ids (got "${String(v).slice(0, 40)}")`)

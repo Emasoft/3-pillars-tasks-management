@@ -86,7 +86,12 @@ The board is greppable — no server required:
 # Needs attention
 {{3P_BIN_DIR}}/trddgrep --porcelain --limit 0 --column blocked
 {{3P_BIN_DIR}}/trddgrep --porcelain --limit 0 --column failed
+# Every project of this machine, and an export (json, ndjson, xml, html, md, tsv)
+{{3P_BIN_DIR}}/kanbangrep --all --column blocked
+{{3P_BIN_DIR}}/kanbangrep --format json
 ```
+
+`kanbangrep` only reads and holds nothing of its own: the TRDD files are the kanban.
 
 Render it for the USER as a compact table (column → TRDDs with
 `TRDD-<id8>` + title) whenever asked "what's on the board" / "status".

@@ -6,7 +6,7 @@ import fsp from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
-import { parseFrontmatter } from '../../bin/lib/card-graph.mjs'
+import { groupOf, parseFrontmatter } from '../../bin/lib/card-graph.mjs'
 
 const ZONES = ['tasks', 'proposals', 'archived']
 const HEAD_BYTES = 4096
@@ -188,7 +188,7 @@ async function repoOf(dir) {
 const globalBases = () => [
   process.env.PILLARS_USER_DESIGN_DIR || path.join(os.homedir(), '.claude', '3-pillars', 'design'),
   path.join(os.homedir(), '.claude', 'plugins', 'data', 'ai-maestro-janitor-ai-maestro-plugins', 'design'),
-]
+].filter((base) => groupOf(base) === null)
 
 const foldersOf = (bases) => bases.flatMap(([scope, base]) => ZONES.map((zone) => ({ scope, dir: path.join(base, zone) })))
 
@@ -213,6 +213,8 @@ export async function locate({ root, projectDir, configDir }) {
       }
     }
   }
+  // The cards of an agent group are for its members, and the page cannot know who looks at it (TRDD-D0R82LRP).
+  if (groupOf(found) !== null) return null
   // A session of the tool that owns a global root works on the global cards.
   if (globalBases().includes(path.join(found, 'design'))) return globalProject()
   // The LOCAL folder is named after the path as typed, not the real one (src/lib/pillar/state-dir.ts): of the two

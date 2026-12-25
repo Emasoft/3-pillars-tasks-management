@@ -12,13 +12,15 @@ makeStdioPipeSafe('kanbangrep')
 const ending = await import('../lib/pillar/finish.ts')
 /** @type {typeof ending.finish} */
 const finish = ending.finish
-const { askForErrorClass, classOfError, ERROR_CLASSES } = ending
+const { askForErrorClass, classedError, classOfError, ERROR_CLASSES } = ending
 const { FORMATS, readKanban, write, writeCounts } = await import('../lib/pillar/kanban-export.ts')
 const { TRDD_ZONES, assertDesignDir } = await import('../lib/trdd-store.ts')
 const { VALID_COLUMNS } = await import('../lib/trdd-vocabulary.ts')
 const { findDesignRoot } = await import('../lib/pillar/design-root.ts')
+const { groupRefusal } = await import('../lib/pillar/group-folders.ts')
 const { readRegistry, registryPath } = await import('../lib/pillar/registry.ts')
 const { toolCommand } = await import('../lib/pillar/self-name.ts')
+const { correctFrom, valueOf } = await import('../lib/pillar/correction.ts')
 const { versionLine } = await import('../lib/pillar/plugin-version.ts')
 
 const run = toolCommand('kanbangrep')
@@ -53,20 +55,20 @@ const refuse = (message) => {
 }
 
 askForErrorClass(process.argv.includes('--error-class'))
+const string = /** @type {const} */ ({ type: 'string' })
+const boolean = /** @type {const} */ ({ type: 'boolean' })
+const options = /** @type {const} */ ({
+  all: boolean, 'design-dir': { type: 'string', multiple: true }, column: string, zone: string, project: string, assignee: string, format: string,
+  counts: boolean, 'error-class': boolean, help: { type: 'boolean', short: 'h' }, version: boolean,
+})
+const OPTIONS = Object.keys(options).map((name) => `--${name}`)
+correctFrom('kanbangrep', OPTIONS)
 /** @type {{ all?: boolean, 'design-dir'?: string[], column?: string, zone?: string, project?: string, assignee?: string, format?: string, counts?: boolean, help?: boolean, version?: boolean }} */
 let given = {}
 /** @type {string[]} */
 let words = []
 try {
-  const string = /** @type {const} */ ({ type: 'string' })
-  const boolean = /** @type {const} */ ({ type: 'boolean' })
-  const parsed = parseArgs({
-    allowPositionals: true,
-    options: {
-      all: boolean, 'design-dir': { type: 'string', multiple: true }, column: string, zone: string, project: string, assignee: string, format: string,
-      counts: boolean, 'error-class': boolean, help: { type: 'boolean', short: 'h' }, version: boolean,
-    },
-  })
+  const parsed = parseArgs({ allowPositionals: true, options })
   given = parsed.values
   words = parsed.positionals
 } catch (err) {
@@ -95,7 +97,10 @@ const listOf = (value, legal, flag) => {
   if (value === undefined) return undefined
   const names = value.split(',').map((s) => s.trim())
   const bad = names.find((name) => !legal.includes(name))
-  if (bad !== undefined) refuse(`${flag} takes ${legal.join(', ')}, not ${JSON.stringify(bad)}`)
+  if (bad !== undefined) {
+    correctFrom('kanbangrep', OPTIONS, [valueOf(flag, value, legal)])
+    refuse(`${flag} takes ${legal.join(', ')}, not ${JSON.stringify(bad)}`)
+  }
   return names
 }
 const [picked] = listOf(format, FORMATS, '--format') ?? []
@@ -113,7 +118,11 @@ try {
     folders = Object.values(registry.corpora).map((entry) => entry.path)
   } else {
     folders = (given['design-dir'] ?? [findDesignRoot().designDir]).map((dir) => path.resolve(dir))
-    for (const dir of folders) assertDesignDir(dir)
+    for (const dir of folders) {
+      const ofGroup = groupRefusal(dir)
+      if (ofGroup !== null) throw classedError('RULE', ofGroup)
+      assertDesignDir(dir)
+    }
   }
   const kanban = readKanban(folders, filter)
   // A folder that is registered and gone is no news of today: the registry never forgets one. One that is there and cannot be read is.

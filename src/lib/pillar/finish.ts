@@ -20,14 +20,22 @@ export const ERROR_CLASSES = [
 export type ErrorClass = (typeof ERROR_CLASSES)[number]
 
 let asked = false
+let correction: () => string | null = () => null
 
 /** Says whether this run prints the class: the option --error-class, or THREEP_ERROR_CLASS=1. Called before the arguments are read. */
 export function askForErrorClass(option: boolean): void {
   asked = option || process.env.THREEP_ERROR_CLASS === '1'
 }
 
+/** What to print as `try:` when the command line itself is refused (correction.ts). */
+export function offerCorrection(meant: () => string | null): void {
+  correction = meant
+}
+
 /** Ends the tool. ANSWER is an end with 1 that is no error: a search without a hit, a lint with findings. */
 export function finish(code: number, errorClass: ErrorClass | 'ANSWER'): never {
+  const meant = errorClass === 'USAGE' || errorClass === 'RULE' ? correction() : null
+  if (meant !== null) process.stderr.write(`try: ${meant}\n`)
   if (asked && code !== 0 && errorClass !== 'ANSWER') process.stderr.write(`error-class: ${errorClass}\n`)
   process.exit(code)
 }

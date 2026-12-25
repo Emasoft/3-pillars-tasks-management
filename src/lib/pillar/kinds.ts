@@ -27,6 +27,7 @@
 import os from 'os'
 import path from 'path'
 import { corpusIdentity } from '../corpus-identity'
+import { groupOf } from './group-folders'
 import { userDesignRoot } from './user-design-root'
 
 export type PillarName = 'trdd' | 'prrd' | 'spec'
@@ -520,6 +521,8 @@ export function projectDesignDirForLocal(designDir: string, env: Partial<NodeJS.
  * 'scope: user' card in the real root classified 'project' and the
  * SCOPE-CONTRADICTS-PATH lint flagged it (ai-maestro plan defect b).
  *
+ * The folder of an agent group is of USER scope too (the owner, GitHub issue 22), by the one path the owner gave it (group-folders.ts).
+ *
  * Containment edge: a path below the USER root counts as user only when the relative
  * path holds NO 'design' segment, so a corpus nested under it (<userRoot>/sub/design)
  * keeps its own classification. A card FILE path under the root (trdd-doctor passes
@@ -556,7 +559,7 @@ export function scopeOfDesignDir(designDir: string, env: Partial<NodeJS.ProcessE
     const rel = path.relative(corpusIdentity(root), real)
     return rel === '' || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel) && !rel.split(path.sep).includes('design'))
   })
-  if (isUser) return 'user'
+  if (isUser || groupOf(designDir, home) !== null) return 'user'
   // A 'design' segment below the root means a corpus nested under it (<userRoot>/sub/design):
   // that is its own corpus and is classified on its own shape, not swallowed as user.
   // Not startsWith('..'): a directory literally named '..foo' inside the USER root is legitimate (same rule as design-root.ts).

@@ -1143,6 +1143,14 @@ override); (b) `~/.claude/3-pillars/design/`, where every new USER corpus starts
 resolver creates a directory (`{{3P_BIN_DIR}}/prrdgrep init --scope user` creates the rung (b) root). Other tools (the
 ai-maestro-janitor detectors, an older trddgrep on PATH) may resolve USER differently until they converge.
 
+**The folder of an agent group** (owner, 2026-09-12): `~/.claude/cross-projects-coordination/<GROUP>/design/`, of USER scope, because a
+group works on many projects. `<GROUP>` is the name under which the MANAGER of an AI Maestro server registered it, and there is no default.
+Each group has a repository of its own that carries only this folder. It is created and managed only inside the AI Maestro harness; an agent
+outside it, and one that is not registered in that group, may neither read nor write it. `trddgrep`, `prrdgrep`, `specgrep`, `kanbangrep`
+and the realtime kanban page refuse such a folder for every caller: a variable of the environment proves nothing, since the caller sets it, and
+no server can vouch for a member to these tools yet. That is a refusal by the tools. The files on the disk can still be opened by another
+program, so an agent has to keep to the rule by itself.
+
 **Why `UNSURE → LOCAL`, not PROJECT:** a leaked machine-private TRDD is already pushed — the
 damage is done the moment it's committed. Promoting a LOCAL TRDD to PROJECT later is a
 deliberate, cheap act (copy + commit); the reverse (a private TRDD already in git history) is

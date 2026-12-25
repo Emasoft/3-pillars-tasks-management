@@ -38,3 +38,35 @@ export function toolCommand(name: string, argv1: string | undefined = process.ar
   }
   return name
 }
+
+/** Does the file at `hit` run the tool of THIS install: its launcher, its bundle, or the shim that the plugin-setup mod writes for it? */
+function runsThisCopy(hit: string, name: string, bundle: string): boolean {
+  const launcher = path.join(path.dirname(bundle), "..", name)
+  const real = fs.realpathSync(hit)
+  if ([bundle, launcher, `${launcher}.mjs`].some((own) => fs.existsSync(own) && fs.realpathSync(own) === real)) return true
+  if (fs.statSync(real).size > 65536) return false
+  const text = fs.readFileSync(real, "utf8")
+  return text.includes(launcher) || text.includes(shellWord(launcher))
+}
+
+/**
+ * The lines of `env` about the copy that runs (TRDD-J8K7NWG5): `binary=`, and `shadowed-by=` when the bare name runs ANOTHER copy, because
+ * that one comes first on PATH. A reader who gets an unknown option or an old answer from the bare name sees here why.
+ */
+export function runningCopyLines(name: string, argv1: string | undefined = process.argv[1], searched: string = process.env.PATH ?? ""): string[] {
+  if (!argv1) return []
+  const bundle = path.resolve(argv1)
+  const lines = [`binary=${bundle}`]
+  for (const dir of searched.split(path.delimiter)) {
+    const hit = path.join(dir || ".", name)
+    try {
+      fs.accessSync(hit, fs.constants.X_OK)
+      if (!fs.statSync(hit).isFile()) continue
+      if (!runsThisCopy(hit, name, bundle)) lines.push(`shadowed-by=${hit}`)
+      break
+    } catch {
+      // not there, or not runnable: the shell passes over it too
+    }
+  }
+  return lines
+}

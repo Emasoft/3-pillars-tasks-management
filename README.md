@@ -33,8 +33,8 @@ User scope is recommended: the tools and rules help in every project.
 ```bash
 trddgrep                                  # the board
 trddgrep next                             # what is workable now
-trddgrep show <id>                        # one card
-trddgrep new --title "Fix login" --task-type bugfix   # needs a project-id in the PRRD (prrdgrep init sets it), else --author <you>
+trddgrep show <id>                        # one card; cat <id> prints its whole file
+trddgrep new --title "Fix login" --task-type bugfix   # written as main-agent@<project>; --author names another
 trddgrep new --local --title "Edit my local config" --task-type infra   # a LOCAL card: *_localscope.md, gitignored
 trddgrep move <id> testing                # change a card's column; one that skips columns is refused
 trddgrep set <id> depends-on "[TRDD-<id>]" # what has to be completed first; blocked-by and the column follow

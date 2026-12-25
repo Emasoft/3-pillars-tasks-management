@@ -9,6 +9,7 @@ import { normalizePriority, normalizeTrddRef, refList } from '../trdd-graph'
 import { VALID_COLUMNS } from '../trdd-vocabulary'
 import { scopeOfDesignDir, type TrddZone } from './kinds'
 import { corpusProjectNames } from './prrd-init'
+import { groupRefusal } from './group-folders'
 
 export const FORMATS = ['text', 'json', 'ndjson', 'xml', 'html', 'md', 'tsv'] as const
 export type Format = (typeof FORMATS)[number]
@@ -92,6 +93,11 @@ export function readKanban(designDirs: readonly string[], filter: Filter = {}): 
   const kanban: Kanban = { taken: new Date().toISOString(), projects: [], unread: [], cards: [] }
   const seen = new Set<string>()
   for (const dir of designDirs) {
+    const ofGroup = groupRefusal(dir)
+    if (ofGroup !== null) {
+      kanban.unread.push({ path: dir, reason: ofGroup })
+      continue
+    }
     let real: string
     try {
       real = fs.realpathSync(dir)
