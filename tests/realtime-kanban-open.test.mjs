@@ -116,7 +116,9 @@ http.get(url, { agent: false }, (entry) => {
 })
 setTimeout(() => process.exit(), 120000)
 `)
-  fs.writeFileSync(path.join(bin, opener), `#!/bin/sh\n'${process.execPath}' '${script}' "$1" >/dev/null 2>&1 &\n`, { mode: 0o755 })
+  // A real browser is no child of the session. With its marks, a tool that cleans up after commands can end this one in the middle of a test
+  // (2026-12-25, TRDD-KVALLACC).
+  fs.writeFileSync(path.join(bin, opener), `#!/bin/sh\nunset CLAUDE_PID CLAUDE_CODE_SESSION_ID\n'${process.execPath}' '${script}' "$1" >/dev/null 2>&1 &\n`, { mode: 0o755 })
   const pages = () => (fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').trim().split('\n') : [])
   browsers = () => pages().map((line) => Number(line.split(' ')[0]))
   return { env: { PATH: `${bin}:${process.env.PATH}` }, pages, close: () => browsers().filter(alive).forEach((pid) => process.kill(pid, 'SIGKILL')) }
@@ -193,6 +195,34 @@ test('the helper carries no mark of the session that starts it, and sits in the 
   const result = await launch(undefined, { CLAUDE_PID: '1', CLAUDE_CODE_SESSION_ID: 'x', HOME: temp })
   assert.equal(result.status, 0, result.stderr)
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(temp, 'marks.json'), 'utf8')), [null, null, fs.realpathSync(temp)])
+})
+
+test('TRDD-KVALLACC: a call that starts a new helper says why the last one took the page away', { skip: !posix }, async () => {
+  const browser = fakeBrowser()
+  // The fake page does not come back by itself, so it is not waited for long.
+  const call = async () => (await launch([], { ...browser.env, THREEP_KANBAN_RETURN_MS: '500' })).stdout
+  const stop = async (signal) => {
+    const { pid } = readRun()
+    const asked = Date.now()
+    let state = await health()
+    for (; state.pages === 0 && Date.now() - asked < 60000; state = await health()) await sleep(20)
+    assert.equal(state.pages, 1, `no page after ${Date.now() - asked} ms, asked of the browser: ${browser.pages().length}`)
+    process.kill(pid, signal)
+    for (let i = 0; i < 2000 && alive(pid); i++) await sleep(20)
+    browser.close()
+  }
+  assert.doesNotMatch(await call(), /The last helper/)
+  await stop('SIGTERM')
+  assert.match(await call(), /^The last helper ended at \d\d:\d\d:\d\d while the page was open: SIGTERM$/m)
+  // Said once: this helper runs.
+  assert.doesNotMatch(await call(), /The last helper/)
+  await stop('SIGKILL')
+  // Not the older end, which is still in the note.
+  assert.match(await call(), /^The last helper was cut off while the page was open: it was killed, or the machine went off\.$/m)
+  await stop('SIGTERM')
+  const note = path.join(path.dirname(runFile), 'end.json')
+  fs.writeFileSync(note, JSON.stringify({ ...JSON.parse(fs.readFileSync(note, 'utf8')), at: new Date(Date.now() - 11 * 60 * 1000).toISOString() }))
+  assert.doesNotMatch(await call(), /The last helper/)
 })
 
 test('replaces a dead helper', async () => {

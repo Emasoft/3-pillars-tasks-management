@@ -16,9 +16,11 @@ const MAX_CARDS = 20000
 const MAX_TEXT = 200
 const MAX_BLOCKERS = 50
 const MAX_VIEW_BYTES = 2 * 1024 * 1024
-// One write is a few events: a temp file, a rename, often a second folder. Each scan looks at every file of the project,
-// so changes that come close together share one.
+// One write is a few events: a temp file, a rename, often a second folder. Changes that come close together share one scan.
 const SETTLE_MS = 300
+// A change that comes alone is told almost at once. What follows it within a moment waits for the next scan, which is shared as above.
+const FIRST_MS = 40
+const QUIET_MS = 1000
 const RECHECK_MS = 150
 // A folder watch is only the fast way. macOS starts one late, and on a busy machine it lost 49 of 200 changes (2026-12-24, TRDD-LMRG2W4R). A
 // file that is made, replaced or removed also changes the time of its folder, so that time is looked at this often: one stat for each folder.
@@ -123,22 +125,24 @@ function damageOf(text, name) {
   }
 }
 
-/** The fields of a card file, or null when it has no header; `damaged` says why trddgrep refuses it. */
-async function readHeader(file, name, size) {
-  const handle = await fsp.open(file)
-  try {
-    const read = async (length) => {
-      const { buffer, bytesRead } = await handle.read(Buffer.alloc(length), 0, length, 0)
-      return buffer.toString('utf8', 0, bytesRead)
-    }
-    let text = await read(HEAD_BYTES)
-    if (headerOf(text) === 'open' && size > HEAD_BYTES) text = await read(MORE_BYTES)
-    const [header, damaged] = [headerOf(text), damageOf(text, name)]
-    if (damaged) return { ...(header === 'open' ? {} : header), damaged }
-    return header === 'open' ? null : header
-  } finally {
-    await handle.close()
+/** The fields of a card file, or null when it has no header, and the print of its content; `damaged` says why trddgrep refuses it. */
+async function readCardFile(file, name) {
+  const hash = createHash('sha256')
+  const kept = []
+  let size = 0
+  // In pieces: 64 files are read at once, and of a long one only its beginning is needed.
+  for await (const piece of fs.createReadStream(file)) {
+    hash.update(piece)
+    if (size < MORE_BYTES) kept.push(piece)
+    size += piece.length
   }
+  const print = hash.digest('base64')
+  const bytes = Buffer.concat(kept)
+  let text = bytes.toString('utf8', 0, HEAD_BYTES)
+  if (headerOf(text) === 'open' && bytes.length > HEAD_BYTES) text = bytes.toString('utf8', 0, MORE_BYTES)
+  const [header, damaged] = [headerOf(text), damageOf(text, name)]
+  if (damaged) return { print, header: { ...(header === 'open' ? {} : header), damaged } }
+  return { print, header: header === 'open' ? null : header }
 }
 
 function cardOf(project, scope, name, header, mtimeMs) {
@@ -260,23 +264,36 @@ async function inPool(jobs, run) {
   await Promise.all(Array.from({ length: Math.min(READS_AT_ONCE, jobs.length) }, worker))
 }
 
-/** Reads a project's cards, then calls changed({upsert, remove}) for each change until stop(). */
+const isCardFile = (name) => /\.md$/i.test(name ?? '')
+
+/**
+ * Reads a project's cards, then calls changed({upsert, remove}) for each change until stop(). A file that a watcher names is read alone, within
+ * milliseconds; the look at every file, which takes a second or more on a busy disk with thousands of cards, only follows as the safety net.
+ */
 export function watchProject({ project, folders }, pollMs, changed) {
-  let files = new Map() // path -> {stamp, mtimeMs, card}
+  let files = new Map() // path -> {stamp, print, since, mtimeMs, card}
   const cards = new Map() // k -> card, as last told
   const places = new Map() // k -> its file
   const missing = new Set()
   const watchers = new Map()
   const times = new Map() // folder -> its time when it was last read, 0 while it is not there
+  const named = new Map() // path -> the file that a watcher named and nobody has read since
+  let whole = false // whether the next scan looks at every file, and not only at the named ones
   let timer = null
   let busy = false
-  let again = false
   let stopped = false
+  let told = 0 // when the last change was told
 
-  function request(delay = SETTLE_MS) {
-    if (stopped) return
-    if (busy) again = true
-    else timer ??= setTimeout(run, delay)
+  function request(delay = Date.now() - told > QUIET_MS ? FIRST_MS : SETTLE_MS) {
+    if (!stopped && !busy) timer ??= setTimeout(run, delay)
+  }
+
+  function requestAll() {
+    whole = true
+    // At once, also when a named file is waiting already.
+    clearTimeout(timer)
+    timer = null
+    request(0)
   }
 
   function unwatch(dir) {
@@ -284,10 +301,16 @@ export function watchProject({ project, folders }, pollMs, changed) {
     watchers.delete(dir)
   }
 
-  function watch(dir) {
+  function watch(scope, dir) {
     if (watchers.has(dir)) return
     try {
-      const watcher = fs.watch(dir, () => request())
+      const watcher = fs.watch(dir, (_, name) => {
+        // Another name is a temporary file. What it became, and what a watcher does not name, is found by the glance at the folder.
+        if (!isCardFile(name)) return
+        const file = path.join(dir, name)
+        named.set(file, { scope, name, file })
+        request()
+      })
       watcher.on('error', () => unwatch(dir))
       watchers.set(dir, watcher)
     } catch {
@@ -299,24 +322,35 @@ export function watchProject({ project, folders }, pollMs, changed) {
 
   async function glance() {
     const now = await Promise.all(folders.map(({ dir }) => timeOf(dir)))
-    if (folders.some(({ dir }, i) => times.has(dir) && times.get(dir) !== now[i])) request(0)
+    if (folders.some(({ dir }, i) => times.has(dir) && times.get(dir) !== now[i])) requestAll()
     if (!stopped) setTimeout(glance, GLANCE_MS)
   }
 
   async function run() {
     timer = null
     busy = true
-    again = false
+    const jobs = [...named.values()]
+    const all = whole
+    named.clear()
+    whole = false
     try {
-      await scan()
+      await (all ? scanAll() : scanNamed(jobs))
     } catch (error) {
       console.error(`kanban: a scan of ${project.name} failed: ${error.message}`)
     }
     busy = false
-    if (again) request()
+    if (whole) requestAll()
+    else if (named.size) request()
   }
 
-  async function scan() {
+  // The folder times stay as they are, so the next glance looks at every file: one named event says nothing about the events that were lost.
+  async function scanNamed(jobs) {
+    const next = new Map(files)
+    for (const { file } of jobs) next.delete(file)
+    await readFiles(jobs, next)
+  }
+
+  async function scanAll() {
     const next = new Map()
     const jobs = []
     await Promise.all(folders.map(async ({ scope, dir }) => {
@@ -325,28 +359,36 @@ export function watchProject({ project, folders }, pollMs, changed) {
       times.set(dir, await timeOf(dir))
       try {
         names = await fsp.readdir(dir)
-        watch(dir)
+        watch(scope, dir)
       } catch (error) {
         if (isGone(error)) return unwatch(dir)
         // Unreadable for now: its cards are not gone.
         for (const [file, held] of files) if (path.dirname(file) === dir) next.set(file, held)
         return
       }
-      for (const name of names) if (/\.md$/i.test(name)) jobs.push({ scope, name, file: path.join(dir, name) })
+      for (const name of names) if (isCardFile(name)) jobs.push({ scope, name, file: path.join(dir, name) })
     }))
-    await inPool(jobs, async ({ scope, name, file }) => {
+    await readFiles(jobs, next)
+  }
+
+  /** Puts what these files hold now into `next`, which replaces what was known, and tells the difference. */
+  async function readFiles(jobs, next) {
+    await inPool(jobs, async (job) => {
+      const { scope, name, file } = job
       const held = files.get(file)
       try {
         const stat = await fsp.stat(file)
         if (!stat.isFile()) return
         const stamp = `${stat.mtimeMs}:${stat.size}:${stat.ino}`
         if (held?.stamp === stamp) return next.set(file, held)
-        const header = await readHeader(file, name, stat.size)
-        const card = header ? cardOf(project, scope, name, header, stat.mtimeMs) : null
+        const { print, header } = await readCardFile(file, name)
+        // Touched and not changed, as a checkout of Git does it: the page lights up what changed, so the old time stays.
+        const since = held?.print === print ? held.since : stat.mtimeMs
+        const card = header ? cardOf(project, scope, name, header, since) : null
         // Caught half-written: the last known card stays, and with no stamp the file is read again. Damaged at that second look too, it is so.
         const doubtful = held?.card && !held.card.damaged && (!card || (card.damaged && !held.doubtful))
-        if (doubtful && card) again = true
-        next.set(file, doubtful ? { ...held, stamp: '', doubtful: true } : { stamp, mtimeMs: stat.mtimeMs, card })
+        if (doubtful && card) named.set(file, job)
+        next.set(file, doubtful ? { ...held, stamp: '', doubtful: true } : { stamp, print, since, mtimeMs: stat.mtimeMs, card })
       } catch (error) {
         if (!isGone(error) && held) next.set(file, held)
       }
@@ -368,7 +410,7 @@ export function watchProject({ project, folders }, pollMs, changed) {
       missing.delete(k)
       const old = cards.get(k)
       if (!old && cards.size >= MAX_CARDS) continue
-      if (!old || JSON.stringify(old) !== JSON.stringify(card)) upsert.push(card)
+      if (old !== card && (!old || JSON.stringify(old) !== JSON.stringify(card))) upsert.push(card)
       cards.set(k, card)
       places.set(k, file)
     }
@@ -383,17 +425,19 @@ export function watchProject({ project, folders }, pollMs, changed) {
         missing.add(k)
       }
     }
-    if (missing.size) setTimeout(() => request(0), RECHECK_MS)
-    if (upsert.length || remove.length) changed({ upsert, remove })
+    if (missing.size) setTimeout(requestAll, RECHECK_MS)
+    if (!upsert.length && !remove.length) return
+    told = Date.now()
+    changed({ upsert, remove })
   }
 
-  const poll = setInterval(() => request(0), pollMs)
-  request(0)
+  const poll = setInterval(requestAll, pollMs)
+  requestAll()
   setTimeout(glance, GLANCE_MS)
   return {
     project,
     cards,
-    refresh: () => request(0),
+    refresh: requestAll,
     read: async (k) => (places.has(k) ? readCard(places.get(k)) : null),
     stop() {
       stopped = true
