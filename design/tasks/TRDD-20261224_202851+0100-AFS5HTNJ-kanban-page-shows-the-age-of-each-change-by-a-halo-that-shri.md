@@ -4,7 +4,7 @@ title: kanban page shows the age of each change by a halo that shrinks, dims and
 column: testing
 status: tasked
 created: 2026-12-24T20:28:51+0100
-updated: 2026-12-25T01:19:59+0100
+updated: 2026-12-25T04:24:13+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -35,6 +35,7 @@ Order of the USER, 2026-12-24: "further improve the speed and the aesthetic of t
 ## Notes
 
 - Order of the USER, 2026-12-24, on a first draft that gave the halo to the 150 newest cards only: "no, do not limit the number of cards glowing.. the glow is a deterministic signal that indicate the TRDDs that have been changed. it must not show a wrong feedback. the exact TRDDs changed must be all showed with the glow, no exceptions. If you want to limit the cpu usage, optimize the code or use a faster/shorter interval of time for dimming from 100% to 0%."
+- 2026-12-25: the review of pull request 72 found that an event of the folder watch without a file name was ignored since the helper reads named files alone. Every file is looked at then; held by a test that fails without it.
 
 ## Evidence
 
