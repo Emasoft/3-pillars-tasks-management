@@ -306,7 +306,10 @@ export function watchProject({ project, folders }, pollMs, changed) {
     try {
       const watcher = fs.watch(dir, (_, name) => {
         // Some systems do not say which file it was, and one that was changed in place leaves the time of its folder alone.
-        if (!name) return requestAll()
+        if (!name) {
+          whole = true
+          return request()
+        }
         // Another name is a temporary file; what it became has an event of its own, or is found by the glance at the folder.
         if (!isCardFile(name)) return
         const file = path.join(dir, name)
@@ -341,8 +344,7 @@ export function watchProject({ project, folders }, pollMs, changed) {
       console.error(`kanban: a scan of ${project.name} failed: ${error.message}`)
     }
     busy = false
-    if (whole) requestAll()
-    else if (named.size) request()
+    if (whole || named.size) request()
   }
 
   // The folder times stay as they are, so the next glance looks at every file: one named event says nothing about the events that were lost.

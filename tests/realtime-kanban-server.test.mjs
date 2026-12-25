@@ -481,6 +481,13 @@ test('TRDD-AFS5HTNJ: a file that a watcher names is read alone, and a card that 
     hears.get(tasks)('change', null)
     await until(() => told.length === 5, 'the change without a name')
     assert.deepEqual(columns(told[4].upsert), { CARD0012: 'plan' })
+    // Many of them share a look at the files each 0.3 s: 19 files, and at most 5 looks in a second and a bit.
+    looked = []
+    for (let i = 0; i < 100; i++) {
+      hears.get(tasks)('change', null)
+      await sleep(10)
+    }
+    assert.ok(looked.length >= 19 && looked.length <= 6 * 19, `${looked.length} looks`)
   } finally {
     Object.assign(fs, { watch: real.watch })
     fs.promises.stat = real.stat
