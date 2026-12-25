@@ -291,6 +291,12 @@ test("edit: the broken title line of a finished card whose header does not parse
   }
 })
 
+test("edit: while the header of a finished card does not parse, no field but the broken one can be changed (TRDD-4ZDR6XLJ)", () => {
+  const id = brokenHeaderCard("broken field card")
+  assertEditRefused(id, lineStarting(id, "task-type:"), "task-type: docs")
+  assertEditRefused(id, lineStarting(id, "assignee:"), "assignee: user")
+})
+
 test("edit: a body line of a finished card whose header does not parse is refused", () => {
   assertEditRefused(brokenHeaderCard("broken body card"), "- old", "- new")
 })

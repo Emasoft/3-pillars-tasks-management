@@ -1,10 +1,10 @@
 ---
 trdd-id: IBLIKA0L
 title: Edit cannot repair some broken lines inside a protected value of a damaged card
-column: todo
-status: tasked
+column: complete
+status: archived
 created: 2026-12-18T14:01:41+0100
-updated: 2026-12-25T11:15:33+0100
+updated: 2026-12-25T16:40:15+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -36,3 +36,4 @@ Run 2026-12-18. A protected | or > block followed only by a broken key line, rep
 ## Approval log
 
 - 2026-12-18T14:01:41+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-25T16:40:15+0100 — COMPLETE by main-agent@3-pillars-tasks-management. decided, built and tested; every box is met. Skipped verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).

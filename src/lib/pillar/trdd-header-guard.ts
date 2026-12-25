@@ -125,23 +125,33 @@ const PLAIN_KEY = /^[A-Za-z][A-Za-z0-9_-]*:(?:[ \t]|$)/
 /**
  * The fields that an entry holds for the reader. A key that is not spelled plainly is read as YAML: an escape in quotes (`"approval\x2djudge"`)
  * and a merge key (`<<: {approved: true}`) name a field that a comparison of the text does not see, and on a damaged header such a record
- * could be taken away (TRDD-URQRFLRO). An entry that does not parse alone keeps the name in its text.
+ * could be taken away (TRDD-URQRFLRO). A stray row behind the entry, or a broken value, must not hide the name either: then the first line is
+ * read alone, then the key alone, each also behind another field: an anchor or a tag in front of a name (`&a approved: true`) belongs to the
+ * name only there. What still cannot be read keeps the name in its text; see {@link UNREAD_MERGE}.
  */
-function keysOf(name: string, first: Row, rest: readonly Row[]): string[] {
+function keysOf(name: string, spelled: string, first: Row, rest: readonly Row[]): string[] {
   if (PLAIN_KEY.test(first.text)) return [name]
-  const read = Object.keys(typed(`---\n${[first, ...rest].map((r) => r.text).join('\n')}\n---\n`, '') ?? {})
-  return read.length ? read : [name]
+  for (const text of [[first, ...rest].map((r) => r.text).join('\n'), first.text, `${spelled}: 0`]) {
+    for (const before of ['', `${FIRST_FIELD}: 0\n`]) {
+      const read = Object.keys(typed(`---\n${before}${text}\n---\n`, '') ?? {}).filter((key) => key !== FIRST_FIELD)
+      if (read.length) return read
+    }
+  }
+  return [name]
 }
+const FIRST_FIELD = 'x-header-guard-first'
+/** The name {@link keysOf} leaves to a merge key that cannot be read. Nobody knows which fields it holds, so it is frozen like a protected one. */
+const UNREAD_MERGE = '<<'
 
 /** The header cut at its top-level key lines. The leading entry (key '') holds whatever stands before the first one. */
 function entries(rows: readonly Row[]): Entry[] {
-  const cut: Array<{ key: string; value: string; first: Row | null; rest: Row[] }> = [{ key: '', value: '', first: null, rest: [] }]
+  const cut: Array<{ key: string; spelled: string; value: string; first: Row | null; rest: Row[] }> = [{ key: '', spelled: '', value: '', first: null, rest: [] }]
   for (const row of rows) {
     const m = KEY_LINE.exec(row.text)
-    if (m) cut.push({ key: m[1].trim().replace(/^(["'])(.*)\1$/, '$2'), value: m[2].trim(), first: row, rest: [] })
+    if (m) cut.push({ key: m[1].trim().replace(/^(["'])(.*)\1$/, '$2'), spelled: m[1], value: m[2].trim(), first: row, rest: [] })
     else cut[cut.length - 1].rest.push(row)
   }
-  return cut.map(({ key, value, first, rest }) => {
+  return cut.map(({ key, spelled, value, first, rest }) => {
     const content = rest.map((r) => r.text).filter((t) => t.trim() !== '' && !t.trim().startsWith('#'))
     const block = BLOCK_SCALAR.test(value)
     const list =
@@ -149,7 +159,7 @@ function entries(rows: readonly Row[]): Entry[] {
       content.every((t) => LIST_ITEM.test(t) || ITEM_MEMBER.test(t))
     // A first line that does not parse alone opens something (a quote, a flow collection) that a later line closes.
     const multiLine = content.length > 0 || (first !== null && !yamlFragmentParses(first.text))
-    const keys = first === null ? [] : keysOf(key, first, rest)
+    const keys = first === null ? [] : keysOf(key, spelled, first, rest)
     return { key: keys[0] ?? key, keys, first, rest, multiLine, block, list }
   })
 }
@@ -321,8 +331,9 @@ function cutOffRows(rows: readonly Row[], key: string): string[] {
   let behind = 0
   for (let i = at + 1; at >= 0 && i < all.length; i++) {
     const { first, rest } = all[i]
-    // Judged whole: a quoted value that its second line closes is a healthy entry, and what follows it was not cut off.
-    if (first === null || typed(`---\n${[first, ...rest].map((r) => r.text).join('\n')}\n---\n`, '') !== null) break
+    // Judged whole too: a quoted value that its second line closes is a healthy entry, and what follows it was not cut off. And a line that is
+    // healthy alone cuts nothing off: without a closing line the text of the TRDD stands below its last field, and that text may be corrected.
+    if (first === null || yamlFragmentParses(first.text) || typed(`---\n${[first, ...rest].map((r) => r.text).join('\n')}\n---\n`, '') !== null) break
     const values = rest.map((r) => r.text).filter((t) => /^[ \t]+\S|^-(?:[ \t]|$)/.test(t))
     cut.push(first.text, ...values)
     behind += values.length
@@ -371,7 +382,7 @@ function damagedRefusal(prevData: Typed | null, nextData: Typed | null, prev: He
   // start from the new rows. The text freeze leaves out blank and comment-only rows, so the value read with them kept must stay too (review
   // 2026-12-18: the interior blank row of a spread plain value, a `#` row inside a spread quoted value); a value that does not parse keeps
   // those rows byte for byte instead.
-  const changed = GUARDED_KEYS.filter((key) => {
+  const changed = [...GUARDED_KEYS, UNREAD_MERGE].filter((key) => {
     const was = valueRows(prev.rows, key)
     // None may appear either: one planted now, as a merge key say, would count as held in the step that repairs the header.
     if (was === undefined) return valueRows(next.rows, key) !== undefined
@@ -420,15 +431,17 @@ const isAuthority = (word: string): boolean => Object.hasOwn(AUTHORITY_RANK, wor
 
 /**
  * Why a write may not land that asks for a lower authority than the card did (TRDD-9WAVSETD): any writer could turn "the user has to approve
- * this" into "nobody has to". Filling and raising are free. Of an old text that is no authority the highest one in it counts (`user more`,
+ * this" into "nobody has to". Filling and raising are free. The way through, `--approver user`, is a claim that nobody checks: this makes a
+ * lowering visible, it does not prevent one. Of an old text that is no authority the highest one in it counts (`user more`,
  * where a stray line was folded into the value); one that names none asked for nothing. The new text has to be an authority to count.
  */
 function loweringRefusal(was: string, now: string): string | null {
   const before = was.split(/[^a-z-]+/).filter(isAuthority).sort((a, b) => AUTHORITY_RANK[b] - AUTHORITY_RANK[a])[0]
   const after = isAuthority(now) ? now : null
   if (before === undefined || AUTHORITY_RANK[after ?? 'none'] >= AUTHORITY_RANK[before]) return null
-  return `${FLOOR} would go from ${before} to ${after ?? 'no authority'}, and only the user lowers it: ` +
-    `\`${toolCommand('trddgrep')} set <id> ${FLOOR} <authority> --approver user --reason "<what the user said>"\``
+  return `${FLOOR} would go from ${before} to ${after ?? 'no authority'}. That takes an order of the user: ` +
+    `\`${toolCommand('trddgrep')} set <id> ${FLOOR} <authority> --approver user --reason "<what the user said>"\`. ` +
+    'Who types it is not checked; the Approval log keeps the claim, so make it only when it is true'
 }
 
 /**

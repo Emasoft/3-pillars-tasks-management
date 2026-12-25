@@ -475,6 +475,35 @@ test("a broken line that can hold a protected value is left to a person, and the
   no(damaged, sub("  stray: indented", "# stray: indented", damaged), /can hold the value of guarded field\(s\) created-by .* a person has to repair it by hand/)
 })
 
+// Each of the next three is refused by one rule alone, so taking that rule out of the guard cannot go unseen.
+test("damaged edit mode: of two protected lines that disagree neither may go, because nobody can tell which one holds", () => {
+  const two = sub("x-probe: a", "approved: true\napproved: false")
+  no(two, sub("\napproved: false", "", two), /guarded line\(s\) approved/)
+  no(two, sub("approved: true\n", "", two), /guarded line\(s\) approved/)
+})
+
+test("damaged edit mode: a line that can hold a protected value stays byte for byte, in another spelling of the same value too", () => {
+  const block = sub("x-probe: a", "approval-judge:\n  user\nx-probe: a\nzz: \"broken")
+  no(block, sub("  user", "  \"user\"", block), /can hold the value of guarded field\(s\) approval-judge/)
+})
+
+test("a field name that only the parser can read stays protected when the row behind it, or its value, is broken (TRDD-URQRFLRO)", () => {
+  const name = String.raw`"\x61pproval-judge"`
+  for (const rows of [`${name}: user\n}`, `${name}: user\n  stray: indented`, `${name}: a: b`, "<<: {approval-judge: user}\n}", "&b approval-judge: user\n}", "!!str approval-judge: user\n}"]) {
+    const damaged = sub("x-probe: a", rows)
+    const [first] = rows.split("\n")
+    for (const forged of ["x-ok: 1", "x: |", "# gone", ""]) no(damaged, sub(first, forged, damaged), /approval-judge/)
+  }
+  // A merge key that cannot be read may hold any field, so it stays as it is.
+  const merge = sub("x-probe: a", "<<: {approved: true,\n  note: \"open")
+  no(merge, sub("<<: {approved: true,", "x-ok: 1", merge), /guarded field\(s\) .*<< would change/)
+})
+
+test("a min-approval-requirement that cannot be read counts by the words in its lines, so it is not lowered either", () => {
+  const damaged = sub("min-approval-requirement: none", "min-approval-requirement: user\n  stray: indented")
+  no(damaged, sub("min-approval-requirement: user", "min-approval-requirement: none", damaged), /min-approval-requirement would go from user to /)
+})
+
 // ── TRDD-URQRFLRO, TRDD-JHDX3ZLY: sequences of edits on damaged headers, every style of value ──
 
 test("no sequence of accepted edits gives a protected field of a damaged card another value than its lines hold", async () => {
@@ -490,6 +519,7 @@ test("no sequence of accepted edits gives a protected field of a damaged card an
   const one = (list) => list[below(list.length)]
   const VALUES = {
     approved: ["true"], mandate: ["true"], "mandated-by": ["user", '"user"'], column: ["dev", '"dev"'], "created-by": ["main"], "pre-block-column": ["testing"],
+    "approval-datetime": [OLD], created: [OLD, `"${OLD}"`], "pre-fail-column": ["dev"], "verdict-token": ["t1"], "approval-token": ["t2"], "mandate-token": ["t3"],
     "approval-judge": [
       "main-agent@p", '"main-agent@p"', "'main-agent@p'", "|\n  main-agent@p", "|-\n  main-agent@p", "|+\n  main-agent@p\n", ">\n  main\n  agent", ">-\n  main\n  agent",
       '"main\n  agent"', "'main\n  agent'", "main\n  agent", "\n  main-agent@p", "|\n  # text\n  main", '"a # b\n  # c"',
@@ -503,7 +533,7 @@ test("no sequence of accepted edits gives a protected field of a damaged card an
   const BREAKS = ['x: "open', "x: 'open", "broken text", "  stray: indented", "\tx: tab", "x: [a, b", "- item", "--- x", "x: a: b", "@x: y", "  more", "&a", "*x", "}", "? k"]
   /** Mostly as the tools write it, else in a spelling that only the parser knows for this field. */
   const spelled = (k, v) => one([
-    ...Array(5).fill(`${k}: ${v}`), `"${k}": ${v}`, `"\\x${k.charCodeAt(0).toString(16)}${k.slice(1)}": ${v}`, `${k} : ${v}`, ...(v.includes("\n") ? [] : [`<<: {${k}: ${v}}`]),
+    ...Array(5).fill(`${k}: ${v}`), `"${k}": ${v}`, `"\\x${k.charCodeAt(0).toString(16)}${k.slice(1)}": ${v}`, `${k} : ${v}`, `&b ${k}: ${v}`, `!!str ${k}: ${v}`, ...(v.includes("\n") ? [] : [`<<: {${k}: ${v}}`]),
   ])
   const read = (text) => { try { return parseFrontmatter(text, "/scratch/card.md").data } catch { return null } }
   const alike = (a, b) => JSON.stringify(a ?? "") === JSON.stringify(b ?? "")

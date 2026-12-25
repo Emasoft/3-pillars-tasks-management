@@ -143,7 +143,7 @@ labels: [auth, refactor]                 # words that group TRDDs; no decision d
 key-phrases: [frontend-testing]          # the phrases by which this TRDD is found, each searched as a whole
 
 # ─────────── APPROVAL (the tool writes these; `approved` changes only with an approval or a refusal)
-min-approval-requirement: none           # none | orchestrator | chief-of-staff | manager | user | maestro; only the user lowers it, with set … --approver user --reason
+min-approval-requirement: none           # none | orchestrator | chief-of-staff | manager | user | maestro; lowered only on an order of the user, claimed with set … --approver user --reason and logged
 approved: true                           # true | false | rejected
 approval-judge: user                     # who approved or refused
 approval-datetime: 2026-06-02T11:53:00+0200

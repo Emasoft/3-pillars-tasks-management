@@ -5829,19 +5829,34 @@ function looseLines(rows, key) {
   }
   return out;
 }
+function keysOf(name, spelled, first, rest) {
+  if (PLAIN_KEY.test(first.text)) return [name];
+  for (const text of [[first, ...rest].map((r) => r.text).join("\n"), first.text, `${spelled}: 0`]) {
+    for (const before of ["", `${FIRST_FIELD}: 0
+`]) {
+      const read = Object.keys(typed(`---
+${before}${text}
+---
+`, "") ?? {}).filter((key) => key !== FIRST_FIELD);
+      if (read.length) return read;
+    }
+  }
+  return [name];
+}
 function entries(rows) {
-  const cut = [{ key: "", value: "", first: null, rest: [] }];
+  const cut = [{ key: "", spelled: "", value: "", first: null, rest: [] }];
   for (const row of rows) {
     const m = KEY_LINE.exec(row.text);
-    if (m) cut.push({ key: m[1].trim().replace(/^(["'])(.*)\1$/, "$2"), value: m[2].trim(), first: row, rest: [] });
+    if (m) cut.push({ key: m[1].trim().replace(/^(["'])(.*)\1$/, "$2"), spelled: m[1], value: m[2].trim(), first: row, rest: [] });
     else cut[cut.length - 1].rest.push(row);
   }
-  return cut.map(({ key, value, first, rest }) => {
+  return cut.map(({ key, spelled, value, first, rest }) => {
     const content = rest.map((r) => r.text).filter((t) => t.trim() !== "" && !t.trim().startsWith("#"));
     const block = BLOCK_SCALAR.test(value);
     const list = (value === "" || value.startsWith("#")) && content.length > 0 && LIST_ITEM.test(content[0]) && content.every((t) => LIST_ITEM.test(t) || ITEM_MEMBER.test(t));
     const multiLine = content.length > 0 || first !== null && !yamlFragmentParses(first.text);
-    return { key, first, rest, multiLine, block, list };
+    const keys = first === null ? [] : keysOf(key, spelled, first, rest);
+    return { key: keys[0] ?? key, keys, first, rest, multiLine, block, list };
   });
 }
 function lineShapeRefusal(prev, next) {
@@ -5864,7 +5879,7 @@ function headerFields(text, filePath) {
   const data = typed(text, filePath);
   const header = headerOf(text, filePath);
   if (data !== null && !header.diverged) return data;
-  const names = entries(header.rows).map((e) => e.key).filter((k) => k !== "");
+  const names = entries(header.rows).flatMap((e) => e.keys);
   return Object.fromEntries(names.map((k) => [k, entryValue(header.rows, k, filePath)]));
 }
 function respelledKeyLine(prevText, nextText, filePath) {
@@ -5907,7 +5922,7 @@ function valueRows(rows, key, interior = false, filePath = "") {
 }
 function guardedEntry(rows, key) {
   const all = entries(rows);
-  const at = all.findIndex((x) => x.key === key && x.first !== null);
+  const at = all.findIndex((x) => x.first !== null && x.keys.includes(key));
   const entry2 = all[at];
   if (entry2?.first == null) return void 0;
   return { entry: entry2, first: entry2.first, followed: at < all.length - 1 || entry2.rest.some((r) => /^[^ \t-]/.test(r.text)) };
@@ -5926,8 +5941,30 @@ function entryValue(rows, key, filePath) {
   return readEntry(text, key, filePath, found.followed);
 }
 function oneValue(rows, key) {
-  const texts = entries(rows).filter((e) => e.key === key && e.first !== null).map((e) => [e.first, ...e.rest.filter((r) => /^[ \t]+\S|^-(?:[ \t]|$)/.test(r.text))].map((r) => r?.text).join("\n"));
+  const texts = entries(rows).filter((e) => e.first !== null && e.keys.includes(key)).map((e) => [e.first, ...e.rest.filter((r) => /^[ \t]+\S|^-(?:[ \t]|$)/.test(r.text))].map((r) => r?.text).join("\n"));
   return new Set(texts).size <= 1;
+}
+function cutOffRows(rows, key) {
+  const all = entries(rows);
+  const at = all.findIndex((x) => x.first !== null && x.keys.includes(key));
+  const cut = [];
+  let behind = 0;
+  for (let i = at + 1; at >= 0 && i < all.length; i++) {
+    const { first, rest } = all[i];
+    if (first === null || yamlFragmentParses(first.text) || typed(`---
+${[first, ...rest].map((r) => r.text).join("\n")}
+---
+`, "") !== null) break;
+    const values = rest.map((r) => r.text).filter((t) => /^[ \t]+\S|^-(?:[ \t]|$)/.test(t));
+    cut.push(first.text, ...values);
+    behind += values.length;
+  }
+  return behind > 0 ? cut : [];
+}
+function stand(rows, lines) {
+  let found = 0;
+  for (const row of rows) if (row.text === lines[found]) found++;
+  return found === lines.length;
 }
 function damagedRefusal(prevData, nextData, prev, next, filePath) {
   const lines = [];
@@ -5940,16 +5977,18 @@ function damagedRefusal(prevData, nextData, prev, next, filePath) {
   }
   if (lines.length) return `guarded line(s) ${lines.join(", ")} would change on a header that needs repair`;
   if (!prev.diverged && next.diverged) return "the write would leave a header whose closing line the writers and the reader disagree on";
-  const changed = GUARDED_KEYS.filter((key) => {
+  const changed = [...GUARDED_KEYS, UNREAD_MERGE].filter((key) => {
     const was = valueRows(prev.rows, key);
-    if (was === void 0) return false;
-    if (valueRows(next.rows, key) !== was) return true;
+    if (was === void 0) return valueRows(next.rows, key) !== void 0;
+    if (valueRows(next.rows, key) !== was || !stand(next.rows, cutOffRows(prev.rows, key))) return true;
     const before = entryValue(prev.rows, key, filePath);
     if (before === UNREADABLE) return valueRows(next.rows, key, true, filePath) !== valueRows(prev.rows, key, true, filePath);
     const after = entryValue(next.rows, key, filePath);
     return after === UNREADABLE || !same(after, before);
   });
-  if (changed.length) return named(changed);
+  if (changed.length) {
+    return `a line that can hold the value of guarded field(s) ${changed.join(", ")} would change on a header that needs repair: what it held cannot be known, so a person has to repair it by hand`;
+  }
   if (nextData === null) return null;
   const values = [];
   for (const key of GUARDED_KEYS) {
@@ -5965,15 +6004,18 @@ function damagedRefusal(prevData, nextData, prev, next, filePath) {
   }
   return values.length ? named(values) : null;
 }
-function floorOf(data, rows, filePath) {
+function floorText(data, rows, filePath) {
   const read = (key) => data === null ? entryValue(rows, key, filePath) : data[key];
   const field = read(FLOOR);
-  const floor = String((empty(field) ? TIER_TO_REQUIREMENT[String(read("approval-tier"))] : field) ?? "").trim().toLowerCase();
-  return Object.hasOwn(AUTHORITY_RANK, floor) ? floor : null;
+  if (field === UNREADABLE) return (valueRows(rows, FLOOR) ?? "").replace(/^[^:]*:/, "").toLowerCase();
+  const text = empty(field) ? TIER_TO_REQUIREMENT[String(read("approval-tier"))] : field;
+  return typeof text === "string" ? text.trim().toLowerCase() : "";
 }
 function loweringRefusal(was, now) {
-  if (was === null || AUTHORITY_RANK[now ?? "none"] >= AUTHORITY_RANK[was]) return null;
-  return `${FLOOR} would go from ${was} to ${now ?? "no authority"}, and only the user lowers it: \`${toolCommand("trddgrep")} set <id> ${FLOOR} <authority> --approver user --reason "<what the user said>"\``;
+  const before = was.split(/[^a-z-]+/).filter(isAuthority).sort((a, b) => AUTHORITY_RANK[b] - AUTHORITY_RANK[a])[0];
+  const after = isAuthority(now) ? now : null;
+  if (before === void 0 || AUTHORITY_RANK[after ?? "none"] >= AUTHORITY_RANK[before]) return null;
+  return `${FLOOR} would go from ${before} to ${after ?? "no authority"}. That takes an order of the user: \`${toolCommand("trddgrep")} set <id> ${FLOOR} <authority> --approver user --reason "<what the user said>"\`. Who types it is not checked; the Approval log keeps the claim, so make it only when it is true`;
 }
 function headerWriteRefusal(prevText, nextText, filePath, allow, mode) {
   const refuse = (why) => why === null ? null : `header guard (TRDD-BIARK6KN): ${why}`;
@@ -5981,7 +6023,8 @@ function headerWriteRefusal(prevText, nextText, filePath, allow, mode) {
   const nextData = typed(nextText, filePath);
   const prev = headerOf(prevText, filePath);
   const next = headerOf(nextText, filePath);
-  const lowered = allow.lowersFloor ? null : loweringRefusal(floorOf(prevData, prev.rows, filePath), floorOf(nextData, next.rows, filePath));
+  const floorLines = (header) => JSON.stringify([FLOOR, "approval-tier"].map((key) => valueRows(header.rows, key)));
+  const lowered = allow.lowersFloor || nextData === null && floorLines(prev) === floorLines(next) ? null : loweringRefusal(floorText(prevData, prev.rows, filePath), floorText(nextData, next.rows, filePath));
   if (prevData === null || prev.diverged) {
     if (mode === "verb") {
       const zoneDir = path9.basename(path9.dirname(path9.resolve(filePath)));
@@ -6013,9 +6056,10 @@ function headerWriteRefusal(prevText, nextText, filePath, allow, mode) {
     }
   }
   if (bad.length) return refuse(named(bad));
-  return (mode === "edit" ? refuse(lineShapeRefusal(prev, next)) : null) ?? lowered;
+  const shape = mode === "edit" ? lineShapeRefusal(prev, next) : null;
+  return refuse(shape && `${shape}. \`${toolCommand("trddgrep")} set <id> <field> <value>\` writes a whole value`) ?? lowered;
 }
-var GUARDED_KEYS, isFence, UNREADABLE, empty, same, second, KEY_LINE, BLOCK_SCALAR, LIST_ITEM, ITEM_MEMBER, PLAIN_KEY, named, FLOOR;
+var GUARDED_KEYS, isFence, UNREADABLE, empty, same, second, KEY_LINE, BLOCK_SCALAR, LIST_ITEM, ITEM_MEMBER, PLAIN_KEY, FIRST_FIELD, UNREAD_MERGE, named, FLOOR, isAuthority;
 var init_trdd_header_guard = __esm({
   "src/lib/pillar/trdd-header-guard.ts"() {
     init_gray_matter_nocache();
@@ -6034,8 +6078,11 @@ var init_trdd_header_guard = __esm({
     LIST_ITEM = /^[ \t]*-(?:[ \t]|$)/;
     ITEM_MEMBER = /^[ \t]+[^ \t#:"'-][^:]*:(?:[ \t]|$)/;
     PLAIN_KEY = /^[A-Za-z][A-Za-z0-9_-]*:(?:[ \t]|$)/;
+    FIRST_FIELD = "x-header-guard-first";
+    UNREAD_MERGE = "<<";
     named = (keys) => `guarded field(s) ${keys.join(", ")} would change`;
     FLOOR = "min-approval-requirement";
+    isAuthority = (word) => Object.hasOwn(AUTHORITY_RANK, word);
   }
 });
 
@@ -8164,7 +8211,7 @@ ${C.b(t)} \u2014 query and EDIT the ${kind.label} corpus (offline; no server)
   tool. Hand edits (an editor, sed, a heredoc, a redirection) are forbidden \u2014 they
   bypass the document lock, the staleness guard and the pre-write field gate. If a
   verb you need is MISSING, FILE that as a TRDD; do not work around it. The sibling
-  tools are trddgrep, prrdgrep and specgrep.
+  tools are trddgrep, prrdgrep and specgrep. kanbangrep lists the TRDDs of all projects.
 
   ${C.c(`${cmd}`)}                      every ${kind.label} record, by its first line
   ${C.c(`${cmd} show <id>`)}            one record with all its lines, and where it lives${kind.name === "prrd" ? " (a rule number alone, 58, is accepted)" : ""}

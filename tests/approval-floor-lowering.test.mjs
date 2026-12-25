@@ -78,6 +78,18 @@ test('a damaged header does not open a way around it', () => {
   assert.equal(floor(), 'user')
 })
 
+test('a requirement that cannot be read itself still counts by the words in its lines', () => {
+  // The stray line belongs to the value and breaks it, so no reader can say what the card asks for.
+  card(`${FIELD}: user`, '  stray: indented')
+  const edit = (from, to) => ['edit', ID, '--no-bump', '--at-line', lineOf(from), '--expect', from, '--replace', to]
+  refused(edit(`${FIELD}: user`, `${FIELD}: none`))
+  // Taking it away gives the stray line to the field above, which another rule of the guard answers.
+  refused(edit(`${FIELD}: user`, '# gone'), 'RULE', /header guard/)
+  // Without the stray line the requirement is the one that stood there.
+  passes(...edit('  stray: indented', '# stray: indented'))
+  assert.equal(floor(), 'user')
+})
+
 test('filling and raising it are free, and so is a word of the same rank', () => {
   card()
   passes('set', ID, FIELD, 'none')
@@ -96,7 +108,7 @@ test('filling and raising it are free, and so is a word of the same rank', () =>
   passes('set', ID, FIELD, 'none')
 })
 
-test('the user lowers it with a reason, and the Approval log says so', () => {
+test('it is lowered on a claimed order of the user with a reason, and the Approval log keeps the claim', () => {
   card(`${FIELD}: user`)
   refused(['set', ID, FIELD, 'none', '--approver', 'user'], 'USAGE', /--reason/)
   refused(['set', ID, FIELD, 'none', '--reason', 'said so'], 'USAGE')

@@ -5,7 +5,7 @@ Every command of `trddgrep` that writes a TRDD, and `trddgrep edit`, passes one 
 ## What it protects
 
 - The record of an approval, of a mandate and of who made the TRDD, the columns to return to, and `column`. Only the command whose task it is changes them.
-- `min-approval-requirement`. Filling and raising it are free. Only the user lowers it, with `set <id> min-approval-requirement <authority> --approver user --reason "<what the user said>"`, and the Approval log says so. Of an old text that is no authority, the highest one in it counts.
+- `min-approval-requirement`. Filling and raising it are free. Lowering it takes an order of the user, given as `set <id> min-approval-requirement <authority> --approver user --reason "<what the user said>"`. The tool cannot check who types that. It makes a lowering visible in the Approval log; it does not prevent a false claim. Of an old text that is no authority, the highest one in it counts.
 
 ## A healthy header
 
@@ -26,4 +26,4 @@ The price is that a broken line that can hold the value of a protected field is 
 
 ## How it is tested
 
-`tests/biark-header-guard.test.mjs` holds single cases and a search: from damaged headers with every style of value, it tries sequences of edits, repairs the broken lines, and compares each header that can be read with what the TRDD held. When one of the rules above is taken out of the guard, the search finds a way around it. `tests/approval-floor-lowering.test.mjs` holds the rule for `min-approval-requirement` on the commands themselves.
+`tests/biark-header-guard.test.mjs` holds single cases and a search: from damaged headers with every style of value, it tries sequences of edits, repairs the broken lines, and compares each header that can be read with what the TRDD held. Each rule above was taken out of the guard alone on 2026-12-25: every time at least one test of that file failed, for most of them a single case, for the others the search. A new rule needs a case that only this rule refuses. `tests/approval-floor-lowering.test.mjs` holds the rule for `min-approval-requirement` on the commands themselves.
