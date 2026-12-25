@@ -4,7 +4,7 @@ title: GitHub tests the mods with an older Claude Code than the release gate, an
 column: testing
 status: tasked
 created: 2026-12-24T19:11:20+0100
-updated: 2026-12-25T04:25:30+0100
+updated: 2026-12-25T04:39:17+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -39,6 +39,7 @@ Found on 2026-12-24, right after 0.3.0 was released. The Release workflow failed
 - 2026-12-24, recorded on 2026-12-25: with 2.1.332 set in both workflow files the mod tests ran twice, 676 of 676 with the installed 2.1.354 and then 673 of 676 with 2.1.332, failed, and said to set a version with which they pass in ci.yml and release.yml. The mod tests run in the publisher before the push.
 - 2026-12-25, pull request 71, CI run 51704531654: all four halves of the tests pass, two on Linux and two on macOS, with Claude Code 2.1.354 and with the speed test at 16 times the text. The run as a whole is red for other reasons: no macOS machine was free for one bundle job, three commit subjects were too long, the validator found two lines of the kanban page, and the spell check did not know the cut names of TRDD files. The last three are changed, and a second pull request repeats the whole run.
 - 2026-12-25, pull request 72 at 35c6938, CI run 51714964333: one macOS half of the tests failed, and with it the check Test. All others are green: Lint, Validate, Commitlint, the bundles on three systems, both Linux halves and the other macOS half. The commit 'fix(kanban page): an event that does not name its file is not ignored' says that every check is green; that was written before the result was read and is wrong.
+- 2026-12-25, for the archived TRDD-ACYN09LC and TRDD-MIONPPG9, which cannot be changed: the macOS failure in pull request 72 was in tests/test_own_temp.py itself, after both had been closed. Very likely cause: macOS answers EPERM for a process group whose ended process is not cleared away yet, which the waiting loop of the test took for gone. Tried directly: with a process cleared away after 1 s the old loop returns at once and the new one waits. The changed test has to pass on Linux and macOS in the next run. ACYN09LC also had a change of its own, the warning for a folder that cannot be removed, which its last log line leaves out.
 
 ## Approval log
 

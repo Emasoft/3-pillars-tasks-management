@@ -39,7 +39,7 @@ def _until_gone(group: int) -> None:
             return
         except PermissionError:
             # macOS says so while an ended process waits to be cleared away. The cleanup takes that for a process that is there, so
-            # this waits it out too (seen on a runner of GitHub, 2026-12-25).
+            # this waits it out too (very likely what failed on a runner of GitHub, 2026-12-25).
             pass
         time.sleep(0.02)
     pytest.fail("the processes of the run did not end")
