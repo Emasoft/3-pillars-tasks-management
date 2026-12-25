@@ -472,6 +472,15 @@ test('TRDD-AFS5HTNJ: a file that a watcher names is read alone, and a card that 
     hears.get(tasks)('rename', name('CARD0011'))
     await until(() => told.length === 4, 'the deleted card')
     assert.deepEqual([told[3].upsert, ids(told[3].remove)], [[], ['CARD0011']])
+    // An event that does not say which file it was: every file is looked at. A temporary file is not worth a look.
+    put(tasks, 'CARD0012', 'plan')
+    looked = []
+    hears.get(tasks)('rename', `${name('CARD0012')}.tmp`)
+    await sleep(500)
+    assert.deepEqual([looked, told.length], [[], 4])
+    hears.get(tasks)('change', null)
+    await until(() => told.length === 5, 'the change without a name')
+    assert.deepEqual(columns(told[4].upsert), { CARD0012: 'plan' })
   } finally {
     Object.assign(fs, { watch: real.watch })
     fs.promises.stat = real.stat

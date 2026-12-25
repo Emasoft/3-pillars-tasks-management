@@ -305,7 +305,9 @@ export function watchProject({ project, folders }, pollMs, changed) {
     if (watchers.has(dir)) return
     try {
       const watcher = fs.watch(dir, (_, name) => {
-        // Another name is a temporary file. What it became, and what a watcher does not name, is found by the glance at the folder.
+        // Some systems do not say which file it was, and one that was changed in place leaves the time of its folder alone.
+        if (!name) return requestAll()
+        // Another name is a temporary file; what it became has an event of its own, or is found by the glance at the folder.
         if (!isCardFile(name)) return
         const file = path.join(dir, name)
         named.set(file, { scope, name, file })
