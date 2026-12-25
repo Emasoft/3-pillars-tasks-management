@@ -447,11 +447,11 @@ const FIX_USAGE = `${run} fix <id> [--dry-run]  or  ${run} fix --path <file> [--
 const MUTATING_VERB_USAGE = new Map([
   ['edit', `${run} edit <id> --at-line N --expect X --replace Y [--no-bump]`],
   ['new', `${run} new --title T --task-type X [--author W] [--assignee W] [--column C] [--allow-skip --reason TEXT] [--min-approval ROLE] [--authority ROLE] [--parent ID [--derived npt|eht]] [--key-phrases P,Q] [--depends-on TRDD-A,PROJECT] [--npt A,B] [--eht A,B] [--body TEXT] [--acceptance CHECKLIST] [--local]`],
-  ['move', `${run} move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--no-stage]`],
+  ['move', `${run} move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--allow-skip] [--no-stage]`],
   ['set', `${run} set <id> <field> <value> [--no-bump]`],
   ['append', `${run} append <id> "## Approval log" "<text>" [--create] [--no-bump]`],
   ['check-box', `${run} check-box <id> <1-based box number> [--uncheck] [--no-bump]`],
-  ['archive', `${run} archive <TRDD-ID | file path> [--approver <identity>] [--as completed|cancelled|superseded] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--no-stage]`],
+  ['archive', `${run} archive <TRDD-ID | file path> [--approver <identity>] [--as completed|cancelled|superseded] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--allow-skip] [--no-stage]`],
   ['fix', FIX_USAGE],
   ['index-verify', `${run} index-verify [--all] [--repair] [--take-over-foreign] [--prune]`],
 ])
@@ -2284,7 +2284,7 @@ switch (cmd) {
   // cannot disagree about where a column belongs. It writes no transition logic of its own.
   case 'move': {
     const mv = parseVerbArgs('move', argv.slice(1), {
-      switches: ['--clear-blocker', '--no-stage'],
+      switches: ['--clear-blocker', '--allow-skip', '--no-stage'],
       valued: ['--approver', '--reason', '--superseded-by'],
       positionals: ['<id>', '<column>'],
       usage: MUTATING_VERB_USAGE.get('move'),
@@ -2294,6 +2294,7 @@ switch (cmd) {
     const reason = mv.values['--reason']
     const supersededBy = mv.values['--superseded-by']
     const clearBlocker = mv.switches.has('--clear-blocker')
+    const allowSkip = mv.switches.has('--allow-skip')
     const noStage = mv.switches.has('--no-stage')
 
     const { findTrdd, isoLocal, promoteTrdd, refuseTrdd, advanceColumn, archiveTrdd, unparsedCardRefusal } =
@@ -2365,7 +2366,7 @@ switch (cmd) {
     }
     let res
     if (want === 'archived') {
-      res = await archiveTrdd(designDir, card.id, { approver: /** @type {string} */ (who), state: /** @type {import('../lib/trdd-store.ts').ArchiveState} */ (targetColumn), reason, supersededBy, iso, clearBlocker, worktreeOnly: noStage ? 'move' : undefined, approval: namedApprover ? { judge: namedApprover } : undefined })
+      res = await archiveTrdd(designDir, card.id, { approver: /** @type {string} */ (who), state: /** @type {import('../lib/trdd-store.ts').ArchiveState} */ (targetColumn), reason, supersededBy, iso, clearBlocker, allowSkip, worktreeOnly: noStage ? 'move' : undefined, approval: namedApprover ? { judge: namedApprover } : undefined })
     } else if (targetColumn === 'refused') {
       // `refused` is a column, not a zone (owner ruling 2026-09-24) — the card stays
       // in proposals/, so this is never a folder move.
@@ -2382,7 +2383,7 @@ switch (cmd) {
         console.error(`trddgrep: moving a card BACK to column 'proposal' is not a supported transition — a card that left proposals/ was approved, and un-approving it is a governance decision, not a move`)
         process.exit(2)
       }
-      res = await advanceColumn(designDir, card.id, targetColumn, { iso, note: reason, approver: who, clearBlocker, approval: namedApprover ? { judge: namedApprover } : undefined })
+      res = await advanceColumn(designDir, card.id, targetColumn, { iso, note: reason, approver: who, clearBlocker, allowSkip, approval: namedApprover ? { judge: namedApprover } : undefined })
     } else if (card.zone === 'proposals') {
       // proposals/ → tasks/ IS the approval event, and `promoteTrdd` is the verb that
       // writes the approval record for it. It lands on `planned` by definition, so a
@@ -2394,7 +2395,7 @@ switch (cmd) {
       }
       res = await promoteTrdd(designDir, card.id, { approver: /** @type {string} */ (who), rationale: reason, iso })
     } else {
-      res = await advanceColumn(designDir, card.id, targetColumn, { iso, note: reason, approver: who, clearBlocker, approval: namedApprover ? { judge: namedApprover } : undefined })
+      res = await advanceColumn(designDir, card.id, targetColumn, { iso, note: reason, approver: who, clearBlocker, allowSkip, approval: namedApprover ? { judge: namedApprover } : undefined })
     }
 
     if (!res.ok) {
@@ -2427,13 +2428,14 @@ switch (cmd) {
   // reach outside it.
   case 'archive': {
     const ar = parseVerbArgs('archive', argv.slice(1), {
-      switches: ['--clear-blocker', '--no-stage'],
+      switches: ['--clear-blocker', '--allow-skip', '--no-stage'],
       valued: ['--approver', '--as', '--reason', '--superseded-by'],
       positionals: ['<TRDD-ID | file path>'],
       usage: MUTATING_VERB_USAGE.get('archive'),
     })
     const [target] = ar.positionals
     const clearBlocker = ar.switches.has('--clear-blocker')
+    const allowSkip = ar.switches.has('--allow-skip')
     const noStage = ar.switches.has('--no-stage')
     const approver = ar.values['--approver']
     const asState = ar.values['--as']
@@ -2524,7 +2526,7 @@ switch (cmd) {
     //
     // archiveTrdd takes its own locks, the dependency lock before that of the card. A card lock taken here first turned that order round,
     // so this verb and a `move` could each have waited for the other (TRDD-YFM05I67).
-    const outcome = await archiveTrdd(designDir, id, { approver: who.identity, state: /** @type {import('../lib/trdd-store.ts').ArchiveState | undefined} */ (asStateNorm), reason, supersededBy, iso, clearBlocker, worktreeOnly: noStage ? 'archive' : undefined })
+    const outcome = await archiveTrdd(designDir, id, { approver: who.identity, state: /** @type {import('../lib/trdd-store.ts').ArchiveState | undefined} */ (asStateNorm), reason, supersededBy, iso, clearBlocker, allowSkip, worktreeOnly: noStage ? 'archive' : undefined })
 
     if (!outcome.ok) {
       console.error(`trddgrep: ${outcome.error}`)
@@ -2675,7 +2677,11 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  An obsolete box is not ticked: edit its line to `- [~] ~~<text>~~ <reason>`. The gate counts it as closed.')}
 
   ${C.c(`${run} move <id> <column>`)}   the column edit AND the zone git-mv, as ONE operation
-  ${C.d('  --approver W --reason TEXT --superseded-by ID --clear-blocker')}
+  ${C.d('  --approver W --reason TEXT --superseded-by ID --clear-blocker --allow-skip')}
+  ${C.d('  A move that skips a column is REFUSED and names it: the order is backburner, approval, design,')}
+  ${C.d('  design_ai_review, design_human_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review,')}
+  ${C.d('  human_review, complete, then what release-via names. A column that does not apply to the card is not asked')}
+  ${C.d('  for. Going back is always allowed. --allow-skip with --reason TEXT skips all the same, and the log says so.')}
   ${C.d('  --approver is needed by a move that RECORDS an approver: into archived/, to `refused`, or a')}
   ${C.d('  proposal to `planned`. Without the flag such a move takes the identity main-agent@<project-id>,')}
   ${C.d('  and is REFUSED when the corpus declares no PRRD project-id. A project')}

@@ -71,9 +71,9 @@ function assertOnePeriod(line, label) {
 // Each move kind: a card that starts in `zone`/`column`, the CLI args for it, and the zone it must end in.
 // The id is 7 characters; the variant suffix (A = reason "done here.", B = reason "done here") makes it 8.
 const KINDS = [
-  { name: 'column move in place, no approver (backburner -> todo)', id: 'MVCOLBK', zone: 'tasks', column: 'backburner', dest: 'tasks',
+  { name: 'column move in place, no approver (design_ai_review -> todo)', id: 'MVCOLBK', zone: 'tasks', column: 'design_ai_review', dest: 'tasks',
     args: (id, r) => ['move', id, 'todo', '--reason', r] },
-  { name: 'column move in place, with approver (backburner -> todo)', id: 'MVCOLAP', zone: 'tasks', column: 'backburner', dest: 'tasks',
+  { name: 'column move in place, with approver (design_ai_review -> todo)', id: 'MVCOLAP', zone: 'tasks', column: 'design_ai_review', dest: 'tasks',
     args: (id, r) => ['move', id, 'todo', '--approver', 'user', '--reason', r] },
   { name: 'move to complete (archives)', id: 'MVCOMPL', zone: 'tasks', column: 'human_review', dest: 'archived',
     args: (id, r) => ['move', id, 'complete', '--approver', 'user', '--reason', r] },
@@ -88,9 +88,9 @@ const KINDS = [
   { name: 'refuse proposal', id: 'MVREFUS', zone: 'proposals', column: 'proposal', dest: 'proposals',
     args: (id, r) => ['move', id, 'refused', '--approver', 'user', '--reason', r] },
   // The blocked-by ref names the successor card (open, not archived), so the move needs --clear-blocker: the Cleared suffix joins the reason.
-  { name: 'column move with --clear-blocker (blocked -> todo)', id: 'MVCLRBK', zone: 'tasks', column: 'blocked', dest: 'tasks',
+  { name: 'column move with --clear-blocker (blocked -> backburner)', id: 'MVCLRBK', zone: 'tasks', column: 'blocked', dest: 'tasks',
     blockedBy: `[${SUCCESSOR}]`,
-    args: (id, r) => ['move', id, 'todo', '--clear-blocker', '--reason', r] },
+    args: (id, r) => ['move', id, 'backburner', '--clear-blocker', '--reason', r] },
   { name: 're-propose a refused proposal (refused -> proposal)', id: 'MVREPRO', zone: 'proposals', column: 'refused', dest: 'proposals',
     args: (id, r) => ['move', id, 'proposal', '--reason', r] },
 ]
@@ -114,7 +114,7 @@ for (const kind of KINDS) {
 for (const reason of ['why?', 'why!']) {
   test(`column move in place, reason ${JSON.stringify(reason)}: the Approval log appends exactly one period`, () => {
     const id = reason.endsWith('?') ? 'MVQUESTQ' : 'MVQUESTE'
-    writeCard(id, 'tasks', 'backburner')
+    writeCard(id, 'tasks', 'design_ai_review')
     const r = cli(['move', id, 'todo', '--reason', reason])
     assert.equal(r.status, 0, `${id}: ${r.stdout}${r.stderr}`)
     const found = locate(id)
