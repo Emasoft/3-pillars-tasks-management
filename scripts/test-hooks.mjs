@@ -18,7 +18,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { filesToRepeat } from "./hooks-timeouts.mjs";
-import { claudeOf, pinnedVersion, versionOf } from "./pinned-claude.mjs";
+import { cacheIn, claudeOf, pinnedVersion, versionOf } from "./pinned-claude.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -76,9 +76,8 @@ const pinned = pinnedVersion(root);
 let status = check("claude");
 if (status === 0 && installed !== pinned) {
   console.log(`\nThe tests passed with the installed Claude Code ${installed}. GitHub installs ${pinned}: they run with that one too.\n`);
-  // tests_dev/ is ignored by git, like every folder named so.
-  status = check(claudeOf(pinned, path.join(root, "tests_dev", "claude-code")));
-  if (status !== 0) console.log(`\nThey fail with Claude Code ${pinned} only. Set a version with which they pass in .github/workflows/ci.yml and release.yml.\n`);
+  status = check(claudeOf(root, cacheIn(root)));
+  if (status !== 0) console.log(`\nThey fail with Claude Code ${pinned} only. Set a version with which they pass in .github/claude-code/ (scripts/pinned-claude.mjs says how).\n`);
 }
 // Not process.exit: it would cut a long report still on its way into a pipe.
 process.exitCode = status;

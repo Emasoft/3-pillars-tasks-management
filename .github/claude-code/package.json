@@ -1,0 +1,8 @@
+{
+  "name": "claude-code-for-the-mod-tests",
+  "description": "The Claude Code that GitHub installs for the tests of the mods, with the checksums of its packages (TRDD-CQV6O4TO). Not part of the plugin.",
+  "private": true,
+  "dependencies": {
+    "@anthropic-ai/claude-code": "2.1.354"
+  }
+}
