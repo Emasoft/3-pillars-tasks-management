@@ -33,7 +33,7 @@ const fileOf = (id, zone = 'tasks') => path.join(DD, zone, `TRDD-20261103_120000
 const list = (v = []) => `[${v.join(', ')}]`
 /** Write one card. `boxes` is a list of marks (' ' open, 'x' ticked); [] writes no checklist at all. */
 function card(id, o = {}) {
-  const { column = 'dev', zone = 'tasks', via = 'none', npt = [], eht = [], boxes = ['x'], supersedes, supersededBy, parent } = o
+  const { column = 'ai_review', zone = 'tasks', via = 'none', npt = [], eht = [], boxes = ['x'], supersedes, supersededBy, parent } = o
   const lines = [
     '---', `trdd-id: ${id}`, 'title: move gate probe', `column: ${column}`,
     'created: 2026-11-03T12:00:00+0100', 'updated: 2026-11-03T12:00:00+0100',
@@ -174,21 +174,17 @@ test('lint still reports GRAPH-CHILD-MISSING for a dangling eht ref, and not for
 
 test('the one-column walk dev -> testing -> ai_review -> human_review -> complete passes once the flock and checklist are done', () => {
   child('WWWW0001', { column: 'complete', zone: 'archived' })
-  card(PARENT, { via: 'publish', eht: ['WWWW0001'], boxes: ['x', 'x'] })
+  card(PARENT, { column: 'dev', via: 'publish', eht: ['WWWW0001'], boxes: ['x', 'x'] })
   for (const col of ['testing', 'ai_review', 'human_review', 'complete']) {
     moved(cli(['move', PARENT, col]), col)
     assert.equal(column(PARENT), col)
   }
 })
 
-// PIN, not endorsement: src has NO column-transition matrix (no table, no next-column check anywhere in src/), so a
-// skip from dev straight to complete is not refused once both gates pass. The prose transition table in the TRDD
-// rule reference lists only ai_review|human_review -> complete; enforcing it is a separate decision (see the report).
-// If a matrix lands, this test is the one to flip.
-test('PIN: with no transition matrix in src, dev -> complete is accepted when the flock and checklist gates pass', () => {
+// TRDD-KU91EW63: the order of the columns is judged after the flock and the checklist; its own tests are in column-order.test.mjs.
+test('dev -> complete is refused for the columns it skips once the flock and checklist gates pass', () => {
   card(PARENT, { via: 'publish', column: 'dev', boxes: ['x'] })
-  moved(cli(['move', PARENT, 'complete']), 'dev -> complete')
-  assert.equal(column(PARENT), 'complete')
+  refused(['move', PARENT, 'complete'], ['it would skip testing, ai_review'], 'dev -> complete')
 })
 
 test('move and lint agree on every flock case: the move refuses exactly where lint reports GRAPH-FALSE-COMPLETE or GRAPH-CHILD-MISSING', () => {
@@ -242,7 +238,7 @@ test('no PRRD project-id: an invented main-agent@ approver is refused, the corpu
   assert.ok(bad.stderr.includes('main-agent@invented-project'), bad.stderr)
   assert.ok(bad.stderr.includes(`this corpus is "${corpus}"`), bad.stderr)
   assert.ok(bad.stderr.includes(`use \`main-agent@${corpus}\``), bad.stderr)
-  assert.equal(column(PARENT), 'dev', 'the refused move changed the column')
+  assert.equal(column(PARENT), 'ai_review', 'the refused move changed the column')
   moved(cli(['move', PARENT, 'complete', '--approver', `main-agent@${corpus}`]), 'corpus name accepted')
   assert.equal(column(PARENT), 'complete')
 })

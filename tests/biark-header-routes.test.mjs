@@ -177,11 +177,11 @@ test('CONTROL finding 5: a repair may drop a duplicate identical record line', (
 // ── finding 2: a verb may not report success while its value is not written ──
 test('ATTACK finding 2 W1: move --approver whose approved line sits inside a quoted scalar', () => {
   card({ extra: ['note: "', 'approved: false', '"'] })
-  refused(() => cli(['move', ID, 'dev', '--approver', APPROVER]))
+  refused(() => cli(['move', ID, 'verify_assumptions', '--approver', APPROVER]))
 })
 test('ATTACK finding 2 W2: move whose column line sits inside a quoted scalar', () => {
   card({ drop: ['column'], extra: ['note: "', 'column: todo', '"', '"column": todo'] })
-  refused(() => cli(['move', ID, 'dev']))
+  refused(() => cli(['move', ID, 'verify_assumptions']))
 })
 
 // ── finding 3: fix ───────────────────────────────────────────────────────────
@@ -253,8 +253,8 @@ test('ATTACK S2: set approved, set an unreadable value, set on a legacy-tier bom
 })
 test('CONTROL N4: a legacy approval-tier card still moves, the tier line replaced', () => {
   const file = card({ extra: ['approval-tier: 0'] })
-  accepted(cli(['move', ID, 'dev']))
-  assert.equal(typed(text(file)).column, 'dev')
+  accepted(cli(['move', ID, 'verify_assumptions']))
+  assert.equal(typed(text(file)).column, 'verify_assumptions')
   assert.ok(!text(file).includes('approval-tier'))
 })
 
@@ -266,9 +266,9 @@ test('CONTROL S3.1 S3.3 S3.4: a header comment spelled as a heading is never the
   const before = head()
   accepted(cli(['append', ID, 'Notes', '- in notes']))
   accepted(cli(['append', ID, 'Extra', '- in extra', '--create']))
-  accepted(cli(['move', ID, 'dev', '--reason', 'probe']))
+  accepted(cli(['move', ID, 'verify_assumptions', '--reason', 'probe']))
   assert.deepEqual(head(), before)
-  for (const s of ['- in notes', '## Extra\n\n- in extra', 'column → dev']) assert.ok(body(text(file)).includes(s), s)
+  for (const s of ['- in notes', '## Extra\n\n- in extra', 'column → verify_assumptions']) assert.ok(body(text(file)).includes(s), s)
 })
 const planted = (zone = 'tasks', column = 'todo') => card({ zone, column, over: { updated: PLANT_CR } })
 test('ATTACK S3.2: append and check-box on a planted card', () => {
@@ -280,7 +280,7 @@ test('ATTACK S3.2: append and check-box on a planted card', () => {
 // ── move, promote, refuse, archive ───────────────────────────────────────────
 test('ATTACK S4.1 and S4.3: move on a planted card, set depends-on on a bomb card', () => {
   planted()
-  refused(() => cli(['move', ID, 'dev']))
+  refused(() => cli(['move', ID, 'verify_assumptions']))
   card({ id: 'BLKR0001' })
   card({ extra: BOMB })
   refused(() => cli(['set', ID, 'depends-on', '[TRDD-BLKR0001]']))
@@ -299,7 +299,7 @@ test('ATTACK S4.5: new --derived with a planted parent creates nothing', () => {
 test('ATTACK S4.6: a planted card that waits for a TRDD is named and left as it is when that TRDD is completed', () => {
   const waits = (updated) => card({ column: 'blocked', extra: ['pre-block-column: dev'], over: { ...(updated ? { updated } : {}), 'blocked-by': 'blocked-by: [TRDD-BLKR0001]\ndepends-on: [TRDD-BLKR0001]' } })
   const complete = () => {
-    card({ id: 'BLKR0001', column: 'testing' })
+    card({ id: 'BLKR0001', column: 'ai_review' })
     accepted(cli(['check-box', 'BLKR0001', '1']))
     return accepted(cli(['move', 'BLKR0001', 'complete'])).out
   }
@@ -342,7 +342,7 @@ test('no write verb of trddgrep brings a planted approval to life, and none is m
   const ATTACKS = {
     edit: () => ['edit', ID, '--at-line', line(), '--expect', 'title: p', '--replace', 'title: q'],
     new: () => ['new', '--title', 'child', '--task-type', 'bugfix', '--author', 'user', '--parent', ID, '--derived', 'npt'],
-    move: () => ['move', ID, 'dev'],
+    move: () => ['move', ID, 'verify_assumptions'],
     set: () => ['set', ID, 'priority', '3'],
     append: () => ['append', ID, 'Notes', '- x'],
     'check-box': () => ['check-box', ID, '1'],

@@ -31,7 +31,7 @@ function fixture(t, { via = "none", mark = "x", rootName } = {}) {
   const source = path.join(root, from)
   const destination = path.join(root, to)
   const card = [
-    "---", `trdd-id: ${id}`, "title: Synthetic archive", "column: dev", "status: tasked",
+    "---", `trdd-id: ${id}`, "title: Synthetic archive", "column: ai_review", "status: tasked",
     "created: 2026-07-01T12:00:00+0000", "updated: 2026-07-01T12:00:00+0000",
     `current-owner: ${actor}`, `created-by: ${actor}`, `assignee: ${actor}`,
     "task-type: bugfix", "min-approval-requirement: none", `release-via: ${via}`,
@@ -135,8 +135,8 @@ for (const [verb, argv] of routes) {
   test(`TRDD-90E6EL3J: ${verb} no-stage refuses an unresolved blocker`, t => {
     const f = fixture(t)
     const blocked = fs.readFileSync(f.source, "utf8")
-      .replace("column: dev\n", "column: blocked\n")
-      .replace("blocked-by: []\n", "blocked-by: [GATE0001]\npre-block-column: dev\n")
+      .replace("column: ai_review\n", "column: blocked\n")
+      .replace("blocked-by: []\n", "blocked-by: [GATE0001]\npre-block-column: ai_review\n")
     assert.match(blocked, /^column: blocked$/m)
     assert.match(blocked, /^blocked-by: \[GATE0001\]$/m)
     fs.writeFileSync(f.source, blocked)

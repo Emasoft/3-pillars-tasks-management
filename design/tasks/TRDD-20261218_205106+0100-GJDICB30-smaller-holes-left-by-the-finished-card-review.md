@@ -4,7 +4,7 @@ title: smaller holes left by the finished-card review
 column: todo
 status: tasked
 created: 2026-12-18T20:51:06+0100
-updated: 2026-12-24T11:19:27+0100
+updated: 2026-12-25T03:47:24+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -57,6 +57,8 @@ From the review of TRDD-XTWFDBEX, reproduced there and below its blocking bar. (
 - 2026-12-20 gap 5 move, probed now: scratch corpus under /tmp (own design folder, no PRRD), one OPEN card whose first line is a damaged fence ('-- -'), header fields otherwise normal and column todo, and a finished example in the body (a line 'column: complete' between two --- lines). trddgrep move <id> dev: first try exit 2 because the approver named another project ('use main-agent@design'); second try with that approver exit 2, message 'trddgrep: could not run — cannot set a frontmatter field: the document does not open with a --- fence'. The file was not changed (first lines read back identical; whole-file diff not run). So move refuses a damaged-opening card with a clear reason, as set/append/check-box do; no frozen-versus-open mix-up appeared here because the card stays open and unparseable. Limit: one shape of damage ('-- -'), one target column. Output files /tmp/3p-staff/g5-move.txt and g5-move2.txt (scratch).
 - 2026-12-20 correction of the gap 5 move note above: the byte compare it lacked is done. A copy of the probe card taken before a third move run, then cmp after it: exit 0, the whole file is byte-identical (move exit 2 again). The refusal text came from the second try (approver name accepted); the first try only exercised the approver-name check. The earlier line comparing move with set, append and check-box rests on earlier probes of those verbs, not on this run; this run covers move alone, one damage shape (a '-- -' opening), one target column (dev).
 - 2026-12-24: `edit` of a finished TRDD whose header is not closed is refused with the advice to pass --no-bump, and with it the edit is refused too, for the right reason. The first message should give that reason at once.
+- 2026-12-25: the misleading first message of 2026-12-24 (gap 8 for finished cards) is fixed on the project branch (98766955), for the release after 0.3.0. Reproduced first: on a finished card with a blank first line edit advised --no-bump, and with it refused the edit for the real reason. Now the gate judges the edit before the stamp of updated: may complain, so the real reason comes at once on finished and on archived cards, and an open card keeps the advice, because there --no-bump works. tests/frozen-card-writes.test.mjs holds the three cases; both tests fail on the build of 82be9155. Not run on that build yet: the other test files that edit cards, the PRRD or specs, which share the write path.
+- 2026-12-25: the 29 test files that edit TRDDs, the PRRD or specs ran on the final build: 899 of 900 pass, and one that does almost no work passed its limit of 10 s on the loaded machine; the whole suite passes on Linux and macOS (pull request 71).
 
 ## Approval log
 

@@ -114,6 +114,26 @@ export function pulseLevels() {
   return Array.from({ length: steps + 1 }, (_, i) => glowAt((i / steps) * RECENT_MS) * (i % 2 ? 0.35 : 1))
 }
 
+// ---- halo ----
+
+/** How long the halo of a changed card lasts. */
+export const HALO_MS = 60 * 60 * 1000
+const MINUTE = 60 * 1000
+const HALO_STEPS = 40
+const between = (from, to, share) => from + (to - from) * share
+
+/**
+ * The halo of a card at an age, or null when it is over. The strength falls fast at first and slowly later: 1 at once, about a half after six
+ * minutes, a quarter after twenty. It moves in steps, because each new shadow has to be painted. The hue goes from cyan over blue to purple: it
+ * cools, and never comes near the red that says blocked. The pulse gets slower and shallower.
+ */
+export function haloAt(age) {
+  const past = Math.max(0, age)
+  if (past >= HALO_MS) return null
+  const strength = Math.ceil((1 - Math.log1p(past / MINUTE) / Math.log1p(HALO_MS / MINUTE)) * HALO_STEPS) / HALO_STEPS
+  return { strength, hue: Math.round(between(310, 195, strength)), period: Math.round(between(6000, 2600, strength)), low: between(0.85, 0.35, strength) }
+}
+
 // ---- words ----
 
 export const words = (text) => text.match(/\s+|\S+/g) ?? []

@@ -112,7 +112,7 @@ test('move --clear-blocker of a blocked card with no pre-block-column changes on
   const id = 'QZNOPBC1'
   writeCard(id, 'tasks', 'blocked', `[${SUCCESSOR}]`, null)
   const before = frontmatterMap(locate(id).file)
-  const r = cli(['move', id, 'todo', '--clear-blocker', '--reason', 'probe'])
+  const r = cli(['move', id, 'backburner', '--clear-blocker', '--reason', 'probe'])
   assert.equal(r.status, 0, `${id}: ${r.stdout}${r.stderr}`)
   const found = locate(id)
   assert.equal(found?.zone, 'tasks', `${id}: card not in tasks/`)

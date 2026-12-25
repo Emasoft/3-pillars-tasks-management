@@ -1,15 +1,17 @@
-/* global document, window, EventSource, ResizeObserver, requestAnimationFrame */
+/* global document, window, CSSStyleSheet, EventSource, ResizeObserver, requestAnimationFrame */
 
-import { admit, allOn, blockerCards, blockerProjects, createColours, createSwitches, firstBlocker, isOn, noneOn, RECENT_MS, toggleAll, toggleProject } from './logic.js'
-import { createGlow } from './glow.js'
+import { admit, allOn, blockerCards, blockerProjects, createColours, createSwitches, firstBlocker, isOn, noneOn, toggleAll, toggleProject } from './logic.js'
+import { createHalos } from './halo.js'
 import { createTips } from './tips.js'
 import { createViewer } from './viewer.js'
 
 const GLIDE_MS = 700
 const SLIDE_MS = 420
-const GLOW_MS = 1500
+const GLOW_MS = 2200
 // Between two updates of the board, once the cards of the first have landed. What comes meanwhile is shown as one.
 const PAUSE_MS = 300
+// In pixels; no card is lower. With it the first screen of a new board is found without measuring one.
+const LOWEST_CARD = 140
 // A card pushed again near its landing still needs a visible stretch to travel.
 const RETARGET_MIN_MS = 260
 const MAX_ANIMATED = 60
@@ -55,6 +57,8 @@ let everReported = false
 let scheduled = null
 let restUntil = 0
 let moveRank = 0
+/** The lanes of a new board whose cards below the first screen are still to come: { list, els }. */
+let below = []
 /** Newest first: { card, from, to, el }; more than are shown, so a filter still finds some. */
 let moves = []
 /** The cards selected by a click, and the elements coloured as their blockers. */
@@ -94,10 +98,23 @@ function assignColours(keys) {
   for (const key of [...keys].sort()) colourOf(key)
 }
 
+/** One rule for each colour, shared by all that have it. As a value of its own on each card it took Safari twice the time to show a large board. */
+const colourRules = new CSSStyleSheet()
+document.adoptedStyleSheets.push(colourRules)
+const colourNames = new Set()
+const colourNameOf = new WeakMap()
+
 function paint(el, project) {
   const { hue, tone } = colourOf(project.key)
-  el.style.setProperty('--hue', String(hue))
-  el.style.setProperty('--tone', String(tone))
+  const name = `colour-${hue}-${tone}`
+  if (!colourNames.has(name)) {
+    colourNames.add(name)
+    colourRules.insertRule(`.${name} { --hue: ${hue}; --tone: ${tone}; }`)
+  }
+  const old = colourNameOf.get(el)
+  if (old) el.classList.remove(old)
+  el.classList.add(name)
+  colourNameOf.set(el, name)
 }
 
 // ---- lanes and cards ----
@@ -164,7 +181,7 @@ function buildCard() {
   const [first, kind, title, name, dates] = el.children
   const [id, eye] = first.children
   const [scope, type] = kind.children
-  const parts = { id, type, eye, title, name, scope, created: dates.children[1], updated: dates.children[3], extra: null, halo: null }
+  const parts = { id, type, eye, title, name, scope, created: dates.children[1], updated: dates.children[3], extra: null }
   return { el, parts, lane: null, card: null, rank: 0, movedAt: 0, shown: false }
 }
 
@@ -534,7 +551,7 @@ function plan() {
       if (!view) continue
       views.delete(k)
       picked.delete(k)
-      halos.remove(view)
+      halos.drop(view.el)
       if (view.shown) {
         work.leaving.push({ view })
         work.lanes.add(view.lane)
@@ -621,6 +638,7 @@ function refreshBlocked() {
 function flush() {
   scheduled = null
   if (!shownColumns) return
+  addBelow(true)
   const groups = listProjects()
   assignColours(groups.keys())
   admit(switches, groups.keys())
@@ -686,6 +704,18 @@ function refilter() {
   schedule(true)
 }
 
+/** Runs the work once, after the page was drawn. A hidden page draws nothing, so there it runs when the page is looked at. */
+function afterDrawing(work) {
+  const drawn = () => setTimeout(work)
+  requestAnimationFrame(drawn)
+}
+
+/** Adds the cards below the first screen: a lane at a time, so that the page answers in between, or all, before cards are moved or measured. */
+function addBelow(all = false) {
+  for (const { list, els } of below.splice(0, all ? below.length : 1)) list.append(...els)
+  if (below.length) setTimeout(addBelow)
+}
+
 function firstPaint(data) {
   haltAll()
   halos.clear()
@@ -707,7 +737,14 @@ function firstPaint(data) {
     if (!byLane.has(view.lane)) byLane.set(view.lane, [])
     byLane.get(view.lane).push(view)
   }
-  for (const [lane, list] of byLane) lanes.get(lane).list.append(...list.sort(compare).map((view) => view.el))
+  below = []
+  const screen = Math.ceil(window.innerHeight / LOWEST_CARD)
+  for (const [lane, list] of byLane) {
+    const els = list.sort(compare).map((view) => view.el)
+    lanes.get(lane).list.append(...els.slice(0, screen))
+    if (els.length > screen) below.push({ list: lanes.get(lane).list, els: els.slice(screen) })
+  }
+  afterDrawing(addBelow)
   tickCounts(false)
   renderProjects(groups)
   renderMoves()
@@ -715,40 +752,9 @@ function firstPaint(data) {
   if (viewer.key()) viewer.sync(model.get(viewer.key()))
 }
 
-// ---- the glow of recent changes ----
+// ---- the halo of recent changes ----
 
-const halos = (() => {
-  const slow = createGlow({ calm, frame: (level) => ({ opacity: level.toFixed(3) }), onEnd: (el) => {
-    el.parentElement?.classList.remove('warm')
-    el.remove()
-  } })
-  const remove = (view) => {
-    const { halo } = view.parts
-    if (!halo) return
-    slow.remove(halo)
-    halo.remove()
-    view.el.classList.remove('warm')
-    view.parts.halo = null
-  }
-  const refresh = () => {
-    const now = Date.now()
-    for (const view of views.values()) {
-      const at = Math.max(view.card.changed || 0, view.movedAt)
-      if (!view.shown || now - at >= RECENT_MS) {
-        remove(view)
-        continue
-      }
-      if (!view.parts.halo) {
-        view.parts.halo = make('span', 'halo')
-        view.el.append(view.parts.halo)
-        view.el.classList.add('warm')
-      }
-      slow.add(view.parts.halo, at)
-    }
-    slow.refresh()
-  }
-  return { remove, refresh, clear: slow.clear }
-})()
+const halos = createHalos({ calm, make, recent: () => [...views.values()].filter((view) => view.shown).map((view) => ({ el: view.el, at: Math.max(view.card.changed || 0, view.movedAt) })) })
 
 // ---- the reader ----
 

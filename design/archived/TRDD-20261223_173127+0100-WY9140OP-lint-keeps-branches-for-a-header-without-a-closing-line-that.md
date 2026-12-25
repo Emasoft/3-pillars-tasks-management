@@ -1,10 +1,10 @@
 ---
 trdd-id: WY9140OP
 title: lint keeps branches for a header without a closing line that the reader now refuses
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T17:31:27+0100
-updated: 2026-12-24T00:40:09+0100
+updated: 2026-12-24T21:57:16+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: refactor
@@ -39,7 +39,10 @@ Since TRDD-BIARK6KN (R6) the reader refuses a TRDD whose header has no closing l
 ## Evidence
 
 - 2026-12-23: the dead branch and its helper are gone, and with them one more read of the file for each finding. Lint now promises the repair for a TRDD with no header, and fix writes `status:` into the header it builds: tests/write-verbs-parse-error.test.mjs. The comment in the fixer says why nothing is written when the closing line is missing. 341 tests of the files that use these rules pass.
+- 2026-12-24: released in 0.3.0. The full suite with its tests passed twice in the publish run of 0.3.0, and the push went through.
 
 ## Approval log
 
 - 2026-12-23T17:31:27+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T21:57:05+0100 — column → ai_review. The work was done before the release; the evidence was read again by the main agent.
+- 2026-12-24T21:57:16+0100 — COMPLETE by main-agent@3-pillars-tasks-management. Released in 0.3.0.

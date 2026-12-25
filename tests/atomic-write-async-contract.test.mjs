@@ -11,11 +11,12 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 // WHY every test carries it: node --test has no default timeout. A regression that turns the
 // EEXIST-only retry into an unconditional one spins, and without a bound it hangs with NO named
 // culprit. MEASURED against that mutant: the two tests that hit the spin report
-// "test timed out after 10000ms" and their names appear in the TAP output, instead of an
+// "test timed out after <the bound>ms" and their names appear in the TAP output, instead of an
 // infrastructure timeout naming nothing. The bound does NOT make the process exit — the abandoned
 // loop keeps the event loop alive, so an outer kill is still needed. It turns a silent hang into a
 // named red, which is the whole claim; do not read it as a hang guard.
-const TIMEOUT = 10_000
+// 60 s and not 10: on a loaded machine a test that does almost no work took 31 s (2026-12-25). The bound only names a loop without end.
+const TIMEOUT = 60_000
 
 function withWriter(check) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "atomic-write-async-"))

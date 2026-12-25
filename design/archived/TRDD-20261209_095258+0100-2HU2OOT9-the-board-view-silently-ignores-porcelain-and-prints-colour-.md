@@ -1,10 +1,10 @@
 ---
 trdd-id: 2HU2OOT9
 title: the board view silently ignores --porcelain and prints colour codes into a file
-column: blocked
-status: tasked
+column: complete
+status: archived
 created: 2026-12-09T09:52:58+0100
-updated: 2026-12-23T07:10:36+0100
+updated: 2026-12-25T04:16:11+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,8 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-09T09:52:58+0100
-blocked-by: [TRDD-KBT7IQCT]
-pre-block-column: backburner
+blocked-by: []
 depends-on: [TRDD-KBT7IQCT]
 ---
 
@@ -34,7 +33,18 @@ Tracks GitHub issue 57 (Emasoft/3-pillars-tasks-management), opened 2026-12-07 b
 2026-12-18 launcher defects filed as Emasoft/ai-maestro issue 192.
 2026-12-18 correction: the released 0.2.4 plugin does write colour codes on a redirected plain board; fixed by commit 946520a, held by tests/trddgrep-no-color.test.mjs. Launcher symptom is on ai-maestro issue 191 (192 closed as its duplicate). Only closing issue 57 after the release remains.
 
+## Acceptance
+
+- [x] the board writes no colour codes into a file, and with --porcelain it prints one record with TAB fields for each TRDD; held by tests
+- [x] issue 57 is answered and closed
+
+## Evidence
+
+- 2026-12-25, installed 0.3.0: the board of this project written into a file has no line with a colour code, and --porcelain gives 768 rows of five fields. tests/trddgrep-no-color.test.mjs and tests/janitor-contracts.test.mjs hold both.
+
 ## Approval log
 
 - 2026-12-09T09:52:58+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-18T08:28:21+0100 — column → blocked. blocked-by set: a card waiting on others sits in blocked (golden rule 83, TRDD-8SX41SOY).
+- 2026-12-25T04:15:37+0100 — column → backburner. TRDD-KBT7IQCT changed; blocked-by is now [].
+- 2026-12-25T04:16:11+0100 — COMPLETE by main-agent@3-pillars-tasks-management. the work was done and released in 0.3.0 while this TRDD stood in blocked. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).

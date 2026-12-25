@@ -31,6 +31,7 @@ import { DISPLACED_REFUSAL, STRAY_REFUSAL, LOST_REFUSAL, UNOPENED_REFUSAL, isFen
 import { updatedValueRefusal, validateTrddFieldEdits } from './trdd-edit-guard'
 import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, statusForZone, DEFINITIVE_COLUMNS, FIELD_KEY_GRAMMAR, findUnsafeText, parseSupersededById, refValues, splitFlowList, supersededByFlowList, supersededByListRefusal } from './trdd-vocabulary'
 import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedRepairable, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, restorableColumn, TRDD_ID_REFUSAL } from './pillar/trdd-candidate'
+import { orderBreach } from './column-order'
 import { OBSOLETE_BOX_FORM, acceptanceBoxes, countAcceptanceBoxes, hasAcceptanceHeading } from './trdd-body'
 import { DEPENDENCY_FORMS, blockedByWriteRefusal, declaresDependencies, dependencyEdits, dependencyList, idList, dependencyValue, dependenciesFromBlockedBy, openDependencies, type Dependency } from './trdd-dependencies'
 import { keyPhraseRefusal, keyPhrasesValue } from './trdd-key-phrases'
@@ -1295,7 +1296,8 @@ function minApprovalSuffix(fm: Record<string, unknown>): string {
  * constant is the store's own use of the same rule, and the two are kept in step by
  * the test that asserts the approval record is never written on a pending column.
  */
-const PENDING_COLUMNS: ReadonlySet<string> = new Set(['proposal', 'superseded'])
+// `cancelled` (TRDD-1D8GNEJM): who cancels work rules against it. Written as an approval, the archive would keep it for good.
+const PENDING_COLUMNS: ReadonlySet<string> = new Set(['proposal', 'superseded', 'cancelled'])
 
 /**
  * THE APPROVAL RECORD, when a transition NAMES an approver (ai-maestro#181).
@@ -1591,6 +1593,8 @@ export function advanceColumn(
     note?: string
     approver?: string
     clearBlocker?: boolean
+    /** Move it although that breaks the order of the columns; needs a reason, and the Approval log names what was skipped (TRDD-KU91EW63). */
+    allowSkip?: boolean
     /**
      * THE APPROVAL RECORD TO WRITE, when a judge was NAMED (ai-maestro#181).
      *
@@ -1729,6 +1733,8 @@ function advanceColumnOnly(
   if (derivedRefusal) return { ok: false, status: 409, error: derivedRefusal }
   const pathRefusal = DEFINITIVE_COLUMNS.has(column) ? homePathGateRefusal(trdd, opts.note) : null
   if (pathRefusal) return { ok: false, status: 409, error: pathRefusal }
+  const order = orderGate(trdd, column, opts.allowSkip, opts.note)
+  if ('refusal' in order) return order.refusal
   // TRDD-1G8FBSKZ: entering `blocked` must be EARNED — 3P-KAN-06 makes `blocked-by`
   // non-empty <=> `column: blocked`, and the move-in side enforced nothing, so a
   // card could park with `blocked-by: []` and no restore point (measured: committed
@@ -1847,13 +1853,12 @@ function advanceColumnOnly(
   // verb of this plugin writes one any more (TRDD-CEZSHEZI), so a token still on a card is a leftover of an earlier
   // move; kept after this move it would read as a stale proof.
   content = removeFrontmatterField(content, 'verdict-token')
-  if (opts.note || opts.approver) {
-    const who = opts.approver ? ` by ${opts.approver}` : ''
-    content = appendApprovalLog(
-      content,
-      `- ${opts.iso} — column → ${column}${who}.${reasonTail(opts.note ?? '')}${clearNote}`,
-    )
-  }
+  // Every move is logged, with or without a reason (TRDD-KU91EW63): without the line nothing shows when a TRDD changed its column.
+  const who = opts.approver ? ` by ${opts.approver}` : ''
+  content = appendApprovalLog(
+    content,
+    `- ${opts.iso} — column → ${column}${who}.${reasonTail(opts.note ?? '')}${clearNote}${order.log}`,
+  )
   // THE HEADER GUARD (TRDD-BIARK6KN): the pairs listed here are exactly what this verb wrote above, never caller-chosen keys.
   const writes: Array<[string, string | null]> = [['column', column], ...approvalEdits, ['verdict-token', null]]
   if (setPreBlockColumn) writes.push(['pre-block-column', setPreBlockColumn])
@@ -2061,6 +2066,22 @@ async function derivedLinkGateRefusal(designDir: string, trdd: ParsedTrdd, colum
   if (claimers.length !== 1) return null
   if (normalizeTrddRef(String(trdd.frontmatter?.['parent-trdd'] ?? '')) !== claimers[0]) return null
   return `${cannot} — TRDD-${claimers[0]} lists it in its eht:/npt: but it does not declare derived: true, and an archived card cannot be changed: the doctor's DERIVED-FLAG-MISSING could then be cleared only on open cards, by taking it out of the lists of TRDD-${claimers[0]}, which loses the link, or by a second card that lists it too, which names a parent it does not have (issue 48). Run \`${toolCommand('trddgrep')} fix ${trdd.id}\` first, then move`
+}
+
+/**
+ * THE ORDER GATE (issue 50, TRDD-KU91EW63): refuses a move that skips columns, before any write. It runs after the other gates, so that their
+ * messages, which name open work, come first. `log` is the text for the Approval log when `--allow-skip` lets such a move through.
+ */
+function orderGate(trdd: ParsedTrdd, column: string, allowSkip: boolean | undefined, reason: string | undefined): { refusal: TrddResult } | { log: string } {
+  if (allowSkip && !reason?.trim()) {
+    return { refusal: { ok: false, status: 400, error: '--allow-skip needs --reason <why the columns are skipped>' } }
+  }
+  // A file without a header has no column either: the write below refuses it for the true cause.
+  const headerless = Object.keys(trdd.frontmatter ?? {}).length === 0
+  const breach = column === trdd.column || headerless ? null : orderBreach(trdd.column ?? '', column, trdd.frontmatter ?? {})
+  if (!breach) return { log: '' }
+  if (allowSkip) return { log: ` ${breach.log} (--allow-skip).` }
+  return { refusal: { ok: false, status: 409, error: `${trdd.id} cannot move from '${trdd.column || 'no column'}' to '${column}': ${breach.why}. ${breach.instead}, or pass --allow-skip with --reason <why>` } }
 }
 
 /** A home folder path; group 1 or 2 is the account. A placeholder in angle brackets or an env variable does not match. */
@@ -2695,6 +2716,8 @@ export function archiveTrdd(
     supersededBy?: string
     iso: string
     clearBlocker?: boolean
+    /** Move it although that breaks the order of the columns; needs a reason, and the Approval log names what was skipped (TRDD-KU91EW63). */
+    allowSkip?: boolean
     worktreeOnly?: 'move' | 'archive'
     /**
      * THE APPROVAL RECORD TO WRITE, when a judge was NAMED (ai-maestro#181).
@@ -2828,6 +2851,9 @@ const stillOpen = refs.filter((ref) => {
   // Every card entering archived/ is judged, whatever column it keeps (a failed card archived as-is too).
   const archivePathRefusal = homePathGateRefusal(trdd, opts.reason)
   if (archivePathRefusal) return { ok: false, status: 409, error: archivePathRefusal }
+  // Archived as it is, the TRDD keeps its column, so there is no move to judge.
+  const order = orderGate(trdd, finalColumn, opts.allowSkip, opts.reason)
+  if ('refusal' in order) return order.refusal
   // THE SOLE-CLAIM ARCHIVE GUARD (TRDD-7V7UDHSD): refused before any byte is written, like the derived gate above.
   // See soleClaimArchiveRefusal for the WHY.
   const soleClaimRefusal = await soleClaimArchiveRefusal(designDir, trdd)
@@ -2885,7 +2911,7 @@ const stillOpen = refs.filter((ref) => {
   const logLine = opts.state
       // WHY (TRDD-CFNN5M55): the old default "archived → <state>" read as a column transition FROM
       // 'archived'; the card's previous column is trdd.column, so name it explicitly; an absent column prints 'none'.
-      ? `- ${opts.iso} — ${opts.state.toUpperCase()} by ${opts.approver}.${reasonTail(opts.reason ?? `archived as ${opts.state} (from column ${trdd.column || 'none'})`)}${clearNote}`
+      ? `- ${opts.iso} — ${opts.state.toUpperCase()} by ${opts.approver}.${reasonTail(opts.reason ?? `archived as ${opts.state} (from column ${trdd.column || 'none'})`)}${clearNote}${order.log}`
       : `- ${opts.iso} — ARCHIVED (column kept: ${finalColumn}) by ${opts.approver}.${reasonTail(opts.reason ?? 'archived as-is — definitive')}`
   // THE HEADER GUARD (TRDD-BIARK6KN) judges the rendered card BEFORE any move, for both routes: a refusal after moveZone would leave the card moved.
   const source = fs.readFileSync(trdd.filePath, 'utf-8')

@@ -2896,7 +2896,7 @@ var require_dumper = __commonJS({
       var hasFoldableLine = false;
       var shouldTrackWidth = lineWidth !== -1;
       var previousLineBreak = -1;
-      var plain = isPlainSafeFirst(string.charCodeAt(0)) && !isWhitespace(string.charCodeAt(string.length - 1));
+      var plain2 = isPlainSafeFirst(string.charCodeAt(0)) && !isWhitespace(string.charCodeAt(string.length - 1));
       if (singleLineOnly) {
         for (i = 0; i < string.length; i++) {
           char = string.charCodeAt(i);
@@ -2904,7 +2904,7 @@ var require_dumper = __commonJS({
             return STYLE_DOUBLE;
           }
           prev_char = i > 0 ? string.charCodeAt(i - 1) : null;
-          plain = plain && isPlainSafe(char, prev_char);
+          plain2 = plain2 && isPlainSafe(char, prev_char);
         }
       } else {
         for (i = 0; i < string.length; i++) {
@@ -2920,12 +2920,12 @@ var require_dumper = __commonJS({
             return STYLE_DOUBLE;
           }
           prev_char = i > 0 ? string.charCodeAt(i - 1) : null;
-          plain = plain && isPlainSafe(char, prev_char);
+          plain2 = plain2 && isPlainSafe(char, prev_char);
         }
         hasFoldableLine = hasFoldableLine || shouldTrackWidth && (i - previousLineBreak - 1 > lineWidth && string[previousLineBreak + 1] !== " ");
       }
       if (!hasLineBreak && !hasFoldableLine) {
-        return plain && !testAmbiguousType(string) ? STYLE_PLAIN : STYLE_SINGLE;
+        return plain2 && !testAmbiguousType(string) ? STYLE_PLAIN : STYLE_SINGLE;
       }
       if (indentPerLevel > 9 && needIndentIndicator(string)) {
         return STYLE_DOUBLE;
@@ -3821,10 +3821,10 @@ function isFenceRefusal(message2) {
   return typeof message2 === "string" && message2.startsWith(FENCE_REFUSAL);
 }
 function refuseLanguageFence(raw, filePath) {
-  const text = raw.charCodeAt(0) === 65279 ? raw.slice(1) : raw;
-  if (!text.startsWith("---") || text.charAt(3) === "-") return;
-  const eol = text.search(/\r?\n/);
-  const rest2 = text.slice(3, eol < 0 ? void 0 : eol).replace(/[ \t\r]+$/, "");
+  const text2 = raw.charCodeAt(0) === 65279 ? raw.slice(1) : raw;
+  if (!text2.startsWith("---") || text2.charAt(3) === "-") return;
+  const eol = text2.search(/\r?\n/);
+  const rest2 = text2.slice(3, eol < 0 ? void 0 : eol).replace(/[ \t\r]+$/, "");
   if (rest2 === "") return;
   const language = rest2.replace(UNPRINTABLE, "").trim();
   throw new Error(`${FENCE_REFUSAL} (${language}); only a bare --- is allowed \u2014 ${filePath.replace(UNPRINTABLE, "")}`);
@@ -3845,15 +3845,15 @@ function headerTitle(title) {
 function strayClosing(lines) {
   const close = lines.findIndex((l, i) => i > 0 && l.startsWith("---"));
   if (close < 0 || !isFenceLine(lines[close])) return -1;
-  const text = lines.findIndex((l, i) => i > close && TEXT_START.test(l));
-  const below = lines.slice(close + 1, text < 0 ? void 0 : text);
+  const text2 = lines.findIndex((l, i) => i > close && TEXT_START.test(l));
+  const below = lines.slice(close + 1, text2 < 0 ? void 0 : text2);
   const next = below.map(isFenceLine).lastIndexOf(true);
   return next >= 0 && below.slice(0, next).some((l) => CARD_LINE.test(l)) ? close : -1;
 }
 function linesAbove(lines, filePath) {
   if (isFenceLine(lines[0])) return 0;
   const name = path4.basename(filePath).toLowerCase();
-  const text = lines.findIndex((l) => TEXT_START.test(l));
+  const text2 = lines.findIndex((l) => TEXT_START.test(l));
   const at2 = lines.findIndex((l, i) => {
     if (!isFenceLine(l)) return false;
     const block = lines.slice(i + 1);
@@ -3861,7 +3861,7 @@ function linesAbove(lines, filePath) {
     const rows = end < 0 ? block : block.slice(0, end);
     const id = rows.map((r) => /^["']?trdd-id["']?\s*:\s*["']?([A-Za-z0-9]{8})/.exec(r)?.[1].toLowerCase()).find((x) => x !== void 0);
     if (id !== void 0 && name.includes(`-${id}`)) return true;
-    if (text >= 0 && i > text) return false;
+    if (text2 >= 0 && i > text2) return false;
     const start = rows.findIndex((r) => TEXT_START.test(r));
     const fields = start < 0 ? rows : rows.slice(0, start);
     return id !== void 0 || name.startsWith("trdd-") && (fields.some((r) => CARD_LINE.test(r)) || strayClosing(lines.slice(i)) >= 0);
@@ -3870,8 +3870,8 @@ function linesAbove(lines, filePath) {
 }
 function unopenedAt(lines) {
   const field = lines.findIndex((l) => CARD_LINE.test(l));
-  const text = lines.findIndex((l) => TEXT_START.test(l));
-  return text < 0 || field < text ? field : -1;
+  const text2 = lines.findIndex((l) => TEXT_START.test(l));
+  return text2 < 0 || field < text2 ? field : -1;
 }
 function mendHeader(document, filePath) {
   const above = linesAbove(document, filePath);
@@ -3888,8 +3888,8 @@ function mendHeader(document, filePath) {
     }
     const close = lines.findIndex((l, i) => i > 0 && l.startsWith("---"));
     if (close < 0 || lines.slice(0, close).some((l, i) => i > 0 && lines[i - 1].trim() === "" && /^#{1,6}\s/.test(l))) lost = "closing";
-    const text = lines.findIndex((l, i) => i > close && TEXT_START.test(l));
-    if (close > 0 && isFenceLine(lines[close]) && lines.slice(close + 1, text < 0 ? void 0 : text).some((l) => CARD_LINE.test(l))) {
+    const text2 = lines.findIndex((l, i) => i > close && TEXT_START.test(l));
+    if (close > 0 && isFenceLine(lines[close]) && lines.slice(close + 1, text2 < 0 ? void 0 : text2).some((l) => CARD_LINE.test(l))) {
       if (stray < 0) stray = above + close;
       lines[close] = "";
       lost = "closing";
@@ -3902,8 +3902,8 @@ function refuseDamagedHeader(raw, filePath) {
   const closed = /^---[ \t\r]*\n(?:(?!---)[^]*?\n)?---/.exec(bare);
   if (closed && !/\n[^\S\n]*\n#{1,6}\s/.test(closed[0])) {
     const below = bare.slice(closed[0].length);
-    const text = below.search(/^(?:#{1,6}\s| {0,3}(?:`{3}|~{3}))/m);
-    const between = (text < 0 ? below : below.slice(0, text)).replace(/^[^\n]*/, "");
+    const text2 = below.search(/^(?:#{1,6}\s| {0,3}(?:`{3}|~{3}))/m);
+    const between = (text2 < 0 ? below : below.slice(0, text2)).replace(/^[^\n]*/, "");
     if (!/^---[ \t\r]*$/m.test(between) && !CARD_LINE_IN.test(between)) return;
   }
   const { above, stray, lost, lines } = mendHeader(raw.split("\n"), filePath);
@@ -3933,9 +3933,9 @@ function parseFrontmatterUntyped(raw, filePath) {
   if (typeof data !== "object" || Array.isArray(data)) throw new Error(`frontmatter is not a mapping \u2014 ${filePath.replace(UNPRINTABLE, "")}`);
   return data;
 }
-function yamlFragmentParses(text) {
+function yamlFragmentParses(text2) {
   try {
-    yaml.safeLoad(text, { schema: yaml.FAILSAFE_SCHEMA });
+    yaml.safeLoad(text2, { schema: yaml.FAILSAFE_SCHEMA });
     return true;
   } catch {
     return false;
@@ -4207,11 +4207,11 @@ function splitFlowList(raw) {
 }
 function decisionBlockerViolation(field, raw) {
   if (field !== "blocked-by") return null;
-  for (const entry2 of splitFlowList(raw)) {
-    if (!isDecisionBlocker(entry2)) continue;
-    const who = parseDecisionBlocker(entry2)?.who ?? "";
+  for (const entry3 of splitFlowList(raw)) {
+    if (!isDecisionBlocker(entry3)) continue;
+    const who = parseDecisionBlocker(entry3)?.who ?? "";
     if (who === "") {
-      return `"${field}" carries a MALFORMED decision ref (${JSON.stringify(entry2)}) \u2014 no text after the colon, so it names nobody. Write \`decision:<who>\` (who owes the decision). A decision never auto-clears, so a malformed one leaves the card blocked forever`;
+      return `"${field}" carries a MALFORMED decision ref (${JSON.stringify(entry3)}) \u2014 no text after the colon, so it names nobody. Write \`decision:<who>\` (who owes the decision). A decision never auto-clears, so a malformed one leaves the card blocked forever`;
     }
   }
   return null;
@@ -4221,7 +4221,7 @@ function blockedWithoutBlockerViolation(column, blockedByRaw) {
   return '"blocked-by" would be empty while column is "blocked" \u2014 a blocked card must name its blocker. To unblock it, use `trddgrep move <id> <col> --clear-blocker`, which clears blocked-by and moves the card out of blocked in one transition';
 }
 function addsUnsafeText(prev, next) {
-  const refusedIn = (text) => text.replace(/\r\n/g, "\n").match(DOCUMENT_REFUSED) ?? [];
+  const refusedIn = (text2) => text2.replace(/\r\n/g, "\n").match(DOCUMENT_REFUSED) ?? [];
   if (prev.includes("\n") && !prev.includes("\r\n") && next.includes("\r\n")) return "a line break";
   const left = /* @__PURE__ */ new Map();
   for (const c of refusedIn(prev)) left.set(c, (left.get(c) ?? 0) + 1);
@@ -4257,10 +4257,10 @@ function parseSupersededById(raw) {
   return { ok: true, id: id.toUpperCase() };
 }
 function supersededByListRefusal(raw) {
-  const text = raw.trim();
-  const opens = text.startsWith("[");
-  if (opens !== text.endsWith("]")) return "refusing superseded-by: the brackets are not balanced";
-  const inner = (opens ? text.slice(1, -1) : text).trim();
+  const text2 = raw.trim();
+  const opens = text2.startsWith("[");
+  if (opens !== text2.endsWith("]")) return "refusing superseded-by: the brackets are not balanced";
+  const inner = (opens ? text2.slice(1, -1) : text2).trim();
   if (inner === "") return "refusing superseded-by: it is empty";
   for (const part of inner.split(",").map((p) => p.trim())) {
     const m = /^(TRDD-)?([A-Za-z0-9]{8})$/.exec(part);
@@ -4452,11 +4452,11 @@ function bodyWithAcceptanceChecklist(body, input, designDivider) {
   if (items.length === 0 || items.some((line) => !/^[-*] \[ \][ \t]+\S[^\r\n]*$/.test(line))) {
     throw new Error("--acceptance needs unchecked Markdown checklist items, one per line");
   }
-  const text = body?.trim() ?? "";
-  if (hasAcceptanceHeading("\n" + text)) {
+  const text2 = body?.trim() ?? "";
+  if (hasAcceptanceHeading("\n" + text2)) {
     throw new Error("--acceptance cannot be combined with an Acceptance heading in --body");
   }
-  const lines = text.split("\n");
+  const lines = text2.split("\n");
   const fenced = fencedLines(lines, 0);
   const boundary = lines.findIndex((line, i) => !fenced[i] && (/^## Approval log[ \t]*\r?$/.test(line) || line.trim() === designDivider));
   const end = boundary === -1 ? lines.length : boundary;
@@ -4548,8 +4548,8 @@ function bareValue(raw) {
 function opensHeader(firstLine) {
   return firstLine?.replace(/^\uFEFF/, "").trimEnd() === "---";
 }
-function finishedColumnsIn(text, zone) {
-  const lines = text.split(/\r\n|\r|\n/);
+function finishedColumnsIn(text2, zone) {
+  const lines = text2.split(/\r\n|\r|\n/);
   const columnLine = /^\s*["']?column["']?\s*:(.*)$/;
   const clean = (raw) => bareValue(raw.replace(/^\s*([!&]\S*(\s+|$))+/, "")).replace(/^["']|["']$/g, "").trim();
   const values = [];
@@ -4566,8 +4566,8 @@ function repairableHeaderEnd(lines) {
   const end = lines.findIndex((l, i) => i > 0 && l.startsWith("---"));
   return end > 0 && !lines.slice(1, end).some((l) => l.startsWith("# ")) ? end : -1;
 }
-function finishedRepairable(text, zone) {
-  return zone !== "archived" && opensHeader(text.split(/\r\n|\r|\n/)[0] ?? "") && repairableHeaderEnd(text.split("\n")) > 0;
+function finishedRepairable(text2, zone) {
+  return zone !== "archived" && opensHeader(text2.split(/\r\n|\r|\n/)[0] ?? "") && repairableHeaderEnd(text2.split("\n")) > 0;
 }
 function columnSetRefusal() {
   return `refusing to set \`column:\` directly \u2014 a column change is half of a transition, and writing it without the zone \`git mv\` is how a card ends terminal in the OPEN zone. Use \`${toolCommand("trddgrep")} move <id> <column>\``;
@@ -4788,9 +4788,9 @@ var init_trdd_candidate = __esm({
 // src/lib/pillar/prrd-meta.ts
 function rawEntries(inside) {
   return inside.split(",").map((part) => {
-    const entry2 = part.trimStart();
-    const colon = entry2.indexOf(":");
-    return { key: entry2.slice(0, colon), value: entry2.slice(colon + 1) };
+    const entry3 = part.trimStart();
+    const colon = entry3.indexOf(":");
+    return { key: entry3.slice(0, colon), value: entry3.slice(colon + 1) };
   });
 }
 function splitMeta(line) {
@@ -4798,10 +4798,10 @@ function splitMeta(line) {
   if (!m) return null;
   const seen = /* @__PURE__ */ new Set();
   const entries2 = [];
-  for (const entry2 of rawEntries(m[1])) {
-    if (seen.has(entry2.key)) continue;
-    seen.add(entry2.key);
-    entries2.push(entry2);
+  for (const entry3 of rawEntries(m[1])) {
+    if (seen.has(entry3.key)) continue;
+    seen.add(entry3.key);
+    entries2.push(entry3);
   }
   return { body: line.slice(0, m.index), entries: entries2 };
 }
@@ -4888,7 +4888,7 @@ function setMetaKey(line, key, value) {
     return `${line.slice(0, line.length - ending.length)} {${key}:${value}}${ending}`;
   }
   const entries2 = rawEntries(m[1]);
-  const at2 = entries2.findIndex((entry2) => entry2.key === key);
+  const at2 = entries2.findIndex((entry3) => entry3.key === key);
   if (at2 < 0) {
     entries2.push({ key, value });
   } else {
@@ -4906,10 +4906,10 @@ function ruleData(line) {
   if (!m) throw new Error(`not a PRRD rule declaration line: ${JSON.stringify(line)}`);
   const [number, version] = m[2].split(".").map(Number);
   const afterId = stripMeta(line.slice(m[0].length)).trim();
-  const text = afterId.startsWith(PRRD_RULE_DASH) ? afterId.slice(PRRD_RULE_DASH.length).trimStart() : afterId;
+  const text2 = afterId.startsWith(PRRD_RULE_DASH) ? afterId.slice(PRRD_RULE_DASH.length).trimStart() : afterId;
   const meta = {};
   for (const { key, value } of splitMeta(line)?.entries ?? []) meta[key] = value;
-  return { tier: m[1] === "G" ? "golden" : "silver", number, version, text, meta };
+  return { tier: m[1] === "G" ? "golden" : "silver", number, version, text: text2, meta };
 }
 function parseMetaArg(raw) {
   const colon = raw.indexOf(":");
@@ -5377,6 +5377,84 @@ var init_trdd_edit_guard = __esm({
   }
 });
 
+// src/lib/column-transitions.json
+var column_transitions_default;
+var init_column_transitions = __esm({
+  "src/lib/column-transitions.json"() {
+    column_transitions_default = {
+      order: ["planned", "backburner", "approval", "design", "design_ai_review", "design_human_review", "todo", "verify_assumptions", "plan", "dispatch", "dev", "testing", "ai_review", "human_review", "complete"],
+      after_complete: {
+        publish: ["publish", "published"],
+        deploy: ["deploy", "live", "live_auditing"]
+      },
+      optional: {
+        planned: true,
+        backburner: { field: "approved", equals: "true" },
+        approval: { field: "approved", equals: "true" },
+        design_human_review: { field: "min-approval-requirement", equals: "none" },
+        human_review: { field: "review-requirements", lacks: "human-review" },
+        live_auditing: true
+      },
+      from_any: ["blocked", "failed", "superseded", "cancelled"],
+      return_to: { blocked: "pre-block-column", failed: "pre-fail-column" },
+      missing_record: "backburner",
+      aliases: { completed: "complete" }
+    };
+  }
+});
+
+// src/lib/column-order.ts
+function isOptional(column, fields) {
+  const rule = column_transitions_default.optional[column];
+  if (rule === void 0 || rule === true) return rule === true;
+  const value = fields[rule.field];
+  if (rule.equals !== void 0) return text(value) === rule.equals;
+  return !(Array.isArray(value) ? value : [value]).some((item) => text(item) === rule.lacks);
+}
+function orderBreach(from, to, fields) {
+  const target = plain(to);
+  const goal = EVERY_COLUMN.indexOf(target);
+  if (goal < 0) return null;
+  if (from === "proposal" || from === "refused") {
+    if (target === column_transitions_default.order[0]) return null;
+    return { why: "it is a proposal and not approved yet", instead: `Approve it first by a move to '${column_transitions_default.order[0]}'`, log: "It was a proposal, not approved" };
+  }
+  const recordField = entry(column_transitions_default.return_to, from);
+  const held = plain(recordField ? restorableColumn(fields[recordField]) : from);
+  const known = EVERY_COLUMN.includes(held);
+  const start = known ? held : column_transitions_default.missing_record;
+  const at2 = EVERY_COLUMN.indexOf(start);
+  if (goal <= at2) return null;
+  if (recordField || !known) {
+    const last = known ? `'${start}' is the last column it held before '${from}'` : recordField ? `no column that it held before '${from}' is recorded` : `'${from}' has no place in the order of the columns`;
+    return { why: last, instead: `Move it to '${start}' first, and go on from there`, log: `Went past '${start}': ${last}` };
+  }
+  const via = text(fields["release-via"]) || "none";
+  const path28 = [...column_transitions_default.order, ...entry(column_transitions_default.after_complete, via) ?? []];
+  if (!path28.includes(target)) {
+    const off = `'${to}' is not on its way, because release-via is ${via}`;
+    return { why: off, instead: "Set release-via first if it is wrong", log: `Left its way: ${off}` };
+  }
+  const skipped = path28.filter((column) => {
+    const place = EVERY_COLUMN.indexOf(column);
+    return place > at2 && place < goal && !isOptional(column, fields);
+  });
+  if (skipped.length === 0) return null;
+  const names = skipped.join(", ");
+  return { why: `it would skip ${names}`, instead: `Move it to '${skipped[0]}' first, and go on from there`, log: `Skipped ${names}` };
+}
+var text, entry, plain, EVERY_COLUMN;
+var init_column_order = __esm({
+  "src/lib/column-order.ts"() {
+    init_column_transitions();
+    init_trdd_candidate();
+    text = (value) => String(value ?? "").trim();
+    entry = (table, name) => Object.hasOwn(table, name) ? table[name] : void 0;
+    plain = (column) => entry(column_transitions_default.aliases, column) ?? column;
+    EVERY_COLUMN = [...column_transitions_default.order, ...column_transitions_default.after_complete.publish, ...column_transitions_default.after_complete.deploy];
+  }
+});
+
 // src/lib/trdd-key-phrases.ts
 var trdd_key_phrases_exports = {};
 __export(trdd_key_phrases_exports, {
@@ -5685,9 +5763,9 @@ function documentLockKeyFor(corpusRoot, kind, rec) {
 function resolveExistingMode(st) {
   return st.isFile() ? st.mode & 4095 : 420;
 }
-function splitLines(text) {
-  const trailingNewline = text.endsWith("\n");
-  const body = trailingNewline ? text.slice(0, -1) : text;
+function splitLines(text2) {
+  const trailingNewline = text2.endsWith("\n");
+  const body = trailingNewline ? text2.slice(0, -1) : text2;
   return { lines: body.split("\n"), trailingNewline };
 }
 async function replaceAtLines(filePath, edits, opts = {}) {
@@ -5756,7 +5834,13 @@ async function replaceAtLines(filePath, edits, opts = {}) {
       };
       const callerWholeLine = (e) => e.wholeLine === true && !e.expectBlank;
       for (const e of edits) if (callerWholeLine(e)) validateComparand(e);
-      const derived = opts.deriveEdits ? opts.deriveEdits({ lines, edits }) : [];
+      let deriveError;
+      let derived = [];
+      try {
+        derived = opts.deriveEdits?.({ lines, edits }) ?? [];
+      } catch (err) {
+        deriveError = err;
+      }
       const folded = /* @__PURE__ */ new Map();
       const added = [];
       for (const d of derived) {
@@ -5819,6 +5903,7 @@ async function replaceAtLines(filePath, edits, opts = {}) {
           { prevText: original, nextText: next }
         );
       }
+      if (deriveError !== void 0) throw deriveError;
       const didWrite = next !== original;
       if (didWrite) {
         await atomicWrite(filePath, next);
@@ -6040,7 +6125,7 @@ function headerOf(document, filePath) {
   const rows = [];
   if (f.open) {
     for (let i = 1; i < (f.writer < 0 ? lines.length : f.writer); i++) {
-      for (const text of lines[i].replace(/\r$/, "").split("\r")) rows.push({ text, line: above + i + 1 });
+      for (const text2 of lines[i].replace(/\r$/, "").split("\r")) rows.push({ text: text2, line: above + i + 1 });
     }
   }
   return { rows, diverged: above !== 0 || lost === "opening" || stray > 0 || f.open && f.reader !== f.writer, lost };
@@ -6099,9 +6184,9 @@ function lineShapeRefusal(prev, next) {
   const at2 = (bad.first ?? bad.rest[0]).line;
   return `the value at header line ${at2} would be spread over several lines; only a block scalar (| or >) or a list may span lines`;
 }
-function headerFields(text, filePath) {
-  const data = typed(text, filePath);
-  const header = headerOf(text, filePath);
+function headerFields(text2, filePath) {
+  const data = typed(text2, filePath);
+  const header = headerOf(text2, filePath);
   if (data !== null && !header.diverged) return data;
   const names = entries(header.rows).map((e) => e.key).filter((k) => k !== "");
   return Object.fromEntries(names.map((k) => [k, entryValue(header.rows, k, filePath)]));
@@ -6147,22 +6232,22 @@ function valueRows(rows, key, interior = false, filePath = "") {
 function guardedEntry(rows, key) {
   const all = entries(rows);
   const at2 = all.findIndex((x) => x.key === key && x.first !== null);
-  const entry2 = all[at2];
-  if (entry2?.first == null) return void 0;
-  return { entry: entry2, first: entry2.first, followed: at2 < all.length - 1 || entry2.rest.some((r) => /^[^ \t-]/.test(r.text)) };
+  const entry3 = all[at2];
+  if (entry3?.first == null) return void 0;
+  return { entry: entry3, first: entry3.first, followed: at2 < all.length - 1 || entry3.rest.some((r) => /^[^ \t-]/.test(r.text)) };
 }
-function readEntry(text, key, filePath, followed) {
+function readEntry(text2, key, filePath, followed) {
   const data = typed(`---
-${text}
+${text2}
 ${followed ? "x-header-guard-end: 0\n" : ""}---
 `, filePath);
   return data === null || !Object.hasOwn(data, key) ? UNREADABLE : data[key];
 }
 function entryValue(rows, key, filePath) {
-  const text = valueRows(rows, key, true, filePath);
+  const text2 = valueRows(rows, key, true, filePath);
   const found2 = guardedEntry(rows, key);
-  if (text === void 0 || found2 === void 0) return void 0;
-  return readEntry(text, key, filePath, found2.followed);
+  if (text2 === void 0 || found2 === void 0) return void 0;
+  return readEntry(text2, key, filePath, found2.followed);
 }
 function oneValue(rows, key) {
   const texts = entries(rows).filter((e) => e.key === key && e.first !== null).map((e) => [e.first, ...e.rest.filter((r) => /^[ \t]+\S|^-(?:[ \t]|$)/.test(r.text))].map((r) => r?.text).join("\n"));
@@ -6275,9 +6360,9 @@ import { constants } from "node:fs";
 import fs4 from "node:fs/promises";
 import path8 from "node:path";
 async function directory(dir) {
-  const entry2 = await stat3(dir);
-  if (!entry2.isDirectory()) throw new Error(`archive zone is not a physical directory: ${dir}`);
-  return entry2;
+  const entry3 = await stat3(dir);
+  if (!entry3.isDirectory()) throw new Error(`archive zone is not a physical directory: ${dir}`);
+  return entry3;
 }
 async function archiveWorktreeOnly(designDir2, filePath, render) {
   const relative = path8.relative(designDir2, filePath);
@@ -6689,13 +6774,13 @@ function gitBlobShas(repoRoot) {
   } catch {
     return out;
   }
-  for (const entry2 of raw.split("\0")) {
-    if (!entry2) continue;
-    const tab = entry2.indexOf("	");
+  for (const entry3 of raw.split("\0")) {
+    if (!entry3) continue;
+    const tab = entry3.indexOf("	");
     if (tab === -1) continue;
-    const meta = entry2.slice(0, tab).split(" ");
+    const meta = entry3.slice(0, tab).split(" ");
     if (meta.length < 2) continue;
-    out.set(path12.join(repoRoot, entry2.slice(tab + 1)), meta[1]);
+    out.set(path12.join(repoRoot, entry3.slice(tab + 1)), meta[1]);
   }
   return out;
 }
@@ -6715,9 +6800,9 @@ function gitDirtyPaths(repoRoot) {
     console.warn(`[PillarFreshness] git status failed (${reason}); identifying files by stat`);
     return null;
   }
-  for (const entry2 of raw.split("\0")) {
-    if (entry2.length < 4) continue;
-    out.add(path12.join(repoRoot, entry2.slice(3)));
+  for (const entry3 of raw.split("\0")) {
+    if (entry3.length < 4) continue;
+    out.add(path12.join(repoRoot, entry3.slice(3)));
   }
   return out;
 }
@@ -7490,17 +7575,17 @@ import fs10 from "fs";
 import path14 from "path";
 function readProjectId(designDir2) {
   const prrd = path14.join(designDir2, "requirements", "PRRD.md");
-  let text;
+  let text2;
   try {
-    text = fs10.readFileSync(prrd, "utf8");
+    text2 = fs10.readFileSync(prrd, "utf8");
   } catch {
     return { why: `no project-id: ${prrd} is unreadable or absent` };
   }
   const bom = String.fromCharCode(65279);
-  while (text.startsWith(bom)) text = text.slice(bom.length);
-  const open4 = /^---[ \t]*\r?\n/.exec(text);
+  while (text2.startsWith(bom)) text2 = text2.slice(bom.length);
+  const open4 = /^---[ \t]*\r?\n/.exec(text2);
   if (!open4) return { why: `no project-id: ${prrd} has no frontmatter` };
-  const body = text.slice(open4[0].length);
+  const body = text2.slice(open4[0].length);
   const close = /^---[ \t]*$/m.exec(body);
   if (!close) return { why: `no project-id: ${prrd} frontmatter is unterminated` };
   const fm = body.slice(0, close.index);
@@ -7652,8 +7737,8 @@ function findBodyStateClaim(body) {
 function bodyClaimAgreesWithColumn(claim, column) {
   return bodyClaimVerdict(claim, column) === "agrees";
 }
-function removeBodyStateClaimLine(text) {
-  const lines = text.split("\n");
+function removeBodyStateClaimLine(text2) {
+  const lines = text2.split("\n");
   const bodyStart = bodyStartIndex(lines);
   if (bodyStart === null) return null;
   const hit = bodyStateClaimLines(lines)[0];
@@ -7664,12 +7749,12 @@ function removeBodyStateClaimLine(text) {
 function dateFieldRepairable(field, column) {
   return field === "updated" || !TERMINAL_DONE2.includes(column);
 }
-function frontmatterEnd(text) {
-  return text.indexOf("\n---", 3);
+function frontmatterEnd(text2) {
+  return text2.indexOf("\n---", 3);
 }
-function inHeader(text, pattern, to) {
-  const header = headerPart(text);
-  return header.replace(pattern, to) + text.slice(header.length);
+function inHeader(text2, pattern, to) {
+  const header = headerPart(text2);
+  return header.replace(pattern, to) + text2.slice(header.length);
 }
 function offFormatDatetime(v) {
   if (!(v instanceof Date) || Number.isNaN(v.getTime())) return null;
@@ -8769,15 +8854,15 @@ function fixCorpus(designDir2, opts = {}) {
       changes.push(msg);
       if (kind === "semantic") semantic = true;
     };
-    let text;
+    let text2;
     try {
-      text = fs12.readFileSync(c.filePath, "utf8");
+      text2 = fs12.readFileSync(c.filePath, "utf8");
     } catch (err) {
       if (err?.code === "ENOENT") continue;
       throw err;
     }
-    const original = text;
-    const hasFm = /^---\r?\n/.test(text.replace(/^\uFEFF/, ""));
+    const original = text2;
+    const hasFm = /^---\r?\n/.test(text2.replace(/^\uFEFF/, ""));
     if (!hasFm) {
       if (isTarget) {
         const title = c.h1.replace(/^TRDD-[0-9a-fA-F-]+\s+—\s+/, "").trim();
@@ -8819,7 +8904,7 @@ function fixCorpus(designDir2, opts = {}) {
           "---",
           ""
         ].join("\n");
-        text = fm + text;
+        text2 = fm + text2;
         record2("semantic", `added a full frontmatter (was: none) \u2014 column=${defaultColumnForMissing(c.fm)} per the uncertainty law`);
       }
     } else {
@@ -8832,7 +8917,7 @@ function fixCorpus(designDir2, opts = {}) {
         const statusIsPipelineState = isPipelineStateValue(statusRaw);
         if (statusIsPipelineState && c.column) {
           const agrees = mappedFromV1 === c.column || statusKey === c.column;
-          text = inHeader(text, /^status:.*\n/m, "");
+          text2 = inHeader(text2, /^status:.*\n/m, "");
           record2(
             // The two sub-cases are NOT the same kind of repair, which is why the verdict is
             // computed rather than fixed. AGREES: the card said one state twice and now says it
@@ -8845,17 +8930,17 @@ function fixCorpus(designDir2, opts = {}) {
           );
         } else if (statusIsPipelineState) {
           const mapped = mappedFromV1 ?? statusKey;
-          text = inHeader(text, /^status:.*$/m, `column: ${mapped}`);
+          text2 = inHeader(text2, /^status:.*$/m, `column: ${mapped}`);
           col = mapped;
           record2("semantic", `status: ${statusRaw} \u2192 column: ${mapped} (a column value in the wrong field)`);
         }
         if (!c.column && !statusIsPipelineState) {
-          const hasColumnKey = /^column:/m.test(headerPart(text));
+          const hasColumnKey = /^column:/m.test(headerPart(text2));
           const fallbackColumn = defaultColumnForMissing(c.fm);
-          const next = hasColumnKey ? inHeader(text, /^column:.*$/m, `column: ${fallbackColumn}`) : inHeader(text, /^(trdd-id:.*)$/m, `$1
+          const next = hasColumnKey ? inHeader(text2, /^column:.*$/m, `column: ${fallbackColumn}`) : inHeader(text2, /^(trdd-id:.*)$/m, `$1
 column: ${fallbackColumn}`);
-          if (next !== text) {
-            text = next;
+          if (next !== text2) {
+            text2 = next;
             col = fallbackColumn;
             record2("semantic", `column: ${fallbackColumn} (was missing \u2014 the uncertainty law)`);
           }
@@ -8864,65 +8949,65 @@ column: ${fallbackColumn}`);
           const dt = offFormatDatetime(value);
           if (!dt || !dateFieldRepairable(field, col)) continue;
           const line = new RegExp(`^${field.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}:.*$`, "m");
-          if (!line.test(headerPart(text))) continue;
+          if (!line.test(headerPart(text2))) continue;
           const converted = isoLocal(dt).iso;
-          text = inHeader(text, line, `${field}: ${converted}`);
+          text2 = inHeader(text2, line, `${field}: ${converted}`);
           record2("mechanical", `${field}: re-spelled from a UTC-\`Z\` instant to the mandated local offset (${converted}) \u2014 same instant`);
         }
         if (!isDefinitiveCard(col, c.zone)) {
           for (const field of RETIRED_BLOCKER_FIELDS) {
-            const without = removeFrontmatterField(text, field);
-            if (without === text) continue;
-            text = without;
+            const without = removeFrontmatterField(text2, field);
+            if (without === text2) continue;
+            text2 = without;
             record2("mechanical", `${field}: removed \u2014 a blocker is named in blocked-by, never found by a command or a pattern`);
           }
         }
         const derivedLists = isTarget ? derivedListEdits({ ...c, column: col }, parentOf) : null;
         if (derivedLists) {
-          for (const [key, value] of derivedLists) text = setFrontmatterField(text, key, value);
+          for (const [key, value] of derivedLists) text2 = setFrontmatterField(text2, key, value);
           record2("semantic", derivedLists.map(([k, v]) => `${k} ${v}`).join(", "));
         }
         const dependency = isTarget ? dependencyDefect({ ...c, column: col }, columnOf) : null;
         if (dependency?.edits) {
-          for (const [key, value] of dependency.edits) text = value === null ? removeFrontmatterField(text, key) : setFrontmatterField(text, key, value);
+          for (const [key, value] of dependency.edits) text2 = value === null ? removeFrontmatterField(text2, key) : setFrontmatterField(text2, key, value);
           dependencyWrites = dependency.edits;
-          if (dependency.moved) text = appendApprovalLog(text, `- ${stamp} \u2014 column \u2192 ${dependency.moved.to}. Set by fix from depends-on.`);
+          if (dependency.moved) text2 = appendApprovalLog(text2, `- ${stamp} \u2014 column \u2192 ${dependency.moved.to}. Set by fix from depends-on.`);
           record2("semantic", dependency.repair);
         }
-        const header = headerPart(text);
+        const header = headerPart(text2);
         if (!isDefinitiveCard(col, c.zone) && !/^status:/m.test(header)) {
           const line = `status: ${statusForZone(c.zone)}`;
           const next = /^trdd-id:/m.test(header) ? header.replace(/^(trdd-id:.*)$/m, `$1
 ${line}`) : header.replace(/^---\r?\n/, (open4) => `${open4}${line}
 `);
           if (next !== header) {
-            text = next + text.slice(header.length);
+            text2 = next + text2.slice(header.length);
             record2("mechanical", `${line} (was missing \u2014 design/${c.zone}/ already implies it)`);
           }
         }
         if (c.fm["trdd-id"] && !/^[A-Z0-9]{8}$/.test(String(c.fm["trdd-id"]))) {
           const short = normalizeTrddRef(String(c.fm["trdd-id"]).slice(0, 8));
-          text = inHeader(text, /^trdd-id:.*$/m, `trdd-id: ${short}`);
+          text2 = inHeader(text2, /^trdd-id:.*$/m, `trdd-id: ${short}`);
           record2("mechanical", `trdd-id \u2192 ${short} (8-char UPPERCASE base36)`);
         }
         if (!c.title) {
           const title = c.h1.replace(/^TRDD-[0-9a-fA-F-]+\s+—\s+/, "").trim();
           if (title) {
-            const hasTitleKey = /^title:/m.test(headerPart(text));
+            const hasTitleKey = /^title:/m.test(headerPart(text2));
             const line = `title: ${headerTitle(title.replace(/:/g, " \u2014"))}`;
-            const next = hasTitleKey ? inHeader(text, /^title:.*$/m, line) : inHeader(text, /^(trdd-id:.*)$/m, `$1
+            const next = hasTitleKey ? inHeader(text2, /^title:.*$/m, line) : inHeader(text2, /^(trdd-id:.*)$/m, `$1
 ${line}`);
-            if (next !== text) {
-              text = next;
+            if (next !== text2) {
+              text2 = next;
               record2("mechanical", "title lifted from the H1");
             }
           }
         }
         const frozen = TERMINAL_DONE2.includes(c.column);
         if (!frozen && c.bodyStateClaim && bodyClaimAgreesWithColumn(c.bodyStateClaim, c.column)) {
-          const stripped = removeBodyStateClaimLine(text);
+          const stripped = removeBodyStateClaimLine(text2);
           if (stripped !== null) {
-            text = stripped;
+            text2 = stripped;
             record2(
               "mechanical",
               `dropped the body's \`Status: ${c.bodyStateClaim.slice(0, 40)}\` line (a second copy of \`column: ${c.column}\`, free to go stale)`
@@ -8930,7 +9015,7 @@ ${line}`);
           }
         }
         if (isLocalScopeName(c.filePath) && String(c.fm["scope"] ?? "").trim() === "project") {
-          text = inHeader(inHeader(text, /^scope:.*$/m, "scope: local"), /^project-id:.*\r?\n/m, "");
+          text2 = inHeader(inHeader(text2, /^scope:.*$/m, "scope: local"), /^project-id:.*\r?\n/m, "");
           record2("mechanical", `scope: project \u2192 local, project-id dropped (the file name ends in ${LOCAL_SCOPE_SUFFIX}.md, which makes the card LOCAL)`);
         }
       }
@@ -8938,11 +9023,11 @@ ${line}`);
       const parentField = normalizeTrddRef(String(c.fm["parent-trdd"] ?? "").replace(/^TRDD-/i, ""));
       if ((isTarget || REFERENCE_CONSISTENCY_RULES.has("DERIVED-FLAG-MISSING")) && c.fm["derived"] !== true && claims.length === 1 && parentField === claims[0].parent) {
         const kind = claims[0].kind;
-        text = /^derived:/m.test(headerPart(text)) ? inHeader(text, /^derived:.*$/m, "derived: true") : inHeader(text, /^(parent-trdd:.*)$/m, `$1
+        text2 = /^derived:/m.test(headerPart(text2)) ? inHeader(text2, /^derived:.*$/m, "derived: true") : inHeader(text2, /^(parent-trdd:.*)$/m, `$1
 derived: true
 derived-kind: ${kind}`);
-        if (!/^derived-kind:/m.test(headerPart(text))) {
-          text = inHeader(text, /^(derived: true)$/m, `$1
+        if (!/^derived-kind:/m.test(headerPart(text2))) {
+          text2 = inHeader(text2, /^(derived: true)$/m, `$1
 derived-kind: ${kind}`);
         }
         record2("mechanical", `derived: true + derived-kind: ${kind} (TRDD-${claims[0].parent} lists it in its \`${kind}:\` \u2014 the back-link was missing)`);
@@ -8968,10 +9053,10 @@ derived-kind: ${kind}`);
     }
     if (changes.length > 0) {
       if (semantic) {
-        text = /^updated:/m.test(headerPart(text)) ? inHeader(text, /^updated:.*$/m, `updated: ${stamp}`) : inHeader(text, /^(created:.*)$/m, `$1
+        text2 = /^updated:/m.test(headerPart(text2)) ? inHeader(text2, /^updated:.*$/m, `updated: ${stamp}`) : inHeader(text2, /^(created:.*)$/m, `$1
 updated: ${stamp}`);
       }
-      const refused = headerWriteRefusal(original, text, c.filePath, { writes: dependencyWrites, fill: ["column", "created"], sameInstant: ["created", "approval-datetime"] }, "verb");
+      const refused = headerWriteRefusal(original, text2, c.filePath, { writes: dependencyWrites, fill: ["column", "created"], sameInstant: ["created", "approval-datetime"] }, "verb");
       if (refused) {
         if (opts.onRefused) opts.onRefused(c.id, refused);
         else {
@@ -8990,7 +9075,7 @@ updated: ${stamp}`);
             continue;
           }
         }
-        atomicWriteSync(fs12.realpathSync(c.filePath), text);
+        atomicWriteSync(fs12.realpathSync(c.filePath), text2);
         if (renameTo) fs12.renameSync(c.filePath, renameTo);
       }
       results.push({ filePath: renameTo ?? c.filePath, id: c.id, changes, bumped: semantic });
@@ -9089,11 +9174,11 @@ var init_trdd_doctor = __esm({
     CHECKLIST_GATE_SINCE = "2026-07-31";
     RETIRED_BLOCKER_FIELDS = ["blocker-probe", "blocker-holds-if", "blocker-probe-canary"];
     asList = (v) => refList(v);
-    headerPart = (text) => text.slice(0, frontmatterEnd(text) + 1);
+    headerPart = (text2) => text2.slice(0, frontmatterEnd(text2) + 1);
     STATE_DONE_UPPER = /\bRESOLVED\b/;
     STATE_DONE_ANYCASE = /\b(EXECUTION COMPLETE|DEPLOYED \+ LIVE-VERIFIED)\b/i;
     STATE_READS_DONE = {
-      test: (text) => STATE_DONE_UPPER.test(text) || STATE_DONE_ANYCASE.test(text)
+      test: (text2) => STATE_DONE_UPPER.test(text2) || STATE_DONE_ANYCASE.test(text2)
     };
     NOT_AGENT_READY_COLUMNS = ["backburner", "design_human_review", "human_review"];
     CARD_REFERENCE_FIELDS = ["depends-on", "blocked-by", "npt", "eht", "derived-trdds", "parent-trdd", "supersedes", "superseded-by"];
@@ -9269,25 +9354,25 @@ function unparsedRepairHint(trdd) {
   return `${stopped}to repair it: ${placeholders}`;
 }
 function finishedRepairOf(filePath) {
-  let text;
+  let text2;
   try {
-    text = fs13.readFileSync(filePath, "utf8");
+    text2 = fs13.readFileSync(filePath, "utf8");
   } catch {
     return null;
   }
   const zoneDir = path16.basename(path16.dirname(path16.resolve(filePath)));
   const zone = TRDD_ZONES.includes(zoneDir) ? zoneDir : null;
-  if (finishedColumnsIn(text, zone).length === 0) return null;
-  return finishedRepairable(text, zone) ? "maybe" : "by-hand";
+  if (finishedColumnsIn(text2, zone).length === 0) return null;
+  return finishedRepairable(text2, zone) ? "maybe" : "by-hand";
 }
 function frozenJudgedColumn(trdd) {
-  let text;
+  let text2;
   try {
-    text = fs13.readFileSync(trdd.filePath, "utf-8");
+    text2 = fs13.readFileSync(trdd.filePath, "utf-8");
   } catch {
     return trdd.column;
   }
-  return opensHeader(text.split(/\r\n|\r|\n/)[0]) && trdd.column ? trdd.column : finishedColumnsIn(text, trdd.zone)[0] ?? trdd.column;
+  return opensHeader(text2.split(/\r\n|\r|\n/)[0]) && trdd.column ? trdd.column : finishedColumnsIn(text2, trdd.zone)[0] ?? trdd.column;
 }
 function frozenRefusal(trdd, what) {
   const column = frozenJudgedColumn(trdd);
@@ -9304,15 +9389,15 @@ function escapeRe(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 function refuseUnsafe(headerPairs, logPairs = []) {
-  const noText = [...headerPairs, ...logPairs].find(([, text]) => text !== void 0 && text !== null && typeof text !== "string");
+  const noText = [...headerPairs, ...logPairs].find(([, text2]) => text2 !== void 0 && text2 !== null && typeof text2 !== "string");
   if (noText) return { ok: false, status: 400, error: `refusing ${noText[0]}: it is not text` };
   const judged = [
-    ...headerPairs.map(([label, text]) => [label, text === void 0 ? void 0 : String(text), false]),
-    ...logPairs.map(([label, text]) => [label, text === void 0 ? void 0 : String(text).trim(), true])
+    ...headerPairs.map(([label, text2]) => [label, text2 === void 0 ? void 0 : String(text2), false]),
+    ...logPairs.map(([label, text2]) => [label, text2 === void 0 ? void 0 : String(text2).trim(), true])
   ];
-  for (const [label, text, allowTab] of judged) {
-    if (text === void 0) continue;
-    const unsafe = findUnsafeText(text, { allowTab });
+  for (const [label, text2, allowTab] of judged) {
+    if (text2 === void 0) continue;
+    const unsafe = findUnsafeText(text2, { allowTab });
     if (unsafe) return { ok: false, status: 400, error: `refusing ${label}: it holds ${unsafe}; it must be one line of plain text` };
   }
   return null;
@@ -9416,8 +9501,8 @@ function removeFrontmatterField(content, field) {
 function appendApprovalLog(content, logLine) {
   return appendToSection(content, "## Approval log", logLine);
 }
-function reasonTail(text) {
-  const reason = text.trim();
+function reasonTail(text2) {
+  const reason = text2.trim();
   if (reason === "") return "";
   return ` ${reason.endsWith(".") ? reason : `${reason}.`}`;
 }
@@ -9444,8 +9529,8 @@ function findHeadingLine(lines, heading) {
   return at2 === -1 ? -1 : from + at2;
 }
 function appendToSection(content, marker, logLine, opts) {
-  for (const [label, text, allowTab] of [["section heading", marker, false], ["log line", logLine, true]]) {
-    const unsafe = findUnsafeText(text, { allowTab });
+  for (const [label, text2, allowTab] of [["section heading", marker, false], ["log line", logLine, true]]) {
+    const unsafe = findUnsafeText(text2, { allowTab });
     if (unsafe) throw new Error(`refusing to append: the ${label} holds ${unsafe}; it must be one line of plain text`);
   }
   const create = opts?.create ?? true;
@@ -9808,7 +9893,7 @@ function refreshDependent(designDir2, id, iso, dependency) {
   });
 }
 function withFields(content, edits) {
-  return edits.reduce((text, [key, value]) => value === null ? removeFrontmatterField(text, key) : setFrontmatterField(text, key, value), content);
+  return edits.reduce((text2, [key, value]) => value === null ? removeFrontmatterField(text2, key) : setFrontmatterField(text2, key, value), content);
 }
 function withDependencyLock(designDir2, fn) {
   const key = trddLockKey(designDir2, "DEPENDSO");
@@ -9909,6 +9994,8 @@ function advanceColumnOnly(designDir2, id, column, opts) {
     if (derivedRefusal) return { ok: false, status: 409, error: derivedRefusal };
     const pathRefusal = DEFINITIVE_COLUMNS.has(column) ? homePathGateRefusal(trdd, opts.note) : null;
     if (pathRefusal) return { ok: false, status: 409, error: pathRefusal };
+    const order = orderGate(trdd, column, opts.allowSkip, opts.note);
+    if ("refusal" in order) return order.refusal;
     const recorded = (k) => restorableColumn(trdd.frontmatter?.[k]);
     const heldColumn = trdd.column === "blocked" ? recorded("pre-block-column") : trdd.column === "failed" ? recorded("pre-fail-column") : restorableColumn(trdd.column);
     const setPreFailColumn = column === "failed" && trdd.column !== "failed" ? heldColumn : "";
@@ -9972,13 +10059,11 @@ function advanceColumnOnly(designDir2, id, column, opts) {
       clearNote = opts.clearBlocker ? " Cleared blocked-by (--clear-blocker override)." : " Cleared blocked-by (all blockers terminal).";
     }
     content = removeFrontmatterField(content, "verdict-token");
-    if (opts.note || opts.approver) {
-      const who = opts.approver ? ` by ${opts.approver}` : "";
-      content = appendApprovalLog(
-        content,
-        `- ${opts.iso} \u2014 column \u2192 ${column}${who}.${reasonTail(opts.note ?? "")}${clearNote}`
-      );
-    }
+    const who = opts.approver ? ` by ${opts.approver}` : "";
+    content = appendApprovalLog(
+      content,
+      `- ${opts.iso} \u2014 column \u2192 ${column}${who}.${reasonTail(opts.note ?? "")}${clearNote}${order.log}`
+    );
     const writes = [["column", column], ...approvalEdits, ["verdict-token", null]];
     if (setPreBlockColumn) writes.push(["pre-block-column", setPreBlockColumn]);
     if (designRejected) writes.push(["last-design-revision", opts.iso]);
@@ -10049,9 +10134,9 @@ function openHoldersOf(designDir2, id) {
     (zone) => listTrddFiles(designDir2, zone).flatMap((file) => {
       let card = null;
       try {
-        const text = fs13.readFileSync(file, "utf-8");
-        if (text.toUpperCase().includes(id)) card = parseTrddFile(file, zone);
-        if (card?.parseError && /derived-trdds/.test(text)) notAsked(id)(file, card.parseError);
+        const text2 = fs13.readFileSync(file, "utf-8");
+        if (text2.toUpperCase().includes(id)) card = parseTrddFile(file, zone);
+        if (card?.parseError && /derived-trdds/.test(text2)) notAsked(id)(file, card.parseError);
       } catch (err) {
         notAsked(id)(file, err);
       }
@@ -10093,6 +10178,16 @@ async function derivedLinkGateRefusal(designDir2, trdd, column, archiving = fals
   if (claimers.length !== 1) return null;
   if (normalizeTrddRef3(String(trdd.frontmatter?.["parent-trdd"] ?? "")) !== claimers[0]) return null;
   return `${cannot} \u2014 TRDD-${claimers[0]} lists it in its eht:/npt: but it does not declare derived: true, and an archived card cannot be changed: the doctor's DERIVED-FLAG-MISSING could then be cleared only on open cards, by taking it out of the lists of TRDD-${claimers[0]}, which loses the link, or by a second card that lists it too, which names a parent it does not have (issue 48). Run \`${toolCommand("trddgrep")} fix ${trdd.id}\` first, then move`;
+}
+function orderGate(trdd, column, allowSkip, reason) {
+  if (allowSkip && !reason?.trim()) {
+    return { refusal: { ok: false, status: 400, error: "--allow-skip needs --reason <why the columns are skipped>" } };
+  }
+  const headerless = Object.keys(trdd.frontmatter ?? {}).length === 0;
+  const breach = column === trdd.column || headerless ? null : orderBreach(trdd.column ?? "", column, trdd.frontmatter ?? {});
+  if (!breach) return { log: "" };
+  if (allowSkip) return { log: ` ${breach.log} (--allow-skip).` };
+  return { refusal: { ok: false, status: 409, error: `${trdd.id} cannot move from '${trdd.column || "no column"}' to '${column}': ${breach.why}. ${breach.instead}, or pass --allow-skip with --reason <why>` } };
 }
 function homePathGateRefusal(trdd, logText) {
   const refuse = (where) => `refusing to finish or archive ${trdd.id}: ${where} holds a home folder path, or text a release check reads as one (/Users/<name>/ or /home/<name>/, also inside a longer path); start a relative path at that folder without the leading slash, or write the account segment as <name>, in web links and routes too; a real link cannot be kept as written (reopen a finished card with move first; an archived card can no longer be edited)`;
@@ -10359,7 +10454,7 @@ ${field}: ${value}
     };
   });
 }
-function appendTrddSection(designDir2, id, heading, text, opts) {
+function appendTrddSection(designDir2, id, heading, text2, opts) {
   return withTrddLock(designDir2, id, () => {
     const trdd = findTrdd(designDir2, id);
     if (!trdd) return { ok: false, error: "TRDD not found", status: 404 };
@@ -10368,13 +10463,13 @@ function appendTrddSection(designDir2, id, heading, text, opts) {
     const archived = archivedWriteRefusal(trdd.zone, "the append");
     if (archived) return { ok: false, status: 409, error: archived };
     const marker = heading.startsWith("## ") ? heading : `## ${heading}`;
-    if (/[\r\n\u0000-\u001f]/.test(text) || /[\r\n\u0000-\u001f]/.test(heading)) {
+    if (/[\r\n\u0000-\u001f]/.test(text2) || /[\r\n\u0000-\u001f]/.test(heading)) {
       return { ok: false, status: 400, error: "the heading and the text must each be one line \u2014 a newline here could open a second `---` fence and everything after it would read as frontmatter" };
     }
-    const unsafeAppend = refuseUnsafe([["text", text], ["heading", heading], ["iso", opts.iso]]);
+    const unsafeAppend = refuseUnsafe([["text", text2], ["heading", heading], ["iso", opts.iso]]);
     if (unsafeAppend) return unsafeAppend;
     const isApprovalLog = marker.replace(/^##\s*/, "").trim().toLowerCase() === "approval log";
-    const addsBlock = /^(#{1,6}(\s|$)|```|~~~|<|[-=]+$|([-*+]|\d+[.)])\s+\[[ xX]\])/.test(text.trim());
+    const addsBlock = /^(#{1,6}(\s|$)|```|~~~|<|[-=]+$|([-*+]|\d+[.)])\s+\[[ xX]\])/.test(text2.trim());
     const finished = isApprovalLog && !addsBlock ? null : frozenRefusal(trdd, isApprovalLog ? "an Approval log line that is a heading, a setext underline, a code fence, an HTML opener or a task box" : "the append");
     if (finished) return { ok: false, status: 409, error: finished };
     let content = fs13.readFileSync(trdd.filePath, "utf-8");
@@ -10387,7 +10482,7 @@ function appendTrddSection(designDir2, id, heading, text, opts) {
       };
     }
     const before = content;
-    content = appendToSection(content, marker, text, { create: true });
+    content = appendToSection(content, marker, text2, { create: true });
     if (opts.bump !== false) content = setFrontmatterField(content, "updated", opts.iso);
     const refused = headerRefusal(before, content, trdd.filePath, "append");
     if (refused) return refused;
@@ -10491,6 +10586,8 @@ function archiveTrddOnly(designDir2, id, opts) {
     if (derivedRefusal) return { ok: false, status: 409, error: derivedRefusal };
     const archivePathRefusal = homePathGateRefusal(trdd, opts.reason);
     if (archivePathRefusal) return { ok: false, status: 409, error: archivePathRefusal };
+    const order = orderGate(trdd, finalColumn, opts.allowSkip, opts.reason);
+    if ("refusal" in order) return order.refusal;
     const soleClaimRefusal = await soleClaimArchiveRefusal(designDir2, trdd);
     if (soleClaimRefusal) return { ok: false, status: 409, error: soleClaimRefusal };
     const edits = [["updated", opts.iso], ["status", statusForZone("archived")]];
@@ -10519,7 +10616,7 @@ function archiveTrddOnly(designDir2, id, opts) {
       edits.push(["blocked-by", "[]"]);
       clearNote = opts.clearBlocker ? " Cleared blocked-by (--clear-blocker override)." : " Cleared blocked-by (all blockers terminal).";
     }
-    const logLine = opts.state ? `- ${opts.iso} \u2014 ${opts.state.toUpperCase()} by ${opts.approver}.${reasonTail(opts.reason ?? `archived as ${opts.state} (from column ${trdd.column || "none"})`)}${clearNote}` : `- ${opts.iso} \u2014 ARCHIVED (column kept: ${finalColumn}) by ${opts.approver}.${reasonTail(opts.reason ?? "archived as-is \u2014 definitive")}`;
+    const logLine = opts.state ? `- ${opts.iso} \u2014 ${opts.state.toUpperCase()} by ${opts.approver}.${reasonTail(opts.reason ?? `archived as ${opts.state} (from column ${trdd.column || "none"})`)}${clearNote}${order.log}` : `- ${opts.iso} \u2014 ARCHIVED (column kept: ${finalColumn}) by ${opts.approver}.${reasonTail(opts.reason ?? "archived as-is \u2014 definitive")}`;
     const source = fs13.readFileSync(trdd.filePath, "utf-8");
     const refused = headerRefusal(source, renderTrddEdit(source, edits, logLine), trdd.filePath, "archive", { writes: edits });
     if (refused) return refused;
@@ -10543,6 +10640,7 @@ var init_trdd_store = __esm({
     init_trdd_edit_guard();
     init_trdd_vocabulary();
     init_trdd_candidate();
+    init_column_order();
     init_trdd_body();
     init_trdd_dependencies();
     init_trdd_key_phrases();
@@ -10562,7 +10660,7 @@ var init_trdd_store = __esm({
       }
     };
     LEGACY_TIER_LABEL = { "0": "none", "1": "chief-of-staff", "2": "manager", "3": "user" };
-    PENDING_COLUMNS = /* @__PURE__ */ new Set(["proposal", "superseded"]);
+    PENDING_COLUMNS = /* @__PURE__ */ new Set(["proposal", "superseded", "cancelled"]);
     textsOf = (deps) => deps.map((d) => d.text).join(", ");
     dependencyCard = (trdd) => ({
       column: trdd.column,
@@ -10571,9 +10669,9 @@ var init_trdd_store = __esm({
     });
     HOME_PATH = /\/(?:Users|home)\/([^\\/\s<>"'`$*()[\]{}|]+)\/|[A-Za-z]:[\\/][Uu][Ss][Ee][Rr][Ss][\\/]([^\\/\s<>"'`$*()[\]{}|%]+)/g;
     NOT_A_PERSON = new Set(`username user yourname your-name your_name yourusername your-username you me name myuser myname your my xxx victim attacker \u2026 u tester someone default public shared`.split(` `));
-    namesAccount = (text) => [...text.matchAll(HOME_PATH)].some((m) => {
+    namesAccount = (text2) => [...text2.matchAll(HOME_PATH)].some((m) => {
       const name = (m[1] ?? m[2]).toLowerCase();
-      if (name === `all` && /^\s+users(?:[\\/]|$)/i.test(text.slice((m.index ?? 0) + m[0].length))) return false;
+      if (name === `all` && /^\s+users(?:[\\/]|$)/i.test(text2.slice((m.index ?? 0) + m[0].length))) return false;
       return !/^\.+$/.test(name) && !NOT_A_PERSON.has(name.replace(/[.,;:]+$/, ``));
     });
   }
@@ -10987,27 +11085,27 @@ function pillarPreWriteCheck(kind, opts) {
     }
   };
 }
-function judgedColumnOf(text, lines, filePath) {
+function judgedColumnOf(text2, lines, filePath) {
   try {
-    const column = parseFrontmatter(text, filePath).data["column"];
+    const column = parseFrontmatter(text2, filePath).data["column"];
     return typeof column === "string" ? column : "";
   } catch {
     return bareValue(candidateFrontmatter(lines)?.["column"] ?? "");
   }
 }
-function headerParses(text, filePath) {
+function headerParses(text2, filePath) {
   try {
-    parseFrontmatter(text, filePath);
+    parseFrontmatter(text2, filePath);
     return true;
   } catch {
     return false;
   }
 }
-function isBrokenHeader(text, lines, filePath) {
-  return !opensHeader(lines[0]) || !lines.some((l, i) => i > 0 && l.startsWith("---")) || !headerParses(text, filePath);
+function isBrokenHeader(text2, lines, filePath) {
+  return !opensHeader(lines[0]) || !lines.some((l, i) => i > 0 && l.startsWith("---")) || !headerParses(text2, filePath);
 }
-function approvalLogLines(text) {
-  const lines = text.split("\n").map((l) => l.trimEnd());
+function approvalLogLines(text2) {
+  const lines = text2.split("\n").map((l) => l.trimEnd());
   const fenced = sectionFenceMask(lines);
   let [inLog, inEntry] = [false, false];
   return lines.filter((l, i) => {
@@ -11023,12 +11121,12 @@ function perDocumentCheck(kind, opts) {
   if (kind.name !== "trdd") return () => {
   };
   const guardHeader = (prevText, nextText) => {
-    const [was, is] = [prevText, nextText].map((text) => mendHeader(text.split("\n"), opts.filePath).lost);
+    const [was, is] = [prevText, nextText].map((text2) => mendHeader(text2.split("\n"), opts.filePath).lost);
     if (was !== is) throw new GuardedEditError(was === "opening" ? UNOPENED_BY_HAND : was ? LOST_BY_HAND : is === "opening" ? LOSES_OPENING : LOSES_CLOSING);
     const why = headerWriteRefusal(prevText, nextText, opts.filePath, { fill: ["column", "created-by", "created"] }, "edit");
     if (why) throw new GuardedEditError(`refusing the edit: ${why}`);
-    const [prevHeader, nextHeader] = [prevText, nextText].map((text) => {
-      const { lines } = mendHeader(text.split("\n"), opts.filePath);
+    const [prevHeader, nextHeader] = [prevText, nextText].map((text2) => {
+      const { lines } = mendHeader(text2.split("\n"), opts.filePath);
       return lines.slice(0, lines.findIndex((l, i) => i > 0 && l.startsWith("---")) + 1).join("\n");
     });
     const unsafe = addsUnsafeText(prevHeader, nextHeader) ?? addsUnsafeText(prevText, nextText);
@@ -11045,7 +11143,7 @@ function perDocumentCheck(kind, opts) {
     };
   }
   return ({ prevLines, nextLines, changedLines }, { prevText, nextText }) => {
-    const [prevHeader, nextHeader] = [prevText, nextText].map((text) => mendHeader(text.split("\n"), opts.filePath));
+    const [prevHeader, nextHeader] = [prevText, nextText].map((text2) => mendHeader(text2.split("\n"), opts.filePath));
     const [prevCard, nextCard] = [prevHeader.lines, nextHeader.lines];
     const closes = prevHeader.lost && !nextHeader.lost;
     const columnLinesIn = (ls) => {
@@ -11069,7 +11167,7 @@ function perDocumentCheck(kind, opts) {
       if (broken) {
         const isUpdated = (l) => /^updated:/.test(l ?? "");
         const stampHolds = (n) => isUpdated(nextLines[n - 1]) ? isStamp(stampOf(nextLines[n - 1])) : !isUpdated(prevLines[n - 1]) || nextLines.slice(1, headerEnd).some(isUpdated);
-        const lineCount = (text) => text.split(/\r\n|\r|\n/).length;
+        const lineCount = (text2) => text2.split(/\r\n|\r|\n/).length;
         const repaired = repairableHeaderEnd(prevLines) > 0 && lineCount(nextText) === lineCount(prevText) && nextText.split("\n").findIndex(isClosing) === headerEnd && changedLines.every((n) => inHeader2(n) && stampHolds(n)) && // ONE repaired line (issue 62 review, finding 5): a batch of --at-line triples rewrote every header line of a broken finished
         // card in one edit. Only the updated: stamp may move beside it.
         changedLines.filter((n) => !isStampMove(n)).length <= 1 && headerParses(nextText, opts.filePath) && finishedValues.includes(judgedColumnOf(nextText, nextLines, opts.filePath));
@@ -11137,9 +11235,9 @@ function perDocumentCheck(kind, opts) {
     if (headerLines(prevCard, "title").length > 0 && headerLines(nextCard, "title").length === 0) {
       throw new GuardedEditError("refusing the edit: the card must keep a line starting `title:`");
     }
-    const titleOf = (text) => {
+    const titleOf = (text2) => {
       try {
-        return parseFrontmatter(text, opts.filePath).data.title;
+        return parseFrontmatter(text2, opts.filePath).data.title;
       } catch {
         return void 0;
       }
@@ -11450,21 +11548,21 @@ import { basename as basename3 } from "node:path";
 function decodeSnapshot(bytes) {
   if (bytes.byteLength > MAX_VALIDATION_SNAPSHOT_BYTES) return { kind: "oversize" };
   try {
-    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    if (!text.trim() || text.includes("\0")) return { kind: "malformed" };
-    return { kind: "present", text, digest: createHash("sha256").update(bytes).digest("hex") };
+    const text2 = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    if (!text2.trim() || text2.includes("\0")) return { kind: "malformed" };
+    return { kind: "present", text: text2, digest: createHash("sha256").update(bytes).digest("hex") };
   } catch {
     return { kind: "malformed" };
   }
 }
-function parseSnapshot(text, fileName) {
-  const lines = text.split("\n");
+function parseSnapshot(text2, fileName) {
+  const lines = text2.split("\n");
   if (lines[0] !== "---" && lines[0] !== "---\r") return null;
   const close = lines.findIndex((line, index) => index > 0 && (line === "---" || line === "---\r"));
   if (close < 0) return null;
   const body = lines.slice(close + 1).join("\n");
   try {
-    const parsed = parseFrontmatter(text, fileName);
+    const parsed = parseFrontmatter(text2, fileName);
     return parsed.content === body ? parsed : null;
   } catch {
     return null;
@@ -11540,7 +11638,7 @@ var init_trdd_validation_evidence = __esm({
 // src/lib/trdd-validation-read.ts
 import fs16 from "node:fs";
 import path21 from "node:path";
-function entry(file) {
+function entry2(file) {
   try {
     return fs16.lstatSync(file, { bigint: true });
   } catch (error) {
@@ -11560,17 +11658,17 @@ function readValidationFile(root, dir, name) {
   const card = TRDD_ZONES.some((zone) => dir === zone) && TRDD_KIND.isDocument(name);
   if (!prrd && !card) return unavailable;
   try {
-    const rootEntry = entry(root);
+    const rootEntry = entry2(root);
     if (!rootEntry?.isDirectory() || fs16.realpathSync.native(root) !== root) return unavailable;
-    const rootStillSelected = () => sameEntry3(rootEntry, entry(root)) && fs16.realpathSync.native(root) === root;
+    const rootStillSelected = () => sameEntry3(rootEntry, entry2(root)) && fs16.realpathSync.native(root) === root;
     const folder = path21.join(root, dir);
-    const folderEntry = entry(folder);
-    if (!folderEntry) return rootStillSelected() && !entry(folder) ? missing : unavailable;
+    const folderEntry = entry2(folder);
+    if (!folderEntry) return rootStillSelected() && !entry2(folder) ? missing : unavailable;
     if (!folderEntry.isDirectory() || fs16.realpathSync.native(folder) !== folder) return unavailable;
-    const folderStillSelected = () => rootStillSelected() && sameEntry3(folderEntry, entry(folder)) && fs16.realpathSync.native(folder) === folder;
+    const folderStillSelected = () => rootStillSelected() && sameEntry3(folderEntry, entry2(folder)) && fs16.realpathSync.native(folder) === folder;
     const file = path21.join(folder, name);
-    const observed = entry(file);
-    if (!observed) return folderStillSelected() && !entry(file) ? missing : unavailable;
+    const observed = entry2(file);
+    if (!observed) return folderStillSelected() && !entry2(file) ? missing : unavailable;
     if (!observed.isFile() || observed.nlink !== 1n || fs16.realpathSync.native(file) !== file) return unavailable;
     if (observed.size > BigInt(MAX_VALIDATION_SNAPSHOT_BYTES)) return oversize;
     const flags = fs16.constants.O_RDONLY | (fs16.constants.O_NOFOLLOW ?? 0) | (fs16.constants.O_NONBLOCK ?? 0);
@@ -11584,7 +11682,7 @@ function readValidationFile(root, dir, name) {
         if (count === 0) break;
         size += count;
       }
-      if (size !== Number(observed.size) || !sameFile3(observed, fs16.fstatSync(fd, { bigint: true })) || !folderStillSelected() || !sameFile3(observed, entry(file))) return unavailable;
+      if (size !== Number(observed.size) || !sameFile3(observed, fs16.fstatSync(fd, { bigint: true })) || !folderStillSelected() || !sameFile3(observed, entry2(file))) return unavailable;
       return { kind: "read", bytes: buffer.subarray(0, size) };
     } finally {
       fs16.closeSync(fd);
@@ -11617,16 +11715,16 @@ function statEntry(filePath) {
 }
 function selectedFile(designDir2, zone, name, id) {
   const cardPath = path22.join(designDir2, zone, name);
-  const entry2 = statEntry(cardPath);
-  if (!entry2) return { kind: "not-found" };
-  if (!entry2.isFile() || fs17.realpathSync(cardPath) !== cardPath) return { kind: "outside-corpus" };
+  const entry3 = statEntry(cardPath);
+  if (!entry3) return { kind: "not-found" };
+  if (!entry3.isFile() || fs17.realpathSync(cardPath) !== cardPath) return { kind: "outside-corpus" };
   return { kind: "found", designDir: designDir2, cardPath, zone, id };
 }
 function zoneDirectory(designDir2, zone) {
   const dirPath = path22.join(designDir2, zone);
-  const entry2 = statEntry(dirPath);
-  if (!entry2) return null;
-  if (!entry2.isDirectory() || fs17.realpathSync(dirPath) !== dirPath) throw new Error("Unsafe TRDD zone");
+  const entry3 = statEntry(dirPath);
+  if (!entry3) return null;
+  if (!entry3.isDirectory() || fs17.realpathSync(dirPath) !== dirPath) throw new Error("Unsafe TRDD zone");
   return dirPath;
 }
 function resolveTrddValidationTarget(designDir2, target, cwd = process.cwd()) {
@@ -11660,9 +11758,9 @@ function resolveTrddValidationTarget(designDir2, target, cwd = process.cwd()) {
       if (!folder) continue;
       const directory2 = fs17.opendirSync(folder);
       try {
-        for (let entry2 = directory2.readSync(); entry2; entry2 = directory2.readSync()) {
-          if (!TRDD_KIND.isDocument(entry2.name) || trddIdFromFilename(entry2.name) !== id) continue;
-          const result = selectedFile(canonical, zone, entry2.name, id);
+        for (let entry3 = directory2.readSync(); entry3; entry3 = directory2.readSync()) {
+          if (!TRDD_KIND.isDocument(entry3.name) || trddIdFromFilename(entry3.name) !== id) continue;
+          const result = selectedFile(canonical, zone, entry3.name, id);
           if (result.kind !== "found") return { kind: "unavailable" };
           if (match) return { kind: "ambiguous" };
           match = result;
@@ -12107,9 +12205,9 @@ async function runPillarCli(kind, argv2) {
     const typedMeta = [];
     try {
       for (const raw of metaArgs) {
-        const entry2 = parseMetaArg(raw);
-        if (typedMeta.some((e) => e.key === entry2.key)) throw new MetaSetError(`--meta key ${JSON.stringify(entry2.key)} given twice`);
-        typedMeta.push(entry2);
+        const entry3 = parseMetaArg(raw);
+        if (typedMeta.some((e) => e.key === entry3.key)) throw new MetaSetError(`--meta key ${JSON.stringify(entry3.key)} given twice`);
+        typedMeta.push(entry3);
       }
     } catch (e) {
       if (e instanceof MetaSetError) throw new UsageError(e.message);
@@ -12285,12 +12383,12 @@ async function runPillarCli(kind, argv2) {
           );
         }
         const tier = positional[1];
-        const text = positional.slice(2).join(" ").trim();
+        const text2 = positional.slice(2).join(" ").trim();
         if (tier !== "golden" && tier !== "silver") {
           throw new UsageError(`add needs a tier \u2014 \`${run2} add golden|silver "<rule text>"\``);
         }
-        if (!text) throw new UsageError(`add needs the rule text \u2014 \`${run2} add ${tier} "<rule text>"\``);
-        if (/[\r\n\u0000-\u001f]/.test(text)) {
+        if (!text2) throw new UsageError(`add needs the rule text \u2014 \`${run2} add ${tier} "<rule text>"\``);
+        if (/[\r\n\u0000-\u001f]/.test(text2)) {
           return die("the rule text must be ONE line \u2014 the PRRD is a flat bullet list and a newline would split the rule in two", 2);
         }
         if (tier === "golden" && !userAuthority) {
@@ -12319,7 +12417,7 @@ async function runPillarCli(kind, argv2) {
             const record2 = readNumberRecordOrBlock(lines);
             newNumber = Math.max(maxNumber, record2?.value ?? 0) + 1;
             newId = `${tier === "golden" ? "G" : "S"}${newNumber}.1`;
-            const bare = `- **${newId}** ${PRRD_RULE_DASH} ${text}`;
+            const bare = `- **${newId}** ${PRRD_RULE_DASH} ${text2}`;
             if (splitMeta(bare) !== null || metaViolations(bare).length > 0) {
               throw new UsageError(
                 `the rule text ends with a brace group that reads as a metadata block \u2014 the block of a new rule is appended after the text, so that group would become wording. Pass metadata entries with \`--meta <key:value>\` and end the text with something else`
@@ -12832,9 +12930,9 @@ function printRecords(recs, limit2, root, C2, tool, porcelain2 = false) {
 function printRulesJson(recs, limit2, root, tool) {
   const shown = limit2 === 0 ? recs : recs.slice(0, limit2);
   const records = shown.map((rec) => {
-    const { tier, number, version, text, meta } = ruleData(rec.text);
+    const { tier, number, version, text: text2, meta } = ruleData(rec.text);
     const where = path23.relative(root, rec.filePath) || path23.basename(rec.filePath);
-    return { id: rec.id, tier, number, version, text, meta, line: rec.line, lines: 1 + (rec.more?.length ?? 0), path: where };
+    return { id: rec.id, tier, number, version, text: text2, meta, line: rec.line, lines: 1 + (rec.more?.length ?? 0), path: where };
   });
   console.log(JSON.stringify({ schema: 1, records }, null, 2));
   if (limit2 > 0 && recs.length > limit2) console.error(`  \u2026 +${recs.length - limit2} more not shown (${toolCommand(tool)} --limit 0)`);
@@ -13147,10 +13245,10 @@ function probeModeRwUrlOpen(Raw) {
 function requireNodeSqlite() {
   const original = process.emitWarning;
   process.emitWarning = ((warning, ...rest2) => {
-    const text = typeof warning === "string" ? warning : warning?.message ?? "";
+    const text2 = typeof warning === "string" ? warning : warning?.message ?? "";
     const typeArg = rest2[0];
     const type = typeof typeArg === "string" ? typeArg : typeof typeArg === "object" && typeArg !== null ? typeArg.type : typeof warning === "string" ? void 0 : warning?.name;
-    if (type === "ExperimentalWarning" && /sqlite/i.test(text)) return;
+    if (type === "ExperimentalWarning" && /sqlite/i.test(text2)) return;
     return original.call(process, warning, ...rest2);
   });
   try {
@@ -14539,11 +14637,11 @@ var FIX_USAGE = `${run} fix <id> [--dry-run]  or  ${run} fix --path <file> [--dr
 var MUTATING_VERB_USAGE = /* @__PURE__ */ new Map([
   ["edit", `${run} edit <id> --at-line N --expect X --replace Y [--no-bump]`],
   ["new", `${run} new --title T --task-type X [--author W] [--assignee W] [--column C] [--allow-skip --reason TEXT] [--min-approval ROLE] [--authority ROLE] [--parent ID [--derived npt|eht]] [--key-phrases P,Q] [--depends-on TRDD-A,PROJECT] [--npt A,B] [--eht A,B] [--body TEXT] [--acceptance CHECKLIST] [--local]`],
-  ["move", `${run} move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--no-stage]`],
+  ["move", `${run} move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--allow-skip] [--no-stage]`],
   ["set", `${run} set <id> <field> <value> [--no-bump]`],
   ["append", `${run} append <id> "## Approval log" "<text>" [--create] [--no-bump]`],
   ["check-box", `${run} check-box <id> <1-based box number> [--uncheck] [--no-bump]`],
-  ["archive", `${run} archive <TRDD-ID | file path> [--approver <identity>] [--as completed|cancelled|superseded] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--no-stage]`],
+  ["archive", `${run} archive <TRDD-ID | file path> [--approver <identity>] [--as completed|cancelled|superseded] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--allow-skip] [--no-stage]`],
   ["fix", FIX_USAGE],
   ["index-verify", `${run} index-verify [--all] [--repair] [--take-over-foreign] [--prune]`]
 ]);
@@ -15860,11 +15958,11 @@ no index for this corpus yet \u2014 built on the first index-backed query
         usage: MUTATING_VERB_USAGE.get("append"),
         strictFlags: false
       });
-      const [aId, heading, text] = ap.positionals;
+      const [aId, heading, text2] = ap.positionals;
       const aNoBump = ap.switches.has("--no-bump");
       const aCreate = ap.switches.has("--create");
       const { appendTrddSection: appendTrddSection2, isoLocal: isoLocal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
-      const res = await appendTrddSection2(designDir, aId, heading, text, { iso: isoLocal2().iso, bump: !aNoBump, create: aCreate });
+      const res = await appendTrddSection2(designDir, aId, heading, text2, { iso: isoLocal2().iso, bump: !aNoBump, create: aCreate });
       if (!res.ok) {
         console.error(`trddgrep: ${res.error}`);
         process2.exit(res.status === 404 ? 1 : 2);
@@ -15918,7 +16016,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
   case "move":
     {
       const mv = parseVerbArgs("move", argv.slice(1), {
-        switches: ["--clear-blocker", "--no-stage"],
+        switches: ["--clear-blocker", "--allow-skip", "--no-stage"],
         valued: ["--approver", "--reason", "--superseded-by"],
         positionals: ["<id>", "<column>"],
         usage: MUTATING_VERB_USAGE.get("move")
@@ -15928,6 +16026,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
       const reason = mv.values["--reason"];
       const supersededBy = mv.values["--superseded-by"];
       const clearBlocker = mv.switches.has("--clear-blocker");
+      const allowSkip = mv.switches.has("--allow-skip");
       const noStage = mv.switches.has("--no-stage");
       const { findTrdd: findTrdd2, isoLocal: isoLocal2, promoteTrdd: promoteTrdd2, refuseTrdd: refuseTrdd2, advanceColumn: advanceColumn2, archiveTrdd: archiveTrdd2, unparsedCardRefusal: unparsedCardRefusal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
       const { VALID_COLUMNS: VALID_COLUMNS2, expectedZone: expectedZone2 } = await Promise.resolve().then(() => (init_trdd_vocabulary(), trdd_vocabulary_exports));
@@ -15974,7 +16073,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
         ), state: (
           /** @type {import('../lib/trdd-store.ts').ArchiveState} */
           targetColumn
-        ), reason, supersededBy, iso, clearBlocker, worktreeOnly: noStage ? "move" : void 0, approval: namedApprover ? { judge: namedApprover } : void 0 });
+        ), reason, supersededBy, iso, clearBlocker, allowSkip, worktreeOnly: noStage ? "move" : void 0, approval: namedApprover ? { judge: namedApprover } : void 0 });
       } else if (targetColumn === "refused") {
         res = await refuseTrdd2(designDir, card.id, { approver: (
           /** @type {string} */
@@ -15985,7 +16084,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
           console.error(`trddgrep: moving a card BACK to column 'proposal' is not a supported transition \u2014 a card that left proposals/ was approved, and un-approving it is a governance decision, not a move`);
           process2.exit(2);
         }
-        res = await advanceColumn2(designDir, card.id, targetColumn, { iso, note: reason, approver: who, clearBlocker, approval: namedApprover ? { judge: namedApprover } : void 0 });
+        res = await advanceColumn2(designDir, card.id, targetColumn, { iso, note: reason, approver: who, clearBlocker, allowSkip, approval: namedApprover ? { judge: namedApprover } : void 0 });
       } else if (card.zone === "proposals") {
         if (targetColumn !== "planned") {
           console.error(`trddgrep: ${card.id} is a proposal \u2014 approve it first with \`${run} move ${card.id} planned\`, then advance it to ${targetColumn}`);
@@ -15996,7 +16095,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
           who
         ), rationale: reason, iso });
       } else {
-        res = await advanceColumn2(designDir, card.id, targetColumn, { iso, note: reason, approver: who, clearBlocker, approval: namedApprover ? { judge: namedApprover } : void 0 });
+        res = await advanceColumn2(designDir, card.id, targetColumn, { iso, note: reason, approver: who, clearBlocker, allowSkip, approval: namedApprover ? { judge: namedApprover } : void 0 });
       }
       if (!res.ok) {
         console.error(`trddgrep: ${res.error}`);
@@ -16027,13 +16126,14 @@ no index for this corpus yet \u2014 built on the first index-backed query
   case "archive":
     {
       const ar = parseVerbArgs("archive", argv.slice(1), {
-        switches: ["--clear-blocker", "--no-stage"],
+        switches: ["--clear-blocker", "--allow-skip", "--no-stage"],
         valued: ["--approver", "--as", "--reason", "--superseded-by"],
         positionals: ["<TRDD-ID | file path>"],
         usage: MUTATING_VERB_USAGE.get("archive")
       });
       const [target] = ar.positionals;
       const clearBlocker = ar.switches.has("--clear-blocker");
+      const allowSkip = ar.switches.has("--allow-skip");
       const noStage = ar.switches.has("--no-stage");
       const approver = ar.values["--approver"];
       const asState = ar.values["--as"];
@@ -16107,7 +16207,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
       const outcome = await archiveTrdd2(designDir, id, { approver: who.identity, state: (
         /** @type {import('../lib/trdd-store.ts').ArchiveState | undefined} */
         asStateNorm
-      ), reason, supersededBy, iso, clearBlocker, worktreeOnly: noStage ? "archive" : void 0 });
+      ), reason, supersededBy, iso, clearBlocker, allowSkip, worktreeOnly: noStage ? "archive" : void 0 });
       if (!outcome.ok) {
         console.error(`trddgrep: ${outcome.error}`);
         process2.exit(outcome.status === 404 ? 1 : 2);
@@ -16252,7 +16352,11 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.d("  An obsolete box is not ticked: edit its line to `- [~] ~~<text>~~ <reason>`. The gate counts it as closed.")}
 
   ${C.c(`${run} move <id> <column>`)}   the column edit AND the zone git-mv, as ONE operation
-  ${C.d("  --approver W --reason TEXT --superseded-by ID --clear-blocker")}
+  ${C.d("  --approver W --reason TEXT --superseded-by ID --clear-blocker --allow-skip")}
+  ${C.d("  A move that skips a column is REFUSED and names it: the order is backburner, approval, design,")}
+  ${C.d("  design_ai_review, design_human_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review,")}
+  ${C.d("  human_review, complete, then what release-via names. A column that does not apply to the card is not asked")}
+  ${C.d("  for. Going back is always allowed. --allow-skip with --reason TEXT skips all the same, and the log says so.")}
   ${C.d("  --approver is needed by a move that RECORDS an approver: into archived/, to `refused`, or a")}
   ${C.d("  proposal to `planned`. Without the flag such a move takes the identity main-agent@<project-id>,")}
   ${C.d("  and is REFUSED when the corpus declares no PRRD project-id. A project")}
