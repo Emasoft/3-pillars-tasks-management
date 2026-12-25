@@ -13,7 +13,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const BIN = { trddgrep: path.join(ROOT, 'bin', 'lib', 'trddgrep.mjs'), prrdgrep: path.join(ROOT, 'bin', 'lib', 'prrdgrep.mjs'), specgrep: path.join(ROOT, 'bin', 'lib', 'specgrep.mjs') }
+const BIN = { trddgrep: path.join(ROOT, 'bin', 'lib', 'trddgrep.mjs'), prrdgrep: path.join(ROOT, 'bin', 'lib', 'prrdgrep.mjs'), specgrep: path.join(ROOT, 'bin', 'lib', 'specgrep.mjs'), kanbangrep: path.join(ROOT, 'bin', 'lib', 'kanbangrep.mjs') }
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
 const MARK = ['NOEXEC', 'PROBE', 'FIRED'].join('_')
@@ -109,6 +109,15 @@ for (const [mode, extra] of [['with the index', []], ['--no-index', ['--no-index
     }
   })
 }
+
+test('kanbangrep never executes frontmatter and names every such card with its language', () => {
+  for (const format of ['text', 'json']) {
+    const r = run('kanbangrep', ['--format', format])
+    assertNoExec(r, format)
+    assert.equal(r.status, 3, r.stderr)
+    for (const b of BAD) assert.ok(r.stdout.includes(b.id) && r.stderr.includes(path.basename(b.file)) && r.stdout.includes(`names a language (${b.lang})`), `${format}: ${b.file}`)
+  }
+})
 
 test('prrdgrep and prrdgrep lint never execute a ---js PRRD and name it', () => {
   for (const args of [[], ['lint']]) {
