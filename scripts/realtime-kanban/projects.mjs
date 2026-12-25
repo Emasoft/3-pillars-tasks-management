@@ -283,8 +283,15 @@ export function watchProject({ project, folders }, pollMs, changed) {
   let busy = false
   let stopped = false
   let told = 0 // when the last change was told
+  let looked = 0 // when the last look at every file ended
 
-  function request(delay = Date.now() - told > QUIET_MS ? FIRST_MS : SETTLE_MS) {
+  /** At once after a quiet moment, else spaced: by the last change told, and a look at every file by the last such look too, changed or not. */
+  function pause() {
+    const last = whole ? Math.max(told, looked) : told
+    return Date.now() - last > QUIET_MS ? FIRST_MS : SETTLE_MS
+  }
+
+  function request(delay = pause()) {
     if (!stopped && !busy) timer ??= setTimeout(run, delay)
   }
 
@@ -344,6 +351,7 @@ export function watchProject({ project, folders }, pollMs, changed) {
       console.error(`kanban: a scan of ${project.name} failed: ${error.message}`)
     }
     busy = false
+    if (all) looked = Date.now()
     if (whole || named.size) request()
   }
 
