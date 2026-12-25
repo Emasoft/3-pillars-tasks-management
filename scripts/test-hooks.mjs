@@ -9,6 +9,8 @@
 //
 // A run whose every failure is a timeout is followed by one more run of the affected test files alone, with the same
 // tests and limits, and that run decides (hooks-timeouts.mjs says why). A failed assertion is never run again.
+//
+// The kit is part of Claude Code. When the installed version is not the one that GitHub installs, the tests run with both (pinned-claude.mjs).
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -16,6 +18,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { filesToRepeat } from "./hooks-timeouts.mjs";
+import { claudeOf, pinnedVersion, versionOf } from "./pinned-claude.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -30,8 +33,8 @@ if (ls.error || ls.status !== 0) {
 }
 const files = ls.stdout.toString("utf8").split("\0").filter((f) => f !== "");
 
-/** Runs the kit on a copy of the file set, with all test files or only the named ones: its exit code and its report. */
-function runKit(only) {
+/** Runs the kit of a claude command on a copy of the file set, with all test files or only the named ones: its exit code and its report. */
+function runKit(claude, only) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "3p-hooks-kit-"));
   try {
     for (const rel of files) {
@@ -49,7 +52,7 @@ function runKit(only) {
       fs.copyFileSync(src, dest);
       fs.chmodSync(dest, st.mode);
     }
-    const r = spawnSync("claude", ["plugin", "test", tmp], { encoding: "utf8", stdio: ["inherit", "pipe", "pipe"], maxBuffer: 1 << 28 });
+    const r = spawnSync(claude, ["plugin", "test", tmp], { encoding: "utf8", stdio: ["inherit", "pipe", "pipe"], maxBuffer: 1 << 28 });
     process.stdout.write(r.stdout ?? "");
     process.stderr.write(r.stderr ?? "");
     if (r.error) console.error("claude did not start:", r.error);
@@ -59,11 +62,23 @@ function runKit(only) {
   }
 }
 
-let run = runKit();
-const again = run.status === 0 ? null : filesToRepeat(run.report);
-if (again) {
+/** The exit code of the tests with one claude command. */
+function check(claude) {
+  const run = runKit(claude);
+  const again = run.status === 0 ? null : filesToRepeat(run.report);
+  if (!again) return run.status;
   console.log(`\nEvery failure above is a timeout. These files run once more, alone: ${again.join(", ")}\n`);
-  run = runKit(again);
+  return runKit(claude, again).status;
+}
+
+const installed = versionOf("claude");
+const pinned = pinnedVersion(root);
+let status = check("claude");
+if (status === 0 && installed !== pinned) {
+  console.log(`\nThe tests passed with the installed Claude Code ${installed}. GitHub installs ${pinned}: they run with that one too.\n`);
+  // tests_dev/ is ignored by git, like every folder named so.
+  status = check(claudeOf(pinned, path.join(root, "tests_dev", "claude-code")));
+  if (status !== 0) console.log(`\nThey fail with Claude Code ${pinned} only. Set a version with which they pass in .github/workflows/ci.yml and release.yml.\n`);
 }
 // Not process.exit: it would cut a long report still on its way into a pipe.
-process.exitCode = run.status;
+process.exitCode = status;

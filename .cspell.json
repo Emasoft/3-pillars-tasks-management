@@ -17,7 +17,8 @@
   ],
   "ignoreRegExpList": [
     "\\b[0-9a-fA-F]{16,}\\b",
-    "/(?<![A-Za-z])[A-Z][A-Z0-9]{3,}(?![a-z])/gu"
+    "/(?<![A-Za-z])[A-Z][A-Z0-9]{3,}(?![a-z])/gu",
+    "/^(design[ \\/](tasks|archived|proposals)[ \\/])?TRDD[ _-]\\d{8}[ _-]\\d{6}[ _+-]\\d{4}[ _-][A-Z0-9]{8}[ _-].*$/gm"
   ],
   "words": [
     "abposr",
@@ -129,6 +130,7 @@
     "getpgid",
     "getpgrp",
     "getpid",
+    "getuid",
     "gitdir",
     "gitignore",
     "gitleaks",
@@ -290,6 +292,7 @@
     "requirements",
     "requoting",
     "resynced",
+    "retryable",
     "rglob",
     "rhysd",
     "rmtree",

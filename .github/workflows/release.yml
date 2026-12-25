@@ -200,7 +200,7 @@ jobs:
       # `claude` is not on PATH, so the release test job needs the same pinned install as
       # ci.yml. Keep both versions equal.
       - name: Install Claude Code
-        run: npm install -g @anthropic-ai/claude-code@2.1.332
+        run: npm install -g @anthropic-ai/claude-code@2.1.354
 
       - name: Run tests (shard ${{ matrix.group }} of 2)
         # Same serial + pytest-split shape as ci.yml (TRDD-K7P2XR4Q): each shard
