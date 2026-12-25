@@ -10,7 +10,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 
 // WHY every test carries it: node --test has no default timeout, so a regression that loops without
 // bound would hang with no named culprit. The bound turns a hang into a named red; it does not stop the process.
-const TIMEOUT = 10_000
+const TIMEOUT = 60_000
 
 // This test pins the TRDD-TSDMKH76 transition: a deliberate change to the metadata grammar must update OLD_* or retire this test.
 // The pre-fix pattern, copied verbatim from `git show HEAD:src/lib/pillar/kinds.ts` (KEY, VALUE, ENTRY and TAIL lines).

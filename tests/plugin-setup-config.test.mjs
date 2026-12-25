@@ -145,7 +145,7 @@ test("the Node probe, the fixed candidates, the fnm question and the Node range 
   assert.ok(engines, "engines.node has the form >=A[.x[.y]] <B[.0[.0]] that scripts/build_tools.py engine_range reads")
   assert.deepEqual([ENTRY.NATIVE_MIN, ENTRY.NATIVE_MAX], findNode)
   assert.deepEqual([Number(engines[1]), Number(engines[2]) - 1], findNode)
-  const r = spawnSync(process.execPath, ["-p", L.NODE_PROBE], { encoding: "utf8", timeout: 20000 })
+  const r = spawnSync(process.execPath, ["-p", L.NODE_PROBE], { encoding: "utf8", timeout: 60000 })
   assert.equal(r.status, 0, r.stderr)
   assert.deepEqual(L.parseProbe(process.execPath, r.stdout), { path: process.execPath, major: Number(process.versions.node.split(".")[0]), abi: process.versions.modules })
 })

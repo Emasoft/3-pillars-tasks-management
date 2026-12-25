@@ -210,7 +210,7 @@ test("loading the engine prints no ExperimentalWarning and leaves process.emitWa
     m.loadSqlite()
     console.log(process.emitWarning === before)
   `
-  const r = spawnSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", timeout: 30000 })
+  const r = spawnSync(process.execPath, ["--input-type=module", "-e", script], { encoding: "utf8", timeout: 60000 })
   assert.equal(r.status, 0, r.stderr)
   assert.equal(r.stdout.trim(), "true")
   assert.doesNotMatch(r.stderr, /ExperimentalWarning|SQLite is an experimental/, r.stderr)
@@ -227,7 +227,7 @@ test("with node:sqlite missing, loadSqlite throws SqliteUnavailableError naming 
   `
   const r = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
     encoding: "utf8",
-    timeout: 30000,
+    timeout: 60000,
     env: { ...process.env, NODE_OPTIONS: "--no-experimental-sqlite" },
   })
   assert.equal(r.status, 0, r.stderr)

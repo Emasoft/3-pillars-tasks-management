@@ -59,7 +59,7 @@ function install({ root, home, data, extra = {} }) {
 
 const shimOf = (data, t = "trddgrep") => path.join(data, "bin", t)
 const stamp = (f) => { const s = fs.statSync(f, { bigint: true }); return `${s.ino}:${s.mtimeNs}` }
-const runShim = (f, args = []) => spawnSync(f, args, { encoding: "utf8", timeout: 20000, env: { PATH: process.env.PATH } })
+const runShim = (f, args = []) => spawnSync(f, args, { encoding: "utf8", timeout: 60000, env: { PATH: process.env.PATH } })
 function setup(opts) { const root = mkRoot(opts); const home = mkHome(root); return { root, home, data: path.join(home, "data") } }
 
 test("a shim is written for every executable in <root>/bin, mode 0755, with the marker, version and resolved root", () => {
@@ -186,7 +186,7 @@ test("the uninstaller removes marked shims only; an unmarked file in <DATA>/bin 
   const s = setup()
   install(s)
   fs.writeFileSync(shimOf(s.data, "mine"), "#!/bin/sh\necho mine\n")
-  const r = spawnSync(process.execPath, [UNINSTALLER, "--data-dir", s.data], { env: { PATH: process.env.PATH, HOME: s.home }, encoding: "utf8", timeout: 20000 })
+  const r = spawnSync(process.execPath, [UNINSTALLER, "--data-dir", s.data], { env: { PATH: process.env.PATH, HOME: s.home }, encoding: "utf8", timeout: 60000 })
   assert.equal(r.status, 0, r.stdout)
   assert.deepEqual(fs.readdirSync(path.join(s.data, "bin")), ["mine"])
   assert.match(r.stdout, /removed .*bin\/trddgrep/)
@@ -195,7 +195,7 @@ test("the uninstaller removes marked shims only; an unmarked file in <DATA>/bin 
 test("the shim preserves inherited CLAUDE_PLUGIN_DATA and passes argv unchanged", () => {
   const s = setup()
   install(s)
-  const r = spawnSync(shimOf(s.data), ["arg with spaces"], { encoding: "utf8", timeout: 20000, env: { PATH: process.env.PATH, CLAUDE_PLUGIN_DATA: "/some/other-plugin-data", STALE_SHIM_DATA: "/some/stale-data" } })
+  const r = spawnSync(shimOf(s.data), ["arg with spaces"], { encoding: "utf8", timeout: 60000, env: { PATH: process.env.PATH, CLAUDE_PLUGIN_DATA: "/some/other-plugin-data", STALE_SHIM_DATA: "/some/stale-data" } })
   assert.deepEqual(r.stdout.split("\n"), ["inherited=/some/other-plugin-data", "[arg with spaces]", ""])
   assert.equal(r.status, 7, r.stderr)
   assert.equal(fs.readFileSync(shimOf(s.data), "utf8").includes("STALE_SHIM_DATA"), false)
@@ -281,7 +281,7 @@ test("the uninstaller without --data-dir finds the DATA dir under <config dir>/p
   const data = path.join(home, ".claude", "plugins", "data", "3-pillars-tasks-management-market")
   install({ root, home, data })
   for (const f of RULES) fs.writeFileSync(path.join(home, ".claude", "rules", f), "# user\n") // nothing names the DATA dir
-  const r = spawnSync(process.execPath, [UNINSTALLER], { env: { PATH: process.env.PATH, HOME: home }, encoding: "utf8", timeout: 20000 })
+  const r = spawnSync(process.execPath, [UNINSTALLER], { env: { PATH: process.env.PATH, HOME: home }, encoding: "utf8", timeout: 60000 })
   assert.equal(r.status, 0, r.stdout)
   assert.deepEqual(fs.readdirSync(path.join(data, "bin")), [])
 })

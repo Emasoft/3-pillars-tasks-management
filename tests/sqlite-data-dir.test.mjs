@@ -29,7 +29,7 @@ const runBundle = (root, design, home, env) =>
     // The registry excludes corpora inside TMPDIR; the fake HOME must stay separate.
     env: { ...COMMON, ...env, HOME: home, TMPDIR: root },
     encoding: "utf8",
-    timeout: 30000,
+    timeout: 60000,
   })
 
 // A plugin root with the bash launcher and a stub bundle that prints the THREEP_DEPS_DIR it received; scripts/ is linked from the repo.
@@ -47,7 +47,7 @@ function mkLauncherRoot(root) {
 // entry "bash" runs bin/trddgrep through /bin/bash; entry "node" runs the Node entry bin/trddgrep.mjs.
 const launch = (root, home, env, entry = "bash") => {
   const argv = entry === "bash" ? ["/bin/bash", [path.join(root, "bin", "trddgrep"), "x"]] : [process.execPath, [path.join(root, "bin", "trddgrep.mjs"), "x"]]
-  const r = spawnSync(argv[0], argv[1], { env: { ...COMMON, HOME: home, ...env }, encoding: "utf8", timeout: 30000 })
+  const r = spawnSync(argv[0], argv[1], { env: { ...COMMON, HOME: home, ...env }, encoding: "utf8", timeout: 60000 })
   assert.equal(r.status, 0, r.stderr)
   return JSON.parse(r.stdout.trim().split("\n").pop()).deps
 }

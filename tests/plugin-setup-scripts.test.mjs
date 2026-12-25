@@ -558,9 +558,10 @@ test("the step runner names its own pid in the record before the step starts, an
 /** Starts the step runner on a step that sets itself up (step), writes `ready` and waits; resolves once the step is ready. */
 async function runnerWaiting(lock, token, dir, step) {
   const ready = path.join(dir, "ready")
-  const child = spawn(NODE, ["-e", L.DEPS_STEP_RUN, lock, token, NODE, "-e", `${step}; require("fs").writeFileSync(${JSON.stringify(ready)}, "x"); setTimeout(() => {}, 30000)`], { stdio: "ignore" })
+  const child = spawn(NODE, ["-e", L.DEPS_STEP_RUN, lock, token, NODE, "-e", `${step}; require("fs").writeFileSync(${JSON.stringify(ready)}, "x"); setTimeout(() => {}, 120000)`], { stdio: "ignore" })
   const closed = new Promise((resolve) => child.on("close", (code, signal) => resolve({ code, signal })))
-  const deadline = Date.now() + 10_000
+  // Generous: on a loaded machine the start of the two processes alone took more than 10 s.
+  const deadline = Date.now() + 60_000
   while (!fs.existsSync(ready) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 20))
   assert.ok(fs.existsSync(ready), "the step never started")
   return { child, closed }

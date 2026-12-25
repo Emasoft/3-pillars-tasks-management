@@ -21,7 +21,7 @@ const GOLDEN_H = "## 🥇 GOLDEN — set by the USER (immutable to any agent)"
 const SILVER_H = "## 🥈 SILVER — revisable without USER approval"
 const GOLDEN_RULE = "- **G1.1** — Fixture golden requirement"
 const SILVER_RULE = "- **S2.1** — Fixture silver requirement"
-const TIMEOUT = 10_000
+const TIMEOUT = 60_000
 
 function thresholds() {
   return {

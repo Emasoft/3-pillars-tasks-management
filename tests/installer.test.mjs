@@ -296,7 +296,7 @@ test("a lock held by a running pid younger than 120 s is respected: nothing writ
 })
 
 test("a lock whose pid is not running is broken, and so is one older than 120 s whose pid looks alive", () => {
-  const dead = spawnSync(process.execPath, ["-e", ""], { timeout: 20000 }).pid // exited and reaped: kill(pid, 0) is ESRCH
+  const dead = spawnSync(process.execPath, ["-e", ""], { timeout: 60000 }).pid // exited and reaped: kill(pid, 0) is ESRCH
   for (const [pid, startedAt, label] of [[dead, Date.now(), "dead pid"], [process.pid, Date.now() - 121000, "aged live pid"]]) {
     const s = setup()
     fs.mkdirSync(s.data, { recursive: true })
