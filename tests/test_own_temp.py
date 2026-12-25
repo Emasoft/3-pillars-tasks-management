@@ -82,9 +82,7 @@ def test_the_folder_goes_at_the_end_and_nothing_else_is_touched(
     assert all(other.is_dir() for other in [*others, target])
 
 
-def test_a_folder_that_cannot_be_removed_is_named_and_stops_nothing(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_a_folder_that_cannot_be_removed_is_named_and_stops_nothing(tmp_path: Path) -> None:
     if os.getuid() == 0:
         pytest.skip("root can remove every folder")
     locked = tmp_path / "3p-t-99999999-locked"
@@ -93,8 +91,8 @@ def test_a_folder_that_cannot_be_removed_is_named_and_stops_nothing(
     (locked / "inner").chmod(0o500)
     (tmp_path / "3p-t-99999999-z").mkdir()
     try:
-        remove_left_over(tmp_path)
-        assert str(locked) in capsys.readouterr().err
+        with pytest.warns(UserWarning, match="3p-t-99999999-locked not removed"):
+            remove_left_over(tmp_path)
         assert not (tmp_path / "3p-t-99999999-z").exists()
     finally:
         (locked / "inner").chmod(0o700)

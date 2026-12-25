@@ -706,10 +706,7 @@ function refilter() {
 
 /** Adds the cards below the first screen: a lane at a time, so that the page answers in between, or all, before cards are moved or measured. */
 function addBelow(all = false) {
-  do {
-    const next = below.shift()
-    next?.list.append(...next.els)
-  } while (all && below.length)
+  for (const { list, els } of below.splice(0, all ? below.length : 1)) list.append(...els)
   if (below.length) setTimeout(addBelow)
 }
 

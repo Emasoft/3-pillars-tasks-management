@@ -227,7 +227,7 @@ test('every card that changed within the hour has a halo, however many they are,
   }
   const make = () => ({ style: { setProperty(name, value) { this[name] = value } }, remove() { this.gone = true }, runs: 0, animate() { this.runs++; return { effect: { getTiming: () => ({ duration: 1000 }), setKeyframes() {}, updateTiming() {} }, currentTime: 0, cancel: () => { this.runs-- } } } })
   const cards = Array.from({ length: 3000 }, (_, i) => ({ i, halo: null, classList: { add() {}, remove() {} }, append(halo) { this.halo = halo } }))
-  const calm = { matches: false }
+  const calm = { matches: false, addEventListener: (_, hear) => { calm.changed = hear } }
   let at = (i) => (i % 3 === 0 ? 0 : Date.now() - (i % 59) * 60000)
   try {
     const { createHalos } = await import('../scripts/realtime-kanban/web/halo.js')
@@ -242,6 +242,13 @@ test('every card that changed within the hour has a halo, however many they are,
     assert.ok(lit.every((c) => c.halo.runs === 1))
     look([{ target: lit[0], isIntersecting: false }])
     assert.equal(lit[0].halo.runs, 0)
+    // The reader asks for calm while the page is open, and takes it back.
+    calm.matches = true
+    calm.changed()
+    assert.ok(lit.every((c) => c.halo.runs === 0))
+    calm.matches = false
+    calm.changed()
+    assert.deepEqual(lit.map((c) => c.halo.runs), lit.map((_, i) => (i ? 1 : 0)))
     at = () => 0
     halos.refresh()
     assert.ok(lit.every((c) => c.halo.gone && c.halo.runs === 0))

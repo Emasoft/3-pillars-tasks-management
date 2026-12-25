@@ -8,8 +8,8 @@ removes the folders of the groups that are gone.
 import os
 import re
 import shutil
-import sys
 import tempfile
+import warnings
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -33,7 +33,8 @@ def _remove(folder: Path) -> None:
     try:
         shutil.rmtree(folder)
     except OSError as error:
-        print(f"temp folder {folder} not removed: {error}", file=sys.stderr)
+        # pytest shows a warning also when every test passes.
+        warnings.warn(f"temp folder {folder} not removed: {error}", stacklevel=2)
 
 
 def remove_left_over(base: Path) -> None:

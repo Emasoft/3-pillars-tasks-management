@@ -127,8 +127,17 @@ function damageOf(text, name) {
 
 /** The fields of a card file, or null when it has no header, and the print of its content; `damaged` says why trddgrep refuses it. */
 async function readCardFile(file, name) {
-  const bytes = await fsp.readFile(file)
-  const print = createHash('sha1').update(bytes).digest('base64')
+  const hash = createHash('sha256')
+  const kept = []
+  let size = 0
+  // In pieces: 64 files are read at once, and of a long one only its beginning is needed.
+  for await (const piece of fs.createReadStream(file)) {
+    hash.update(piece)
+    if (size < MORE_BYTES) kept.push(piece)
+    size += piece.length
+  }
+  const print = hash.digest('base64')
+  const bytes = Buffer.concat(kept)
   let text = bytes.toString('utf8', 0, HEAD_BYTES)
   if (headerOf(text) === 'open' && bytes.length > HEAD_BYTES) text = bytes.toString('utf8', 0, MORE_BYTES)
   const [header, damaged] = [headerOf(text), damageOf(text, name)]

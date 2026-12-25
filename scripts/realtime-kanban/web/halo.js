@@ -43,6 +43,9 @@ export function createHalos({ recent, calm, make }) {
     halo.anim.currentTime = share * period
   }
 
+  // A reader who asks for calm while the page is open gets it at once, not at the next step of each halo.
+  calm.addEventListener('change', () => halos.forEach(pulse))
+
   function drop(card) {
     const halo = halos.get(card)
     if (!halo) return
