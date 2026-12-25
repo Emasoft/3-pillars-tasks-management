@@ -4,7 +4,7 @@ title: four more mod tests fail by the clock of a loaded machine and stop a rele
 column: blocked
 status: tasked
 created: 2026-12-24T02:59:41+0100
-updated: 2026-12-25T02:21:49+0100
+updated: 2026-12-25T03:47:29+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -43,6 +43,7 @@ No limit is raised to get a pass. Each test judges what it is for, without the c
 3. How long the command reader takes is judged in the Node tests, in processor time: under 150 ms for the four long texts, which take about 28 ms, and less than 8 times as long for four times the text. The mod test still reads the same texts.
 4. The linear-time tests are in four files instead of two. No shape, limit or number of rounds changed.
 - 2026-12-25: this TRDD is closed together with TRDD-HNBZOTR4. Its tests were pushed with 0.3.0, but the speed test of point 3 then failed on two macOS runners of GitHub (8.2 and 9.5 over a limit of 8). The version that takes its place compares 16 times the text with a limit of 64 and is not released yet. It counts when a planted fault of about the own work of the reader fails it for each of its four texts, and when GitHub is green.
+- 2026-12-25: tests/atomic-write-async-contract.test.mjs got 60 s instead of 10. That is no exception to the rule above that no limit is raised to get a pass: this limit does not judge speed, it only gives a name to a loop without end, and a test that does almost no work took 31 s on the loaded machine.
 
 ## Acceptance
 

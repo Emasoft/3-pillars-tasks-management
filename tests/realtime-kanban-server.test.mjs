@@ -383,6 +383,25 @@ test('TRDD-AFS5HTNJ: a file that is written again with the same content did not 
   assert.ok(Date.now() - changed.changed < 60000)
 })
 
+test('TRDD-AFS5HTNJ: a long card is read in pieces: a long header is whole, and a change at the very end counts', async () => {
+  const h = await start()
+  // The header is longer than the first look (4 KB) and than one piece (64 KB); the text is longer than what is kept (256 KB).
+  const long = (end) => h.write('AAAAAAAA', 'todo', { head: [`note: ${'n'.repeat(70000)}`, 'updated: 2026-12-20T10:00:00+0100'], body: `${'text of the card\n'.repeat(20000)}${end}` })
+  const file = long('one')
+  const old = new Date(Date.now() - 5 * 3600e3)
+  fs.utimesSync(file, old, old)
+  const p = await h.page()
+  await p.next('hello')
+  await h.report()
+  await p.next('instances')
+  const [card] = (await p.next('cards')).upsert
+  assert.deepEqual([card.column, card.changed, card.updated], ['todo', old.getTime(), Date.parse('2026-12-20T10:00:00+0100')])
+  await p.next('instances')
+  long('two')
+  const [changed] = (await p.next('cards')).upsert
+  assert.ok(Date.now() - changed.changed < 60000)
+})
+
 test('TRDD-LMRG2W4R: a folder watch that tells nothing does not hold a change up, without the regular scan', async () => {
   // macOS loses changes on a busy machine; here it loses all of them.
   const deaf = path.join(fs.mkdtempSync(path.join(os.tmpdir(), '3p-kanban-deaf-')), 'deaf.cjs')

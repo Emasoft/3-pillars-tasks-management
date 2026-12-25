@@ -15,7 +15,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 // infrastructure timeout naming nothing. The bound does NOT make the process exit — the abandoned
 // loop keeps the event loop alive, so an outer kill is still needed. It turns a silent hang into a
 // named red, which is the whole claim; do not read it as a hang guard.
-// 60 s and not 10: at a load average of 430 a test that does almost no work took 31 s (2026-12-25, TRDD-2VX3AEHD).
+// 60 s and not 10: on a loaded machine a test that does almost no work took 31 s (2026-12-25). The bound only names a loop without end.
 const TIMEOUT = 60_000
 
 function withWriter(check) {
