@@ -5834,12 +5834,12 @@ async function replaceAtLines(filePath, edits, opts = {}) {
       };
       const callerWholeLine = (e) => e.wholeLine === true && !e.expectBlank;
       for (const e of edits) if (callerWholeLine(e)) validateComparand(e);
-      let underivable;
+      let deriveError;
       let derived = [];
       try {
         derived = opts.deriveEdits?.({ lines, edits }) ?? [];
       } catch (err) {
-        underivable = err;
+        deriveError = err;
       }
       const folded = /* @__PURE__ */ new Map();
       const added = [];
@@ -5903,7 +5903,7 @@ async function replaceAtLines(filePath, edits, opts = {}) {
           { prevText: original, nextText: next }
         );
       }
-      if (underivable !== void 0) throw underivable;
+      if (deriveError !== void 0) throw deriveError;
       const didWrite = next !== original;
       if (didWrite) {
         await atomicWrite(filePath, next);

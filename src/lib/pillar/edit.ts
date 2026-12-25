@@ -391,12 +391,12 @@ export async function replaceAtLines(
       // goes through PASS 1-3 with the caller's: one CAS, one gate, one write.
       // A hook that cannot derive says so only after PASS 3 has judged the caller's own edit: its message advised --no-bump for an edit
       // that the gate then refused in any case (TRDD-GJDICB30). Nothing is written either way.
-      let underivable: unknown
+      let deriveError: unknown
       let derived: LineEdit[] = []
       try {
         derived = opts.deriveEdits?.({ lines, edits }) ?? []
       } catch (err) {
-        underivable = err
+        deriveError = err
       }
       // TRDD-IU6HDHQY: a FOLDED derived edit rides the caller's edit of the same line instead of taking a line of its own (see
       // LineEdit.fold). It is applied in PASS 2, to the text the caller's edit produced, so PASS 1 still checks only what the caller read.
@@ -512,7 +512,7 @@ export async function replaceAtLines(
           { prevText: original, nextText: next },
         )
       }
-      if (underivable !== undefined) throw underivable
+      if (deriveError !== undefined) throw deriveError
 
       // Byte-identical result ⇒ skip the write. Not an optimisation: a write that
       // changes nothing still bumps mtime, and mtime is what every freshness probe
