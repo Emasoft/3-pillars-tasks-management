@@ -4,7 +4,7 @@ title: Edit refuses some legitimate lines in nested block scalars and flow lists
 column: todo
 status: tasked
 created: 2026-12-18T13:04:26+0100
-updated: 2026-12-18T13:06:47+0100
+updated: 2026-12-25T11:15:28+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -22,6 +22,10 @@ approval-datetime: 2026-12-18T13:04:26+0100
 # Edit refuses some legitimate lines in nested block scalars and flow lists
 
 Code review of BIARK6KN 2026-12-18, report in reports_dev/code-reviewer. Observed. The line shape rule excuses block scalar bodies of top level keys only, and refuses an edit of the first line of an existing multi line flow list.
+
+## Acceptance
+
+- [x] decided: a value over several lines is not edited line by line, because no single line of it can be judged; the refusal now names set, which writes the whole value on one line. A test holds the refusal, the hint and that set does it. A block inside a block is no field of a TRDD.
 
 ## Approval log
 

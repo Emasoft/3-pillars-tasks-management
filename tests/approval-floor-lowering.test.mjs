@@ -87,6 +87,10 @@ test('filling and raising it are free, and so is a word of the same rank', () =>
   passes('set', ID, FIELD, 'user')
   passes('edit', ID, '--at-line', lineOf('title'), '--expect', 'title: approval floor probe', '--replace', 'title: approval floor test')
   assert.equal(floor(), 'user')
+  // A stray line folded into the value does not hide what the card asked for.
+  card(`${FIELD}: user`, '  more')
+  refused(['set', ID, FIELD, 'none'])
+  passes('set', ID, FIELD, 'user')
   // A word that names no authority says nothing about who had to approve, so its repair is no lowering.
   card(`${FIELD}: nobody`)
   passes('set', ID, FIELD, 'none')

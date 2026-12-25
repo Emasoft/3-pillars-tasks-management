@@ -56,6 +56,7 @@ Exit codes: 0 ok, 1 no match or findings, 2 could not run, 3 partial answer. Run
 For a program that calls a tool, `--error-class` (or `THREEP_ERROR_CLASS=1`) adds one last line to stderr after a refusal,
 `error-class: <CLASS>`: `USAGE`, `AUTHOR`, `NOT-FOUND`, `RULE`, `STALE`, `FAILED` or `PARTIAL`.
 [The notes for consumers](docs/trddgrep-contract-notes-for-consumers.md#refusals-by-class) say what to do on each.
+[The header guard](docs/header-guard.md) says which fields of a TRDD no plain write changes, and how a damaged header is repaired.
 
 If `command -v prrdgrep` selects a different installation, use the full path to the
 3-pillars shim in the plugin data folder's `bin/`. If that shim is unavailable, use

@@ -117,7 +117,22 @@ const BLOCK_SCALAR = /^[|>][+-]?[0-9]?[+-]?[ \t]*(?:#.*)?$/
 const LIST_ITEM = /^[ \t]*-(?:[ \t]|$)/
 const ITEM_MEMBER = /^[ \t]+[^ \t#:"'-][^:]*:(?:[ \t]|$)/
 
-type Entry = { key: string; first: Row | null; rest: Row[]; multiLine: boolean; block: boolean; list: boolean }
+/** `keys`: the fields the reader finds in the entry; more than one only for a merge key. */
+type Entry = { key: string; keys: string[]; first: Row | null; rest: Row[]; multiLine: boolean; block: boolean; list: boolean }
+
+const PLAIN_KEY = /^[A-Za-z][A-Za-z0-9_-]*:(?:[ \t]|$)/
+
+/**
+ * The fields that an entry holds for the reader. A key that is not spelled plainly is read as YAML: an escape in quotes (`"approval\x2djudge"`)
+ * and a merge key (`<<: {approved: true}`) name a field that a comparison of the text does not see, and on a damaged header such a record
+ * could be taken away (TRDD-URQRFLRO). An entry that does not parse alone keeps the name in its text.
+ */
+function keysOf(name: string, first: Row, rest: readonly Row[]): string[] {
+  if (PLAIN_KEY.test(first.text)) return [name]
+  const read = Object.keys(typed(`---\n${[first, ...rest].map((r) => r.text).join('\n')}\n---\n`, '') ?? {})
+  return read.length ? read : [name]
+}
+
 /** The header cut at its top-level key lines. The leading entry (key '') holds whatever stands before the first one. */
 function entries(rows: readonly Row[]): Entry[] {
   const cut: Array<{ key: string; value: string; first: Row | null; rest: Row[] }> = [{ key: '', value: '', first: null, rest: [] }]
@@ -134,7 +149,8 @@ function entries(rows: readonly Row[]): Entry[] {
       content.every((t) => LIST_ITEM.test(t) || ITEM_MEMBER.test(t))
     // A first line that does not parse alone opens something (a quote, a flow collection) that a later line closes.
     const multiLine = content.length > 0 || (first !== null && !yamlFragmentParses(first.text))
-    return { key, first, rest, multiLine, block, list }
+    const keys = first === null ? [] : keysOf(key, first, rest)
+    return { key: keys[0] ?? key, keys, first, rest, multiLine, block, list }
   })
 }
 
@@ -175,11 +191,9 @@ export function headerFields(text: string, filePath: string): Record<string, unk
   const data = typed(text, filePath)
   const header = headerOf(text, filePath)
   if (data !== null && !header.diverged) return data
-  const names = entries(header.rows).map((e) => e.key).filter((k) => k !== '')
+  const names = entries(header.rows).flatMap((e) => e.keys)
   return Object.fromEntries(names.map((k) => [k, entryValue(header.rows, k, filePath)]))
 }
-
-const PLAIN_KEY = /^[A-Za-z][A-Za-z0-9_-]*:(?:[ \t]|$)/
 
 /**
  * The line of the first key that `next` spells in another way than `name:` and `prev` did not hold, or null (TRDD-753Q4SVF). A quoted key, a
@@ -257,7 +271,7 @@ function valueRows(rows: readonly Row[], key: string, interior = false, filePath
 /** The FIRST top-level entry of a guarded key, and whether another top-level entry follows it. undefined = the card has no such entry. */
 function guardedEntry(rows: readonly Row[], key: string): { entry: Entry; first: Row; followed: boolean } | undefined {
   const all = entries(rows)
-  const at = all.findIndex((x) => x.key === key && x.first !== null)
+  const at = all.findIndex((x) => x.first !== null && x.keys.includes(key))
   const entry = all[at]
   if (entry?.first == null) return undefined
   // A stray column-0 row follows the value just as a key line does (TRDD-G098RZO6): the reader then keeps a block value's final line break.
@@ -290,9 +304,37 @@ function entryValue(rows: readonly Row[], key: string, filePath: string): unknow
 /** Do all top-level entries of `key` hold the same rows? Two equal key lines may stand above different values, so only then is one of them a copy. */
 function oneValue(rows: readonly Row[], key: string): boolean {
   const texts = entries(rows)
-    .filter((e) => e.key === key && e.first !== null)
+    .filter((e) => e.first !== null && e.keys.includes(key))
     .map((e) => [e.first, ...e.rest.filter((r) => /^[ \t]+\S|^-(?:[ \t]|$)/.test(r.text))].map((r) => r?.text).join('\n'))
   return new Set(texts).size <= 1
+}
+
+/**
+ * The rows behind the value of a guarded key that a broken line has cut off from it, with that line: a broken line that looks like a field
+ * (`x: a: b`) starts an entry of its own, and the indented rows after it are taken for part of that one. Whose they are cannot be known, and
+ * each repair of the line decides it, so neither may change (TRDD-URQRFLRO).
+ */
+function cutOffRows(rows: readonly Row[], key: string): string[] {
+  const all = entries(rows)
+  const at = all.findIndex((x) => x.first !== null && x.keys.includes(key))
+  const cut: string[] = []
+  let behind = 0
+  for (let i = at + 1; at >= 0 && i < all.length; i++) {
+    const { first, rest } = all[i]
+    // Judged whole: a quoted value that its second line closes is a healthy entry, and what follows it was not cut off.
+    if (first === null || typed(`---\n${[first, ...rest].map((r) => r.text).join('\n')}\n---\n`, '') !== null) break
+    const values = rest.map((r) => r.text).filter((t) => /^[ \t]+\S|^-(?:[ \t]|$)/.test(t))
+    cut.push(first.text, ...values)
+    behind += values.length
+  }
+  return behind > 0 ? cut : []
+}
+
+/** Do all these lines still stand in the header, in this order? */
+function stand(rows: readonly Row[], lines: readonly string[]): boolean {
+  let found = 0
+  for (const row of rows) if (row.text === lines[found]) found++
+  return found === lines.length
 }
 
 /**
@@ -331,14 +373,18 @@ function damagedRefusal(prevData: Typed | null, nextData: Typed | null, prev: He
   // those rows byte for byte instead.
   const changed = GUARDED_KEYS.filter((key) => {
     const was = valueRows(prev.rows, key)
-    if (was === undefined) return false
-    if (valueRows(next.rows, key) !== was) return true
+    // None may appear either: one planted now, as a merge key say, would count as held in the step that repairs the header.
+    if (was === undefined) return valueRows(next.rows, key) !== undefined
+    if (valueRows(next.rows, key) !== was || !stand(next.rows, cutOffRows(prev.rows, key))) return true
     const before = entryValue(prev.rows, key, filePath)
     if (before === UNREADABLE) return valueRows(next.rows, key, true, filePath) !== valueRows(prev.rows, key, true, filePath)
     const after = entryValue(next.rows, key, filePath)
     return after === UNREADABLE || !same(after, before)
   })
-  if (changed.length) return named(changed)
+  if (changed.length) {
+    return `a line that can hold the value of guarded field(s) ${changed.join(', ')} would change on a header that needs repair: ` +
+      'what it held cannot be known, so a person has to repair it by hand'
+  }
   if (nextData === null) return null // the guarded fields are frozen above; the line shape rule still judges this step
   const values: string[] = []
   for (const key of GUARDED_KEYS) {
@@ -358,21 +404,30 @@ function damagedRefusal(prevData: Typed | null, nextData: Typed | null, prev: He
 
 const FLOOR = 'min-approval-requirement'
 
-/** The authority that a header asks for: the field, or the retired number where the field is not there. Null when it names none. */
-function floorOf(data: Record<string, unknown> | null, rows: readonly Row[], filePath: string): string | null {
+/**
+ * What a header says about the authority it asks for: the field, or what the retired number meant where the field is not there. Of a field
+ * that cannot be read, its lines.
+ */
+function floorText(data: Record<string, unknown> | null, rows: readonly Row[], filePath: string): string {
   const read = (key: string): unknown => (data === null ? entryValue(rows, key, filePath) : data[key])
   const field = read(FLOOR)
-  const floor = String((empty(field) ? TIER_TO_REQUIREMENT[String(read('approval-tier'))] : field) ?? '').trim().toLowerCase()
-  return Object.hasOwn(AUTHORITY_RANK, floor) ? floor : null
+  if (field === UNREADABLE) return (valueRows(rows, FLOOR) ?? '').replace(/^[^:]*:/, '').toLowerCase()
+  const text = empty(field) ? TIER_TO_REQUIREMENT[String(read('approval-tier'))] : field
+  return typeof text === 'string' ? text.trim().toLowerCase() : ''
 }
+
+const isAuthority = (word: string): boolean => Object.hasOwn(AUTHORITY_RANK, word)
 
 /**
  * Why a write may not land that asks for a lower authority than the card did (TRDD-9WAVSETD): any writer could turn "the user has to approve
- * this" into "nobody has to". Filling and raising are free. A word that names no authority asked for nothing, so its repair lowers nothing.
+ * this" into "nobody has to". Filling and raising are free. Of an old text that is no authority the highest one in it counts (`user more`,
+ * where a stray line was folded into the value); one that names none asked for nothing. The new text has to be an authority to count.
  */
-function loweringRefusal(was: string | null, now: string | null): string | null {
-  if (was === null || AUTHORITY_RANK[now ?? 'none'] >= AUTHORITY_RANK[was]) return null
-  return `${FLOOR} would go from ${was} to ${now ?? 'no authority'}, and only the user lowers it: ` +
+function loweringRefusal(was: string, now: string): string | null {
+  const before = was.split(/[^a-z-]+/).filter(isAuthority).sort((a, b) => AUTHORITY_RANK[b] - AUTHORITY_RANK[a])[0]
+  const after = isAuthority(now) ? now : null
+  if (before === undefined || AUTHORITY_RANK[after ?? 'none'] >= AUTHORITY_RANK[before]) return null
+  return `${FLOOR} would go from ${before} to ${after ?? 'no authority'}, and only the user lowers it: ` +
     `\`${toolCommand('trddgrep')} set <id> ${FLOOR} <authority> --approver user --reason "<what the user said>"\``
 }
 
@@ -386,7 +441,9 @@ export function headerWriteRefusal(prevText: string, nextText: string, filePath:
   const nextData = typed(nextText, filePath)
   const prev = headerOf(prevText, filePath)
   const next = headerOf(nextText, filePath)
-  const lowered = allow.lowersFloor ? null : loweringRefusal(floorOf(prevData, prev.rows, filePath), floorOf(nextData, next.rows, filePath))
+  // The lines are compared first: a step elsewhere in a header that stays broken does not touch a field that cannot be read.
+  const floorLines = (header: Header): string => JSON.stringify([FLOOR, 'approval-tier'].map((key) => valueRows(header.rows, key)))
+  const lowered = allow.lowersFloor || (nextData === null && floorLines(prev) === floorLines(next)) ? null : loweringRefusal(floorText(prevData, prev.rows, filePath), floorText(nextData, next.rows, filePath))
   if (prevData === null || prev.diverged) {
     if (mode === 'verb') {
       // A finished card takes only a narrow repair by edit, so its message promises less than an unfinished card's.
@@ -424,5 +481,7 @@ export function headerWriteRefusal(prevText: string, nextText: string, filePath:
     }
   }
   if (bad.length) return refuse(named(bad))
-  return (mode === 'edit' ? refuse(lineShapeRefusal(prev, next)) : null) ?? lowered
+  const shape = mode === 'edit' ? lineShapeRefusal(prev, next) : null
+  // A value spread over several lines cannot be edited line by line, but `set` writes the whole of it on one (TRDD-F8LURDB5).
+  return refuse(shape && `${shape}. \`${toolCommand('trddgrep')} set <id> <field> <value>\` writes a whole value`) ?? lowered
 }

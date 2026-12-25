@@ -4,7 +4,7 @@ title: Update the header guard design text for the damaged card freeze rules
 column: todo
 status: tasked
 created: 2026-12-18T15:49:15+0100
-updated: 2026-12-18T15:49:15+0100
+updated: 2026-12-25T11:15:40+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -22,6 +22,10 @@ approval-datetime: 2026-12-18T15:49:15+0100
 # Update the header guard design text for the damaged card freeze rules
 
 BIARK6KN 2026-12-18. The shipped damaged card rules depart from design 3.4 rule T (value rows freeze and value freeze). The design text must follow.
+
+## Acceptance
+
+- [x] the rules for a damaged header are written down as they are built, in docs/header-guard.md, linked from the README. The design text on TRDD-BIARK6KN is archived and stays as it was.
 
 ## Approval log
 
