@@ -1,10 +1,10 @@
 ---
 trdd-id: 9WAVSETD
 title: A card writer can lower the approval requirement of a card
-column: design
-status: tasked
+column: complete
+status: archived
 created: 2026-12-18T13:04:25+0100
-updated: 2026-12-25T07:48:30+0100
+updated: 2026-12-25T08:01:57+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-18T13:04:25+0100
+implementation-commits: [c7dfb5d2]
 ---
 
 # A card writer can lower the approval requirement of a card
@@ -47,3 +48,4 @@ Found by the BIARK6KN code review 2026-12-18 (observed, also before fc7f697). mi
 
 - 2026-12-18T13:04:25+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-18T13:14:23+0100 — column → design. needs a design before dev.
+- 2026-12-25T08:01:57+0100 — COMPLETE by main-agent@3-pillars-tasks-management. designed, built and tested in one step; it ships with the release after 0.4.0. Skipped design_ai_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).

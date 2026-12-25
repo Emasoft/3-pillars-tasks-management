@@ -1,10 +1,10 @@
 ---
 trdd-id: CQ13W3P2
 title: specgrep does not see a document in a subfolder of design/specs and does not say so
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-12-24T17:33:57+0100
-updated: 2026-12-25T06:51:59+0100
+updated: 2026-12-25T08:01:47+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -18,6 +18,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-24T17:33:57+0100
+implementation-commits: [3868c74c]
 ---
 
 # specgrep does not see a document in a subfolder of design/specs and does not say so
@@ -49,3 +50,4 @@ Found on 2026-12-24 while the list of refusal messages was brought up to date. S
 ## Approval log
 
 - 2026-12-24T17:33:57+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-25T08:01:47+0100 — COMPLETE by main-agent@3-pillars-tasks-management. built and tested in one step; it ships with the release after 0.4.0. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).

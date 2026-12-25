@@ -4,7 +4,7 @@ title: machine-readable error codes that tell usage and authorship refusals from
 column: testing
 status: tasked
 created: 2026-12-11T04:16:19+0100
-updated: 2026-12-25T06:51:46+0100
+updated: 2026-12-25T08:01:40+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-11T04:16:19+0100
+implementation-commits: [5a0993c8]
 ---
 
 # machine-readable error codes that tell usage and authorship refusals from tool failures
