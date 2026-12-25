@@ -4522,7 +4522,6 @@ __export(trdd_candidate_exports, {
   bareValue: () => bareValue,
   candidateFrontmatter: () => candidateFrontmatter,
   columnSetRefusal: () => columnSetRefusal,
-  finishedBrokenEditRefusal: () => finishedBrokenEditRefusal,
   finishedColumnsIn: () => finishedColumnsIn,
   finishedRepairable: () => finishedRepairable,
   finishedWriteRefusal: () => finishedWriteRefusal,
@@ -4569,10 +4568,6 @@ function repairableHeaderEnd(lines) {
 }
 function finishedRepairable(text2, zone) {
   return zone !== "archived" && opensHeader(text2.split(/\r\n|\r|\n/)[0] ?? "") && repairableHeaderEnd(text2.split("\n")) > 0;
-}
-function finishedBrokenEditRefusal(firstLine, column) {
-  const refused = `refusing the edit: the card is finished (column: ${column}) and its`;
-  return opensHeader(firstLine) ? `${refused} header does not parse or is not closed. A single broken header line above an intact closing --- may be repairable with edit (same line count, same closing line, a finished column, a real updated: stamp, no "# " line in the header); otherwise repair the file by hand.` : `${refused} line 1 does not open the header (---): repair the file by hand.`;
 }
 function columnSetRefusal() {
   return `refusing to set \`column:\` directly \u2014 a column change is half of a transition, and writing it without the zone \`git mv\` is how a card ends terminal in the OPEN zone. Use \`${toolCommand("trddgrep")} move <id> <column>\``;
@@ -5839,7 +5834,13 @@ async function replaceAtLines(filePath, edits, opts = {}) {
       };
       const callerWholeLine = (e) => e.wholeLine === true && !e.expectBlank;
       for (const e of edits) if (callerWholeLine(e)) validateComparand(e);
-      const derived = opts.deriveEdits ? opts.deriveEdits({ lines, edits }) : [];
+      let underivable;
+      let derived = [];
+      try {
+        derived = opts.deriveEdits?.({ lines, edits }) ?? [];
+      } catch (err) {
+        underivable = err;
+      }
       const folded = /* @__PURE__ */ new Map();
       const added = [];
       for (const d of derived) {
@@ -5902,6 +5903,7 @@ async function replaceAtLines(filePath, edits, opts = {}) {
           { prevText: original, nextText: next }
         );
       }
+      if (underivable !== void 0) throw underivable;
       const didWrite = next !== original;
       if (didWrite) {
         await atomicWrite(filePath, next);
@@ -9462,9 +9464,6 @@ function updatedBumpEdits(iso) {
       bumped = setFrontmatterField(lines.join("\n"), "updated", iso).split("\n");
     } catch (err) {
       if (err instanceof NoFrontmatterError) {
-        const text2 = lines.join("\n");
-        const [finished] = finishedColumnsIn(text2, null);
-        if (finished !== void 0 && !finishedRepairable(text2, null)) throw new Error(finishedBrokenEditRefusal(lines[0], finished));
         throw new Error(`cannot bump \`updated:\`: ${err.message}. Pass --no-bump for a raw edit.`);
       }
       throw err;
@@ -11173,7 +11172,9 @@ function perDocumentCheck(kind, opts) {
         // card in one edit. Only the updated: stamp may move beside it.
         changedLines.filter((n) => !isStampMove(n)).length <= 1 && headerParses(nextText, opts.filePath) && finishedValues.includes(judgedColumnOf(nextText, nextLines, opts.filePath));
         if (!repaired) {
-          throw new GuardedEditError(finishedBrokenEditRefusal(prevLines[0], judgedColumn));
+          throw new GuardedEditError(
+            opensHeader(prevLines[0]) ? `refusing the edit: the card is finished (column: ${judgedColumn}) and its header does not parse or is not closed. A single broken header line above an intact closing --- may be repairable with edit (same line count, same closing line, a finished column, a real updated: stamp, no "# " line in the header); otherwise repair the file by hand.` : `refusing the edit: the card is finished (column: ${judgedColumn}) and its line 1 does not open the header (---): repair the file by hand.`
+          );
         }
       } else {
         const routes = 'superseded-by: and the Approval log are written with `set <id> superseded-by ...` and `append <id> "Approval log" ...`, not edit.';

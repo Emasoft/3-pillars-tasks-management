@@ -111,19 +111,6 @@ export function finishedRepairable(text: string, zone: TrddZone | null): boolean
 }
 
 
-/**
- * The refusal of an `edit` that does not repair the broken header of a finished card. Its own function, because the step before the gate,
- * which stamps `updated:`, has to give this reason too: it advised --no-bump, and the gate then refused that as well (TRDD-GJDICB30).
- * A card whose line 1 does not open the header cannot be repaired by a one-line edit (removing the junk line changes the line count), so
- * its message offers only a hand repair (issue 62 review).
- */
-export function finishedBrokenEditRefusal(firstLine: string | undefined, column: string): string {
-  const refused = `refusing the edit: the card is finished (column: ${column}) and its`
-  return opensHeader(firstLine)
-    ? `${refused} header does not parse or is not closed. A single broken header line above an intact closing --- may be repairable with edit (same line count, same closing line, a finished column, a real updated: stamp, no "# " line in the header); otherwise repair the file by hand.`
-    : `${refused} line 1 does not open the header (---): repair the file by hand.`
-}
-
 /** A card is found by its id, in every reference to it, so no write changes it. */
 export const TRDD_ID_REFUSAL = 'refusing the write: trdd-id is written once, when the card is created'
 

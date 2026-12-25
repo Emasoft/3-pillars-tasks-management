@@ -753,6 +753,18 @@ test("edit advises --no-bump only where that edit is then written (TRDD-GJDICB30
     assert.match(`${r.stdout}${r.stderr}`, /the card is finished \(column: complete\) and its header does not parse or is not closed/)
     assert.doesNotMatch(`${r.stdout}${r.stderr}`, /Pass --no-bump/)
   }
+  // An archived card has a refusal of its own, whatever is wrong with its header.
+  for (const damage of [(text) => `\n${text}`, (text) => text.replace("\n---\n", "\n")]) {
+    const archived = finishedCard("archived damaged card")
+    const { file } = locate(archived)
+    fs.writeFileSync(file, `${damage(textOf(archived))}\n## Notes\n\na note to change\n`)
+    fs.renameSync(file, path.join(DD, "archived", path.basename(file)))
+    for (const extra of [[], ["--no-bump"]]) {
+      const r = assertRefused(archived, () => editLine(archived, "a note to change", "a changed note", ...extra))
+      assert.match(`${r.stdout}${r.stderr}`, /archived cards are immutable/)
+      assert.doesNotMatch(`${r.stdout}${r.stderr}`, /Pass --no-bump/)
+    }
+  }
   const open = finishedCard("open damaged card")
   fs.writeFileSync(locate(open).file, `\n${textOf(open).replace("column: complete", "column: todo")}\n## Notes\n\na note to change\n`)
   assert.match(assertRefused(open, () => editLine(open, "a note to change", "a changed note")).stderr, /Pass --no-bump for a raw edit/)
