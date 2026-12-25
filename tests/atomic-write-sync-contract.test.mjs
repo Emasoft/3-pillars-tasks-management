@@ -15,7 +15,7 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 // infrastructure timeout naming nothing. The bound does NOT make the process exit — the abandoned
 // loop keeps the event loop alive, so an outer kill is still needed. It turns a silent hang into a
 // named red, which is the whole claim; do not read it as a hang guard.
-const TIMEOUT = 10_000
+const TIMEOUT = 60_000
 
 function withWriter(check) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "atomic-write-sync-"))

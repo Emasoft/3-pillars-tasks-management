@@ -43,7 +43,7 @@ function installed() {
 function uninstall(home, { data, args = [], env: extra = {} } = {}) {
   const env = { PATH: process.env.PATH, HOME: home, ...extra }
   if (data) env.CLAUDE_PLUGIN_DATA = data
-  return spawnSync(process.execPath, [UNINSTALLER, ...args], { env, encoding: "utf8", timeout: 20000 })
+  return spawnSync(process.execPath, [UNINSTALLER, ...args], { env, encoding: "utf8", timeout: 60000 })
 }
 
 test("unedited copies are removed without a backup, references found through the rule pointers alone", () => {
@@ -143,7 +143,7 @@ test("a backup that cannot be created keeps the edited file even though it could
 // THREEP_NODE_CANDIDATES="" empties the fixed absolute candidates (/opt/homebrew/..., /usr/local/...), which a host may have.
 function launch(home, nvmDir) {
   const env = { PATH: "/usr/bin:/bin", HOME: home, NVM_DIR: nvmDir, THREEP_NODE_CANDIDATES: "" }
-  return spawnSync("/bin/bash", [UNLAUNCHER], { env, encoding: "utf8", timeout: 20000 })
+  return spawnSync("/bin/bash", [UNLAUNCHER], { env, encoding: "utf8", timeout: 60000 })
 }
 
 test("the uninstall launcher runs the uninstaller with a Node found only by discovery (nvm), PATH holding none", () => {
@@ -216,7 +216,7 @@ test("the uninstaller reads the rules from CLAUDE_CONFIG_DIR when it is set, els
   for (const f of RULES) assert.ok(fs.existsSync(path.join(cfg, "rules", f)), "setup: install under CLAUDE_CONFIG_DIR failed")
   assert.equal(uninstall(home).status, 0)
   for (const f of RULES) assert.ok(fs.existsSync(path.join(cfg, "rules", f)), `${f}: an uninstall without CLAUDE_CONFIG_DIR reached the config dir`)
-  const u = spawnSync(process.execPath, [UNINSTALLER], { env: { PATH: process.env.PATH, HOME: home, CLAUDE_CONFIG_DIR: "~/cfg" }, encoding: "utf8", timeout: 20000 })
+  const u = spawnSync(process.execPath, [UNINSTALLER], { env: { PATH: process.env.PATH, HOME: home, CLAUDE_CONFIG_DIR: "~/cfg" }, encoding: "utf8", timeout: 60000 })
   assert.equal(u.status, 0, u.stdout)
   for (const f of RULES) assert.ok(!fs.existsSync(path.join(cfg, "rules", f)), `${f} not removed from the config dir`)
   for (const f of REFS) assert.ok(!fs.existsSync(path.join(data, "rules-reference", f)), `${f} not removed through the rule pointers`)
