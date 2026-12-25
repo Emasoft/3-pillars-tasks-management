@@ -2,6 +2,40 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.4.0] — 2026-12-25
+
+### Bug Fixes
+
+- **trddgrep:** Cancelling a proposal with an approver does not approve it (TRDD-1D8GNEJM) (0fb6e9f)
+- **trddgrep:** Edit gives the real reason before it advises --no-bump (TRDD-GJDICB30) (0468abe)
+- **kanban page:** An event that does not name its file is not ignored (TRDD-AFS5HTNJ) (4e7e182)
+- **kanban page:** Events without a file name share a look at the files (TRDD-AFS5HTNJ) (0b98e18)
+- **kanban page:** Looks at every file are spaced by the last look (TRDD-AFS5HTNJ) (78fdac6)
+
+### Documentation
+
+- **design:** The TRDDs that 0.3.0 completed, and those of this release (7a7750e)
+- **design:** What the pull requests of this release have shown (56f89a2)
+
+### Features
+
+- **kanban page:** Every recent change has a halo that ages, and the page is faster (807529a)
+- **trddgrep:** Move refuses to skip columns without --allow-skip (TRDD-KU91EW63) (f0a9187)
+
+### Miscellaneous Tasks
+
+- Install the Claude Code the mods were tested with, judge speed with more room (5a0c8ac)
+
+### Refactor
+
+- **kanban page:** A named step after the first drawing, and a test for long cards (1a258b6)
+- **edit:** A name the spell check knows (TRDD-GJDICB30) (35c6938)
+
+### Testing
+
+- **suite:** A killed test run leaves no temp folders for good (TRDD-MIONPPG9) (f985d33)
+- **plugin-setup:** The lock test allows a slow start of the other process (TRDD-P5IZGDDG) (83bd55c)
+- **suite:** Limits against a hang are a minute, not 10 to 30 s (TRDD-CZX8MP25) (c4daf91)
 ## [0.3.0] — 2026-12-24
 
 ### Bug Fixes
@@ -47,6 +81,7 @@ All notable changes to this project will be documented in this file.
 ### Miscellaneous Tasks
 
 - Bring the release pipeline and the commit hooks to the current plugin canon (a5695cd)
+- Bump version to 0.3.0 (aa819a6)
 
 ### Testing
 
