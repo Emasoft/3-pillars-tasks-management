@@ -4,7 +4,7 @@ title: the temp folder of a killed test run is checked on macOS only
 column: backburner
 status: tasked
 created: 2026-12-25T02:32:03+0100
-updated: 2026-12-25T02:32:13+0100
+updated: 2026-12-25T03:39:11+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -28,8 +28,12 @@ Two more things that its evidence leaves open. Under the rule written there befo
 
 ## Acceptance
 
-- [ ] tests/test_own_temp.py passes on Linux, seen in a run on GitHub
+- [x] tests/test_own_temp.py passes on Linux, seen in a run on GitHub
 - [ ] after the Node suite has run on Linux no folder 3p-t-* is left in the temp folder, or the reason is written here
+
+## Evidence
+
+- 2026-12-25, pull request 71, CI run 51704531654: the three tests of tests/test_own_temp.py pass on ubuntu-latest and on macos-latest, inside a complete run of the suite there. A folder that cannot be removed was named on stderr only, which pytest hides when all tests pass; it is a warning now, so the next run shows whether one is left.
 
 ## Approval log
 

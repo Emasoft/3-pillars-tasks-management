@@ -1,10 +1,10 @@
 ---
 trdd-id: KU91EW63
 title: A move without a reason leaves no Approval log line and a card can skip columns
-column: dev
+column: testing
 status: tasked
 created: 2026-11-18T08:49:44+0100
-updated: 2026-12-24T17:24:40+0100
+updated: 2026-12-25T03:39:23+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -33,7 +33,7 @@ Check what this plugin's `trddgrep move` does in both cases, compare it with the
 
 ## Acceptance
 
-- [ ] Every move leaves a log line, and a hop outside the transition table is refused or needs an explicit override; tests hold both.
+- [x] Every move leaves a log line, and a hop outside the transition table is refused or needs an explicit override; tests hold both.
 
 ## Notes
 
@@ -54,6 +54,10 @@ Check what this plugin's `trddgrep move` does in both cases, compare it with the
 - 2026-12-11: refusing is the choice of the main agent. Issue 50 accepts either a refusal (or an override) or a rule that says a skip is allowed. Choosing to warn only would mean rewriting the acceptance box of this card.
 - Warn only would also need the shipped rules to say a skip is allowed (the second outcome issue 50 accepts) and the design on TRDD-I4Y21VED revised, not only a new acceptance box. Refusal does not force work either; it makes a skip deliberate and logged. The archive verb needs --allow-skip added to its parser.
 
+## Evidence
+
+- 2026-12-25: move and archive follow the transition table of the shipped rules; every move writes a line in the Approval log. tests/column-order.test.mjs has 17 tests. A first run of all 54 test files that move or archive TRDDs failed in 12 of 924 tests, all of them test TRDDs that jumped over columns themselves; they start one legal step before now. The whole suite then passed on Linux and macOS (pull request 71). The rule stopped the main agent twice on the same day when it tried to walk a TRDD over three columns at once.
+
 ## Approval log
 
 - 2026-11-18T08:49:44+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
@@ -69,3 +73,4 @@ Check what this plugin's `trddgrep move` does in both cases, compare it with the
 - 2026-12-24T16:44:09+0100 — column → plan. Checked: what fix, archive and set depends-on do with the column, that the rebuild script copies all of src, and that a move without a reason is not logged.
 - 2026-12-24T16:44:11+0100 — column → dispatch. Plan: one module that reads the table, one gate called by advanceColumn and archiveTrdd, --allow-skip on move and archive, a log line for every move, the rules text, the tests.
 - 2026-12-24T16:44:14+0100 — column → dev. By the main agent, in a clone, so that the release tree stays as it is.
+- 2026-12-25T03:39:23+0100 — column → testing by main-agent@3-pillars-tasks-management. built and tested; waits for the release after 0.3.0 and the answer on issue 50.

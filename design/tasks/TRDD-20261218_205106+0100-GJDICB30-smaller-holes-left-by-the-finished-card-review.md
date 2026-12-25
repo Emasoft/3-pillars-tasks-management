@@ -4,7 +4,7 @@ title: smaller holes left by the finished-card review
 column: todo
 status: tasked
 created: 2026-12-18T20:51:06+0100
-updated: 2026-12-25T02:31:24+0100
+updated: 2026-12-25T03:39:25+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -58,6 +58,7 @@ From the review of TRDD-XTWFDBEX, reproduced there and below its blocking bar. (
 - 2026-12-20 correction of the gap 5 move note above: the byte compare it lacked is done. A copy of the probe card taken before a third move run, then cmp after it: exit 0, the whole file is byte-identical (move exit 2 again). The refusal text came from the second try (approver name accepted); the first try only exercised the approver-name check. The earlier line comparing move with set, append and check-box rests on earlier probes of those verbs, not on this run; this run covers move alone, one damage shape (a '-- -' opening), one target column (dev).
 - 2026-12-24: `edit` of a finished TRDD whose header is not closed is refused with the advice to pass --no-bump, and with it the edit is refused too, for the right reason. The first message should give that reason at once.
 - 2026-12-25: the misleading first message of 2026-12-24 (gap 8 for finished cards) is fixed on the project branch (98766955), for the release after 0.3.0. Reproduced first: on a finished card with a blank first line edit advised --no-bump, and with it refused the edit for the real reason. Now the gate judges the edit before the stamp of updated: may complain, so the real reason comes at once on finished and on archived cards, and an open card keeps the advice, because there --no-bump works. tests/frozen-card-writes.test.mjs holds the three cases; both tests fail on the build of 82be9155. Not run on that build yet: the other test files that edit cards, the PRRD or specs, which share the write path.
+- 2026-12-25: the 29 test files that edit TRDDs, the PRRD or specs ran on the final build: 899 of 900 pass, and one that does almost no work passed its limit of 10 s at a load average of 430; the whole suite passes on Linux and macOS (pull request 71).
 
 ## Approval log
 
