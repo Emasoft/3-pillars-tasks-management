@@ -63,7 +63,8 @@ const { readyQueueFrom } = await import('../lib/trdd-doctor.ts')
 const { walkCards, cardGraph, readyQueueInput } = await import('../lib/pillar/card-graph.ts')
 const { findDesignRoot } = await import('../lib/pillar/design-root.ts')
 const { palette } = await import('../lib/pillar/cli.ts')
-const { toolCommand } = await import('../lib/pillar/self-name.ts')
+const { groupRefusal } = await import('../lib/pillar/group-folders.ts')
+const { runningCopyLines, toolCommand } = await import('../lib/pillar/self-name.ts')
 // Messages that tell the reader to RUN a command print this resolved form, never the bare name: PATH may resolve the
 // bare name to another product's launcher (TRDD-L75NW63W).
 const run = toolCommand('trddgrep')
@@ -271,12 +272,34 @@ function parseVerbArgs(verb, tokens, { switches = [], valued = [], positionals, 
   return { switches: sw, values, positionals: pos }
 }
 
+/**
+ * A text that no shell has touched: from a file, or from stdin where `-` stands for it (TRDD-GBWYK8AD). It is what `"$(cat FILE)"` would have
+ * passed: the line breaks at its end fall away, everything else stays as it is.
+ * @param {string} source
+ */
+function textFrom(source) {
+  try {
+    if (source === '-' && process.stdin.isTTY) throw new Error('nothing is piped into it')
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(fs.readFileSync(source === '-' ? 0 : source)).replace(/\n+$/, '')
+  } catch (err) {
+    console.error(`trddgrep: could not read the text from ${source === '-' ? 'stdin' : source} - ${/** @type {Error} */ (err).message}`)
+    finish(2, 'USAGE')
+  }
+}
+/**
+ * @template {string | undefined} T
+ * @param {T} text
+ */
+const textOrStdin = (text) => (text === '-' ? textFrom('-') : text)
+
 // `--path <file>` — name a `fix` target by file path instead of id (TRDD-9JOCY2EJ).
 // Stripped here, like `--design-dir`, so it never reaches the unknown-option check below.
 let pathVal
 ;[pathVal, rest] = takeFlag(rest, '--path')
 
-let designDirVal, columnVal, minSeverityVal, ruleVal
+let designDirVal, minSeverityVal, ruleVal
+/** @type {string | undefined} */
+let columnVal
 /** @type {string | undefined} */
 let limitVal
 ;[designDirVal, rest] = takeFlag(rest, '--design-dir')
@@ -454,10 +477,10 @@ const STRICT_PARSE_VERBS = new Set(['edit', 'new', 'move', 'set', 'append', 'che
 const FIX_USAGE = `${run} fix <id> [--dry-run]  or  ${run} fix --path <file> [--dry-run]`
 const MUTATING_VERB_USAGE = new Map([
   ['edit', `${run} edit <id> --at-line N --expect X --replace Y [--no-bump]`],
-  ['new', `${run} new --title T --task-type X [--author W] [--assignee W] [--column C] [--allow-skip --reason TEXT] [--min-approval ROLE] [--authority ROLE] [--parent ID [--derived npt|eht]] [--key-phrases P,Q] [--depends-on TRDD-A,PROJECT] [--npt A,B] [--eht A,B] [--body TEXT] [--acceptance CHECKLIST] [--local]`],
+  ['new', `${run} new --title T --task-type X [--author W] [--assignee W] [--column C] [--allow-skip --reason TEXT] [--min-approval ROLE] [--authority ROLE] [--parent ID [--derived npt|eht]] [--key-phrases P,Q] [--depends-on TRDD-A,PROJECT] [--npt A,B] [--eht A,B] [--body TEXT | --body - | --body-file FILE] [--acceptance CHECKLIST] [--local]`],
   ['move', `${run} move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--allow-skip] [--no-stage]`],
   ['set', `${run} set <id> <field> <value> [--no-bump]  (min-approval-requirement also takes --approver user --reason <text>)`],
-  ['append', `${run} append <id> "## Approval log" "<text>" [--create] [--no-bump]`],
+  ['append', `${run} append <id> "## Approval log" "<text>" | - [--create] [--no-bump]`],
   ['check-box', `${run} check-box <id> <1-based box number> [--uncheck] [--no-bump]`],
   ['archive', `${run} archive <TRDD-ID | file path> [--approver <identity>] [--as completed|cancelled|superseded] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--allow-skip] [--no-stage]`],
   ['fix', FIX_USAGE],
@@ -470,6 +493,11 @@ const MUTATING_VERB_USAGE = new Map([
 // so asking for help runs no verb code and writes nothing. Keyed on argv[1] ONLY: `set`/`append` take free text that
 // may legitimately be `--help` (`set <id> <field> --help` writes that literal), so a help token in a value slot must
 // stay a value.
+// What each verb takes, read from its usage line, so that a new option needs no second list (TRDD-GSRPMTMG).
+const { correctFrom, valueOf } = await import('../lib/pillar/correction.ts')
+const READ_OPTIONS = ['--design-dir', '--limit', '--column', '--min-severity', '--rule', '--key-phrase', '--porcelain', '--json', '--no-index', '--error-class', '--version', ...KNOWN_FLAGS]
+const OPTIONS = MUTATING_VERB_USAGE.has(cmd) ? ['--design-dir', '--no-index', '--error-class', ...(MUTATING_VERB_USAGE.get(cmd)?.match(/--[a-z-]+/g) ?? [])] : READ_OPTIONS
+correctFrom('trddgrep', OPTIONS)
 if (MUTATING_VERB_USAGE.has(cmd) && (argv[1] === '--help' || argv[1] === '-h')) {
   console.log(`usage: ${MUTATING_VERB_USAGE.get(cmd)}`)
   process.exit(0)
@@ -495,7 +523,7 @@ const BODY_READING_VERBS = new Set(['show'])
 // usage must not be refused over an output-scope flag; `set --help --design-body` already prints its usage; no reason was
 // recorded for listing them (they came with 9998c96).
 const CORPUS_VERBS = new Set([
-  'why', 'unblocks', 'roots', 'next', 'show', 'board', 'doctor', 'lint', 'validate',
+  'why', 'unblocks', 'roots', 'next', 'show', 'cat', 'board', 'doctor', 'lint', 'validate',
   'index-verify', 'fix', 'edit', 'env',
 ])
 // WHY MUTATING_VERB_USAGE too (TRDD-6FV4PY3I): measured at 78297be, new, move, set, append, check-box and archive
@@ -506,6 +534,26 @@ if (bodyScope !== 'all' && (CORPUS_VERBS.has(cmd) || MUTATING_VERB_USAGE.has(cmd
     `trddgrep: --${bodyScope === 'design' ? '' : 'no-'}design-body narrows which prose \`show\` and the ranked search read;` +
       ` it has no meaning on \`${cmd}\``,
   )
+  finish(2, 'USAGE')
+}
+
+// The same for `--column` (TRDD-A5T7SA7L): it was taken from every command line and `next`, a search and `lint` answered as if it were not there.
+// The board, `next`, a search and `new` use it; a search is every word that is no verb.
+if (columnVal !== undefined && (CORPUS_VERBS.has(cmd) || MUTATING_VERB_USAGE.has(cmd)) && !['board', 'next', 'new'].includes(cmd)) {
+  console.error(`trddgrep: --column narrows the board, \`next\` and a search, and names the first column of \`new\`; it has no meaning on \`${cmd}\``)
+  finish(2, 'USAGE')
+}
+/** @param {{ column: string }} c */
+const inColumn = (c) => columnVal === undefined || c.column === columnVal
+/**
+ * A column that is on no board and on none of these TRDDs is a slip of the keyboard, and "no cards" would be an answer to it.
+ * @param {readonly { column: string }[]} held
+ */
+async function refuseUnknownColumn(held) {
+  const { VALID_COLUMNS } = await import('../lib/trdd-vocabulary.ts')
+  if (columnVal === undefined || VALID_COLUMNS.includes(columnVal) || held.some(inColumn)) return
+  correctFrom('trddgrep', OPTIONS, [valueOf('--column', columnVal, VALID_COLUMNS)])
+  console.error(`trddgrep: ${JSON.stringify(columnVal)} is no column - one of: ${VALID_COLUMNS.join(' ')}`)
   finish(2, 'USAGE')
 }
 
@@ -696,6 +744,11 @@ if (cmd === "edit") {
   }
 }
 
+const ofGroup = groupRefusal(designDir)
+if (ofGroup !== null && cmd !== 'env') {
+  console.error(`trddgrep: ${ofGroup}`)
+  finish(2, 'RULE')
+}
 if (cmd !== 'env') assertDesignDir(designDir)
 
 // Host corpus registry (TRDD-3Z8RW9PB, supervisor rulings over DD12). The first non-env invocation that sees a corpus
@@ -1122,7 +1175,10 @@ function printChain(c, depth = 0, path = new Set(), shown = new Set()) {
 // could not be answered from the index. The RANKING did not move: it lives once, in
 // `readyQueueFrom`, and only the feeder changed. That is what makes the walk-vs-index
 // differential meaningful — the two paths run identical code over identical shapes.
-if (['why', 'unblocks', 'roots', 'show', 'board', 'next', '--key-phrase'].includes(cmd)) await loadGraph()
+if (['why', 'unblocks', 'roots', 'show', 'cat', 'board', 'next', '--key-phrase'].includes(cmd)) {
+  await loadGraph()
+  await refuseUnknownColumn(cards)
+}
 
 /**
  * Say every column change that followed from a dependency, so no TRDD moves in silence (3P-FLD-203).
@@ -1190,7 +1246,7 @@ switch (cmd) {
       console.error(`trddgrep: could not run — ${bad ?? '--key-phrase needs a key phrase'}`)
       finish(2, 'USAGE')
     }
-    const hits = cards.filter((c) => keep(c) && c.keyPhrases.some((p) => wanted.has(p))).map((c) => ({ c, bodyHits: 0 }))
+    const hits = cards.filter((c) => keep(c) && inColumn(c) && c.keyPhrases.some((p) => wanted.has(p))).map((c) => ({ c, bodyHits: 0 }))
     hits.sort((a, b) => Number(b.c.zone === 'tasks') - Number(a.c.zone === 'tasks'))
     if (hits.length === 0) {
       if (!porcelain) console.log(C.d(`\nno TRDD has the key phrase ${[...wanted].join(' or ')}\n`))
@@ -1314,7 +1370,7 @@ switch (cmd) {
       // A ref outside this graph resolves in the PROJECT sibling (TRDD-HQJDM7TH), lookup-only:
       // an OPEN PROJECT npt/blocked-by holds the LOCAL card, and the sibling is never ranked.
       outside,
-    )
+    ).filter(inColumn)
     // S12: an unparseable card never ranks (its column reads as (none), which is no working column), so no row of one
     // can print here. But its REAL column is unknown and it may be ready work this list cannot show, so every OPEN one
     // is named on stderr and the answer exits 3.
@@ -1323,6 +1379,10 @@ switch (cmd) {
       // Under --porcelain stdout is records only (TRDD-SD945Q0A), so an empty queue prints nothing there and says why
       // on stderr — the same split the search miss and the capped board use.
       const say = porcelain ? console.error : console.log
+      if (columnVal !== undefined) {
+        say(C.y(`\nno ready card in column ${JSON.stringify(columnVal)}\n`))
+        break
+      }
       // When every open holdup is a PROJECT-sibling card, "check for a cycle" is wrong advice:
       // nothing here can move until that board does, so name it (TRDD-HQJDM7TH).
       const holdups = new Set(cards.filter((c) => c.zone !== 'archived' && !done(c.id)).flatMap(openBlockers))
@@ -1510,6 +1570,18 @@ switch (cmd) {
     break
   }
 
+  // The whole file as it is, for a reader that wants the text and not a summary (TRDD-2TLAWBAP). A TRDD whose header does not parse is printed
+  // too: reading it is the first step of its repair.
+  case 'cat': {
+    const { positionals } = parseVerbArgs('cat', argv.slice(1), { positionals: ['<id>'], usage: `${run} cat <id>` })
+    const c = byId.get(normalizeTrddRef(positionals[0]))
+    if (!c) need(positionals[0])
+    for (const other of cards) if (other.id === c.id && other !== c) console.error(`trddgrep: ${c.id} is in another file too: ${path.resolve(other.filePath)}`)
+    if (c.parseError) console.error(`trddgrep: the header of ${c.id} does not parse: ${c.parseError.split("\n")[0]}`)
+    process.stdout.write(fs.readFileSync(c.filePath))
+    break
+  }
+
   case 'board': {
     if (porcelain) {
       // THE BARE `--porcelain` LISTING (TRDD-E5TV4T47): one porcelainRow per card, the janitor card reader. Measured
@@ -1521,7 +1593,7 @@ switch (cmd) {
       const zoneRank = (z) => /** @type {readonly string[]} */ (TRDD_ZONES).indexOf(z)
       const rows = cards
         // S12: a card whose frontmatter does not parse is omitted (stderr names it, exit 3), whatever --column asks.
-        .filter((c) => keep(c) && (columnVal === undefined || c.column === columnVal))
+        .filter((c) => keep(c) && inColumn(c))
         .sort((a, b) => zoneRank(a.zone) - zoneRank(b.zone) || (a.filePath < b.filePath ? -1 : a.filePath > b.filePath ? 1 : 0))
       const shown = limitVal === undefined ? rows : capped(rows)
       for (const c of shown) console.log(porcelainRow(c))
@@ -1539,7 +1611,7 @@ switch (cmd) {
         omit(c)
         continue
       }
-      if (columnVal !== undefined && c.column !== columnVal) continue
+      if (!inColumn(c)) continue
       if (!grouped.has(c.column)) grouped.set(c.column, [])
       const bucket = /** @type {Card[]} */ (grouped.get(c.column))
       bucket.push(c)
@@ -1977,7 +2049,12 @@ switch (cmd) {
     const phrases = take('--key-phrases')
     const derivedKind = take('--derived')
     const eht = take('--eht')
-    const body = take('--body')
+    const [given, bodyFile] = [take('--body'), take('--body-file')]
+    if (given !== undefined && bodyFile !== undefined) {
+      console.error('trddgrep: `new` takes --body or --body-file, not both')
+      finish(2, 'USAGE')
+    }
+    const body = bodyFile === undefined ? textOrStdin(given) : textFrom(bodyFile)
     const acceptance = take("--acceptance")
     // TRDD-HTWXJ3HD (USER, 2026-11-28): --local mints a LOCAL-scope card (scope local, no project-id, name ending in
     // _localscope.md, gitignored by name) into THIS corpus. A switch, so it goes through takeSwitch (stops at the `--` marker).
@@ -2007,6 +2084,7 @@ switch (cmd) {
       console.error('trddgrep: `new` needs --task-type (feature|bugfix|refactor|docs|infra|security|artifact|spike|audit)')
       finish(2, 'USAGE')
     }
+    await refuseUnknownColumn([])
     // `blocked` is never asked for (3P-FLD-203): `--depends-on` decides it, and --column says where the TRDD returns.
     if (columnVal === 'blocked') {
       console.error(
@@ -2219,7 +2297,7 @@ switch (cmd) {
       console.error(`trddgrep: ${res.error}`)
       finish(res.status === 404 ? 1 : 2, classOfResult(res))
     }
-    console.log(C.g(`${C.b(res.id)}  ${field}: ${value}`))
+    console.log(C.g(`${C.b(res.id)}  ${field}: ${res.value ?? value}`))
     console.log(C.d(`  ${path.relative(process.cwd(), res.filePath)}${noBump ? '  (mechanical — updated: untouched)' : ''}`))
     // TRDD-FVGJ5Q3D: a title change on a tracked card renames it with `git mv`, which STAGES
     // the rename in the caller's index. Unannounced, that staged rename was swept into an
@@ -2245,7 +2323,8 @@ switch (cmd) {
       usage: MUTATING_VERB_USAGE.get('append'),
       strictFlags: false,
     })
-    const [aId, heading, text] = ap.positionals
+    const [aId, heading] = ap.positionals
+    const text = textOrStdin(ap.positionals[2])
     const aNoBump = ap.switches.has('--no-bump')
     // #167: an unmatched heading used to silently CREATE a new `## <heading>` section at
     // EOF — even on a frozen terminal card — which is how a typo'd or stale heading (e.g.
@@ -2342,6 +2421,7 @@ switch (cmd) {
       finish(2, 'RULE')
     }
     if (!VALID_COLUMNS.includes(targetColumn)) {
+      correctFrom('trddgrep', OPTIONS, [{ index: process.argv.slice(2).indexOf(targetColumn), words: VALID_COLUMNS }])
       console.error(`trddgrep: ${JSON.stringify(targetColumn)} is not a ratified column — one of: ${VALID_COLUMNS.join(' ')}`)
       finish(2, 'USAGE')
     }
@@ -2573,6 +2653,7 @@ switch (cmd) {
   case 'env': {
     console.log(`corpus=${designDir}`)
     console.log(`corpus_rule=${found.rule}`)
+    if (ofGroup !== null) console.log(`group_refused=${ofGroup}`)
     // PREDICTS the index decision, never performs it: resolveIndex in 'predict' mode writes no index, no .gitignore, no folder.
     const { resolveIndex } = await import('../lib/pillar/index-decision.ts')
     const predicted = resolveIndex(designDir, 'predict')
@@ -2598,6 +2679,7 @@ switch (cmd) {
     try { assertDesignDir(designDir) } catch { envCorpus = false }
     const newWho = resolveCliIdentity({ flag: '--author', projectId: envProjectId, fallbackProjectIds: corpusProjectNames(designDir) })
     console.log(!envCorpus ? 'new_author=none (no TRDD corpus here, new would refuse)' : newWho.ok ? `new_author=${newWho.identity} (from ${envProjectId ? 'PRRD project-id' : 'project folder name'})` : 'new_author=none (pass --author)')
+    for (const line of runningCopyLines('trddgrep')) console.log(line)
     process.exit(0)
   }
   break
@@ -2627,6 +2709,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.c(`${run} unblocks <id>`)}    what finishing this would free
   ${C.c(`${run} roots`)}            every root blocker — the critical path of the board
   ${C.c(`${run} show <id>`)}        the card + its STATE block
+  ${C.c(`${run} cat <id>`)}         the whole file, byte for byte; every other file with that id is named on stderr
   ${C.c(`${run} --key-phrase P[,Q]`)}   the TRDDs filed under exactly that key phrase, never under one that shares a word
   ${C.c(`${run} <pattern>`)}        ranked search over title, labels, id, body
   ${C.d('  … several words are matched as ONE phrase, in order, joined by a single space')}
@@ -2673,6 +2756,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.c(`${run} new --title T --task-type X`)}   mint a card with EVERY mandatory field
   ${C.d('  --author W --assignee W --column C --min-approval ROLE --authority ROLE')}
   ${C.d('  --parent ID --derived npt|eht --key-phrases P,Q --depends-on TRDD-A,PROJECT --npt A,B --eht A,B --body TEXT --local')}
+  ${C.d('  --body - takes the text from stdin and --body-file FILE from a file, so that no shell changes it.')}
   ${C.d('  A --column past proposal, planned, backburner (live_auditing for an audit card) needs --allow-skip and --reason TEXT.')}
   ${C.d("  --acceptance CHECKLIST adds unchecked Markdown items, one per line, under ## Acceptance.")}
   ${C.d('  --local mints a LOCAL-scope card: scope local, no project-id, name ending in _localscope.md, and the git')}
@@ -2697,6 +2781,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  --staged. An untracked card is renamed without staging.')}
 
   ${C.c(`${run} append <id> <heading> <line>`)}   add a line to the END of a named section
+  ${C.d('  The line - stands for the text from stdin, still one line.')}
   ${C.d('  [--create] [--no-bump]. Refuses an unmatched heading by default (exit 2, file')}
   ${C.d('  untouched) — it will NOT invent a `## <heading>` for you; pass --create to add a')}
   ${C.d('  new section (refused on a terminal-column card, except `## Approval log`, which is')}
@@ -2771,7 +2856,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('             search caps its rows the same way (default 25; 0 = no limit), with a note of what it dropped.')}
   ${C.d('             lint: caps the entries shown per rule (default 6; 0 = all of them).')}
   ${C.d('             lint --porcelain: one TAB row per finding, as validate prints, uncapped.')}
-  ${C.d('--column C   board only — list just column C (its heading still shows the true size)')}
+  ${C.d('--column C   the board, next and a search: only the TRDDs of column C (a heading of the board still shows its true size)')}
 
   ${C.d('--design-body / --no-design-body   which HALF of the body show and the search read.')}
   ${C.d('             A card\'s design lives in the SAME file, after the exact divider line')}
@@ -2838,6 +2923,7 @@ Repair of the mechanically-derivable findings: ${C.c(FIX_USAGE)}
         omit(c)
         continue
       }
+      if (!inColumn(c)) continue
       // The scoped half, computed and dropped in the same iteration as the body it came
       // from — the streaming property this loop's comment above is about.
       const body = bodySlice(fullBody)
@@ -2861,6 +2947,7 @@ Repair of the mechanically-derivable findings: ${C.c(FIX_USAGE)}
     // unchanged by the streaming — the comparator sees an identically-ordered input.
     hits.sort((a, b) => b.score - a.score || (a.c.zone === 'tasks' ? -1 : 1))
     if (hits.length === 0) {
+      await refuseUnknownColumn([])
       // EXIT 1, not 0. `show`/`need()` here already exit 1 on an unknown id, and the
       // shared core returns 1 for this identical answer (measured: `specgrep zzz` → 1,
       // `trddgrep zzz` → 0). Exiting 0 told any script keyed on the trichotomy that the
@@ -2873,12 +2960,12 @@ Repair of the mechanically-derivable findings: ${C.c(FIX_USAGE)}
       // Under --porcelain a miss prints NOTHING on stdout (TRDD-YTMZIMXM): stdout is the machine surface, one record
       // per hit, so zero hits is zero lines. The prose miss line (colour codes and the phrase hint included) used to
       // land there and read as a record to a consumer. Exit 1 stays the miss signal in both modes.
-      if (!porcelain) console.log(C.d(`\nno TRDD matches /${pattern}/i\n${phraseHint}`))
+      if (!porcelain) console.log(C.d(`\nno TRDD matches /${pattern}/i${columnVal === undefined ? '' : ` in column ${columnVal}`}\n${phraseHint}`))
       // 3 outranks 1 (S12): an unreadable card may be the very match, so "none" would be a claim this walk cannot make.
       if (omitted.size) exitPartial()
       finish(1, 'ANSWER')
     }
-    printHits(hits, `/${pattern}/i`)
+    printHits(hits, `/${pattern}/i${columnVal === undefined ? '' : ` in column ${columnVal}`}`)
   }
 }
 

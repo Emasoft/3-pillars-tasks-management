@@ -50,15 +50,33 @@ var init_corpus_identity = __esm({
   }
 });
 
-// src/lib/pillar/user-design-root.ts
+// src/lib/pillar/group-folders.ts
 import os from "os";
 import path2 from "path";
-function defaultUserDesignRoot(home = os.homedir()) {
-  return path2.join(home, ".claude", "3-pillars", "design");
+function groupOf(target, home = os.homedir()) {
+  for (const [base, at] of [[path2.join(home, ...FOLDER), path2.resolve(target)], [corpusIdentity(path2.join(home, ...FOLDER)), corpusIdentity(target)]]) {
+    const [group] = path2.relative(base, at).split(path2.sep);
+    if (group !== "" && group !== ".." && !path2.isAbsolute(path2.relative(base, at))) return group;
+  }
+  return null;
 }
-function userDesignRoot(env = process.env, home = os.homedir()) {
+var FOLDER;
+var init_group_folders = __esm({
+  "src/lib/pillar/group-folders.ts"() {
+    init_corpus_identity();
+    FOLDER = [".claude", "cross-projects-coordination"];
+  }
+});
+
+// src/lib/pillar/user-design-root.ts
+import os2 from "os";
+import path3 from "path";
+function defaultUserDesignRoot(home = os2.homedir()) {
+  return path3.join(home, ".claude", "3-pillars", "design");
+}
+function userDesignRoot(env = process.env, home = os2.homedir()) {
   const override = env.PILLARS_USER_DESIGN_DIR;
-  if (override) return path2.resolve(override);
+  if (override) return path3.resolve(override);
   return defaultUserDesignRoot(home);
 }
 var init_user_design_root = __esm({
@@ -67,10 +85,10 @@ var init_user_design_root = __esm({
 });
 
 // src/lib/pillar/kinds.ts
-import os2 from "os";
-import path3 from "path";
+import os3 from "os";
+import path4 from "path";
 function isLocalScopeName(fileName) {
-  return path3.basename(fileName).endsWith(`${LOCAL_SCOPE_SUFFIX}.md`);
+  return path4.basename(fileName).endsWith(`${LOCAL_SCOPE_SUFFIX}.md`);
 }
 function trddIdFromFilename(name) {
   const v2 = name.match(TRDD_V2_FILENAME_RE);
@@ -79,28 +97,28 @@ function trddIdFromFilename(name) {
   return v1 ? v1[2].toUpperCase() : null;
 }
 function defaultDesignDirFor(cwd = process.cwd()) {
-  return path3.join(cwd, DESIGN_DIRNAME);
+  return path4.join(cwd, DESIGN_DIRNAME);
 }
 function corpusRootFor(designDir, kind, scope = "project") {
-  const base = scope === "local" ? path3.join(path3.dirname(designDir), ".claude", "local", "design") : designDir;
-  return path3.join(base, kind.corpusSubdir);
+  const base = scope === "local" ? path4.join(path4.dirname(designDir), ".claude", "local", "design") : designDir;
+  return path4.join(base, kind.corpusSubdir);
 }
 function projectDesignDirForLocal(designDir, env = process.env, home) {
   if (scopeOfDesignDir(designDir, env, home) !== "local") return null;
-  const local = path3.resolve(designDir);
-  const candidate = defaultDesignDirFor(path3.dirname(path3.dirname(path3.dirname(local))));
-  return path3.resolve(corpusRootFor(candidate, TRDD_KIND, "local")) === local ? candidate : null;
+  const local = path4.resolve(designDir);
+  const candidate = defaultDesignDirFor(path4.dirname(path4.dirname(path4.dirname(local))));
+  return path4.resolve(corpusRootFor(candidate, TRDD_KIND, "local")) === local ? candidate : null;
 }
 function scopeOfDesignDir(designDir, env = process.env, home) {
   if (isLocalScopeName(designDir)) return "local";
   const real = corpusIdentity(designDir);
-  const userRoots = [userDesignRoot(env, home), path3.join(home ?? os2.homedir(), ".claude", "3-pillars", "design")];
+  const userRoots = [userDesignRoot(env, home), path4.join(home ?? os3.homedir(), ".claude", "3-pillars", "design")];
   const isUser = userRoots.some((root) => {
-    const rel = path3.relative(corpusIdentity(root), real);
-    return rel === "" || rel !== ".." && !rel.startsWith(".." + path3.sep) && !path3.isAbsolute(rel) && !rel.split(path3.sep).includes("design");
+    const rel = path4.relative(corpusIdentity(root), real);
+    return rel === "" || rel !== ".." && !rel.startsWith(".." + path4.sep) && !path4.isAbsolute(rel) && !rel.split(path4.sep).includes("design");
   });
-  if (isUser) return "user";
-  const segs = real.split(path3.sep);
+  if (isUser || groupOf(designDir, home) !== null) return "user";
+  const segs = real.split(path4.sep);
   for (let i = 0; i + 3 <= segs.length; i++) {
     if (segs[i] === ".claude" && segs[i + 1] === "local" && segs[i + 2] === "design") return "local";
     if (segs[i] === ".claude" && segs[i + 1] === "projects" && segs[i + 3] === "design") return "local";
@@ -111,6 +129,7 @@ var TRDD_V2_STAMP, TRDD_V2_FILENAME_RE, TRDD_V2_SHAPE_RE, TRDD_V1_FILENAME_RE, L
 var init_kinds = __esm({
   "src/lib/pillar/kinds.ts"() {
     init_corpus_identity();
+    init_group_folders();
     init_user_design_root();
     TRDD_V2_STAMP = "TRDD-\\d{8}_\\d{6}[+-]\\d{4}-";
     TRDD_V2_FILENAME_RE = new RegExp(`^(${TRDD_V2_STAMP})([A-Za-z0-9]{8})-(.+)\\.md$`);
@@ -3642,7 +3661,7 @@ var init_trdd_fields = __esm({
 });
 
 // src/lib/gray-matter-nocache.ts
-import path4 from "node:path";
+import path5 from "node:path";
 function refuseLanguageFence(raw, filePath) {
   const text = raw.charCodeAt(0) === 65279 ? raw.slice(1) : raw;
   if (!text.startsWith("---") || text.charAt(3) === "-") return;
@@ -3662,7 +3681,7 @@ function strayClosing(lines) {
 }
 function linesAbove(lines, filePath) {
   if (isFenceLine(lines[0])) return 0;
-  const name = path4.basename(filePath).toLowerCase();
+  const name = path5.basename(filePath).toLowerCase();
   const text = lines.findIndex((l) => TEXT_START.test(l));
   const at = lines.findIndex((l, i) => {
     if (!isFenceLine(l)) return false;
@@ -3688,7 +3707,7 @@ function mendHeader(document, filePath) {
   const lines = document.slice(above);
   let stray = -1;
   let lost = null;
-  const isCard = /^TRDD-/i.test(path4.basename(filePath));
+  const isCard = /^TRDD-/i.test(path5.basename(filePath));
   const field = isCard && !isFenceLine(lines[0]) ? unopenedAt(lines) : -1;
   if (field >= 0) return { above: field - 1, stray, lost: "opening", lines: ["---", ...lines.slice(field)] };
   if (isCard && isFenceLine(lines[0])) {
@@ -3936,11 +3955,11 @@ var init_prrd_meta = __esm({
 
 // src/lib/pillar/store.ts
 import fs2 from "fs";
-import path5 from "path";
+import path6 from "path";
 function listDocuments(root, kind, zone) {
-  const dir = zone ? path5.join(root, zone) : root;
+  const dir = zone ? path6.join(root, zone) : root;
   if (kind.subfolders) return readSubfolders(root, kind, zone).files;
-  return entriesOf(dir, kind, () => fs2.readdirSync(dir)).filter((n) => kind.isDocument(n)).sort().map((n) => path5.join(dir, n));
+  return entriesOf(dir, kind, () => fs2.readdirSync(dir)).filter((n) => kind.isDocument(n)).sort().map((n) => path6.join(dir, n));
 }
 function entriesOf(dir, kind, read) {
   try {
@@ -3951,15 +3970,15 @@ function entriesOf(dir, kind, read) {
   }
 }
 function readSubfolders(root, kind, zone) {
-  const top = zone ? path5.join(root, zone) : root;
+  const top = zone ? path6.join(root, zone) : root;
   const files = [];
   const linked = [];
   const read = (dir) => {
     for (const entry of entriesOf(dir, kind, () => fs2.readdirSync(dir, { withFileTypes: true }))) {
-      const at = path5.join(dir, entry.name);
+      const at = path6.join(dir, entry.name);
       const isLink = entry.isSymbolicLink();
       if (entry.isDirectory() || isLink && fs2.statSync(at, { throwIfNoEntry: false })?.isDirectory()) {
-        if (kind.zones.includes(path5.relative(root, at))) continue;
+        if (kind.zones.includes(path6.relative(root, at))) continue;
         if (isLink) linked.push(at);
         else read(at);
       } else if (kind.isDocument(entry.name)) {
@@ -4143,12 +4162,12 @@ var init_trdd_archive_worktree = __esm({
 });
 
 // src/lib/trdd-store.ts
-import path6 from "path";
+import path7 from "path";
 function listTrddFiles(designDir, zone) {
   return listDocuments(designDir, TRDD_KIND, zone);
 }
 function parseTrddFile(filePath, zone) {
-  const id = idFromFilename(path6.basename(filePath));
+  const id = idFromFilename(path7.basename(filePath));
   if (!id) return null;
   const doc = readDocument(filePath, TRDD_KIND, zone);
   if (!doc) return null;
@@ -4171,7 +4190,7 @@ function findTrdd(designDir, id) {
   const want = TRDD_KIND.normalizeId(id);
   for (const zone of TRDD_ZONES) {
     for (const file of listTrddFiles(designDir, zone)) {
-      if (idFromFilename(path6.basename(file)) === want) {
+      if (idFromFilename(path7.basename(file)) === want) {
         return parseTrddFile(file, zone);
       }
     }
@@ -4309,10 +4328,10 @@ var init_index_decision = __esm({
 });
 
 // src/lib/pillar/registry.ts
-import os3 from "os";
-import path7 from "path";
-function registryPath(home = os3.homedir()) {
-  return path7.join(home, ".claude", "3-pillars", "corpora.json");
+import os4 from "os";
+import path8 from "path";
+function registryPath(home = os4.homedir()) {
+  return path8.join(home, ".claude", "3-pillars", "corpora.json");
 }
 var init_registry = __esm({
   "src/lib/pillar/registry.ts"() {
@@ -4494,9 +4513,10 @@ init_trdd_graph();
 init_trdd_key_phrases();
 init_gray_matter_nocache();
 init_registry();
+init_group_folders();
 init_kinds();
 init_trdd_doctor();
-import path8 from "path";
+import path9 from "path";
 function cardFieldsFrom(fm) {
   return {
     // A STRING or null, never a number — the one form the index's TEXT column can
@@ -4560,7 +4580,7 @@ function cardGraph(designDir, byId) {
         priority: normalizePriority(t.frontmatter?.priority),
         blockerRefs: [],
         keyPhrases: [],
-        crossRoot: path8.dirname(path8.dirname(t.filePath))
+        crossRoot: path9.dirname(path9.dirname(t.filePath))
       } : null);
     }
     return outsideCache.get(id) ?? null;
@@ -4591,6 +4611,7 @@ function readyQueueInput(cards) {
 export {
   cardFieldsFrom,
   cardGraph,
+  groupOf,
   parseFrontmatter,
   projectDesignDirForLocal,
   readyQueueFrom,
