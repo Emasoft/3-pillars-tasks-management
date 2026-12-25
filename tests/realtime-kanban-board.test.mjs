@@ -100,6 +100,10 @@ beforeEach(async () => {
 const say = (name, data) => tell.get(name)({ data: JSON.stringify(data) })
 const frame = () => { for (const draw of frames.splice(0)) draw(0) }
 const later = () => new Promise((done) => setTimeout(done, 20))
+/** Until the page has done what it does in several steps: how long a step takes says how busy the machine is, not whether it works. */
+async function until(ready) {
+  for (const end = Date.now() + 30000; !ready() && Date.now() < end;) await later()
+}
 const lanes = () => Object.fromEntries(places.get('board').children.filter((lane) => lane.dataset.column).map((lane) => [lane.dataset.column, lane.children[1].children.map((el) => el.children[0].children[0].textContent)]))
 const count = (column) => places.get('board').children.find((lane) => lane.dataset.column === column).children[0].children[1].textContent
 const names = (...numbers) => numbers.map((n) => card(n).id)
@@ -117,7 +121,7 @@ test('a new board shows its first screen, with the whole numbers above, and then
   await later()
   assert.equal(lanes().dev.length, 5, 'nothing is added before the first screen is drawn')
   frame()
-  await later()
+  await until(() => lanes().backburner.length + lanes().dev.length === BOARD.length)
   assert.deepEqual(lanes(), { backburner: names(...ODD), dev: names(...EVEN), blocked: [], complete: [] })
 })
 
