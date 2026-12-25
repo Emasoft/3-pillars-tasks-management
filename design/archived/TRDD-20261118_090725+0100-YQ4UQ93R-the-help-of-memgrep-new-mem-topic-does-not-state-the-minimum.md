@@ -1,10 +1,10 @@
 ---
 trdd-id: YQ4UQ93R
 title: The help of memgrep new-mem-topic does not state the minimum of fifteen phrases in a description
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T09:07:25+0100
-updated: 2026-11-18T09:07:25+0100
+updated: 2026-12-25T19:11:25+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -29,8 +29,13 @@ On 2026-11-18 the output of `memgrep new-mem-topic --help` (78 lines) was read i
 
 ## Acceptance
 
-- [ ] The help states the minimum, or the report is filed or declined by the USER.
+- [x] The help states the minimum, or the report is filed or declined by the USER.
+
+## Evidence
+
+- 2026-12-25: memgrep new-mem-topic --help says: At least 15 distinct phrases separated by a slash are required.
 
 ## Approval log
 
 - 2026-11-18T09:07:25+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-25T19:11:25+0100 — COMPLETE by main-agent@3-pillars-tasks-management. found done when all open TRDDs were checked against the code. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).

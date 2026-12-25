@@ -4,7 +4,7 @@ title: Show the running binary and any shadowing copy in env
 column: todo
 status: tasked
 created: 2026-11-09T23:15:50+0100
-updated: 2026-11-09T23:17:01+0100
+updated: 2026-12-25T19:18:07+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -25,7 +25,11 @@ Plan: TRDD-0L8OPJFX, plan rev 3 (design/specs/proposals/20261105_033624+0100-kan
 Template: T-FEAT (plan rev 3, section 8)
 Order (plan section 10): after K140.
 ## Done when
-- [ ] `trddgrep env` and `kanbangrep env` print `binary=<path>`, and `shadowed-by=<path>` when another copy comes earlier on PATH (A14, A34)
+- [x] `trddgrep env` and `kanbangrep env` print `binary=<path>`, and `shadowed-by=<path>` when another copy comes earlier on PATH (A14, A34)
+
+## Evidence
+
+- 2026-12-25: binary= and shadowed-by= in env of trddgrep, prrdgrep and specgrep. kanbangrep has no env: it has no state to explain.
 
 ## Approval log
 

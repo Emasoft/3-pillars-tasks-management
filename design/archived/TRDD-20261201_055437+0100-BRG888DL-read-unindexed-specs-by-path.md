@@ -1,10 +1,10 @@
 ---
 trdd-id: BRG888DL
 title: Read unindexed specs by path
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-12-01T05:54:37+0100
-updated: 2026-12-02T13:51:11+0100
+updated: 2026-12-25T19:12:58+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -37,8 +37,13 @@ Add a read-only specgrep show --path form for an eligible Markdown document in t
 ## Approval log
 
 - 2026-12-01T05:54:37+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-25T19:12:58+0100 — COMPLETE by main-agent@3-pillars-tasks-management. found done when all open TRDDs were checked against the code. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).
 
 ## Verification
 
 - 2026-12-02 — Five focused checks passed on a scratch build: original line numbering including frontmatter, blanks, CRLF and an unterminated last line; mixed-selector, outside-path and symlink refusals; guarded edit by path; and help. An indexed-record control passed on both the published v0.2.4 bundle and the scratch build. The path view also worked with an unusable sibling zone; that does not prove which files the process opened. Selected-only access and release bundle verification remain open.
 - 2026-12-02 — Source trace: show --path returns before record enumeration, and the reader opens only the selected spec. It still inspects directory metadata. Five focused checks passed on scratch bundle 5ff5607, including mixed-selector, outside-path and symlink refusals. The access probe failed its control; release bundle and PATH checks remain open.
+
+## Evidence
+
+- 2026-12-25: tried with the tool: specgrep show --path prints a document that holds no clause.

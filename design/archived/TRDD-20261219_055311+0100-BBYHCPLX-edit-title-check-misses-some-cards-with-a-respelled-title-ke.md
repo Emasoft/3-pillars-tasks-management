@@ -1,10 +1,10 @@
 ---
 trdd-id: BBYHCPLX
 title: edit title check misses some cards with a respelled title key
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-12-19T05:53:11+0100
-updated: 2026-12-19T09:30:06+0100
+updated: 2026-12-25T19:13:38+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -32,6 +32,15 @@ A card whose header already spells the key another way (title with a space befor
 - Checked: on a completed card in the archive, edit refused all three title changes tried (number, respelled key, new text). Still open: second title lines under the new rules.
 - 2026-12-19 second title lines: a test (title-scalar 14/14, commit 3c0ca6a) shows a second title line added on a damaged card is type-checked. A healthy card cannot hold two title keys (the older header guard refuses it). Card stays in backburner; nothing open here beyond that.
 
+## Evidence
+
+- 2026-12-25: the notes close every open point, the last one on 2026-12-19; tests/title-scalar.test.mjs holds the cases.
+
+## Acceptance
+
+- [x] what this TRDD asks for is there
+
 ## Approval log
 
 - 2026-12-19T05:53:11+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-25T19:13:38+0100 — COMPLETE by main-agent@3-pillars-tasks-management. found done when all open TRDDs were checked against the code. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).

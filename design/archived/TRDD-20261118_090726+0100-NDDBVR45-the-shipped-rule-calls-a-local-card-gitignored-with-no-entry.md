@@ -1,10 +1,10 @@
 ---
 trdd-id: NDDBVR45
 title: The shipped rule calls a LOCAL card gitignored with no entry needed and the LOCAL design root is not ignored here
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T09:07:26+0100
-updated: 2026-11-18T09:07:26+0100
+updated: 2026-12-25T19:11:36+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -29,8 +29,13 @@ Find what is meant to ignore the LOCAL root (a tool, an installer step, a global
 
 ## Acceptance
 
-- [ ] In a fresh repository a LOCAL card is ignored by git without a manual step, or the rule names the manual step; a test or a command shows it.
+- [x] In a fresh repository a LOCAL card is ignored by git without a manual step, or the rule names the manual step; a test or a command shows it.
+
+## Evidence
+
+- 2026-12-25: git check-ignore names .gitignore line 30 (/.claude/) for a LOCAL card here; prrdgrep init --scope local writes the line in another repository, held by tests/prrd-init.test.mjs.
 
 ## Approval log
 
 - 2026-11-18T09:07:26+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-25T19:11:36+0100 — COMPLETE by main-agent@3-pillars-tasks-management. found done when all open TRDDs were checked against the code. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).

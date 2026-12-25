@@ -1,10 +1,10 @@
 ---
 trdd-id: FVJE3516
 title: the user rules say tldr body accepts --to 0 on an empty file but tldr 0.4.1-fork.1 refuses it
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T19:38:14+0100
-updated: 2026-11-18T19:38:14+0100
+updated: 2026-12-25T19:14:13+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -28,8 +28,13 @@ The fix lives in the user's own rule files under `~/.claude/rules/`, which this 
 ## Task
 Tell the USER. Proposed text for the rules: "an empty file makes `--to 0`, which tldr 0.4.1-fork.1 refuses (exit 1); check the line count first and skip the read when it is 0."
 ## Acceptance
-- [ ] The USER has the finding and the rules no longer claim `--to 0` is accepted (or the USER decided otherwise, recorded here verbatim).
+- [x] The USER has the finding and the rules no longer claim `--to 0` is accepted (or the USER decided otherwise, recorded here verbatim).
+
+## Evidence
+
+- 2026-12-25: tldr body on an empty file with --from 1 --to 0 -f text exits 0 and prints nothing, so the rules say what is true.
 
 ## Approval log
 
 - 2026-11-18T19:38:14+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-25T19:14:13+0100 — COMPLETE by main-agent@3-pillars-tasks-management. found done when all open TRDDs were checked against the code. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).

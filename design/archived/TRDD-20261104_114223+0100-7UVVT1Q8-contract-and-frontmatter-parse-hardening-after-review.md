@@ -1,10 +1,10 @@
 ---
 trdd-id: 7UVVT1Q8
 title: Contract and frontmatter-parse hardening after review
-column: human_review
-status: tasked
+column: complete
+status: archived
 created: 2026-11-04T11:42:23+0100
-updated: 2026-11-04T16:18:02+0100
+updated: 2026-12-25T19:11:06+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -34,6 +34,7 @@ implementation-commits: [cec3340, 46e7ace, ce8011b, adc0da0]
 - 2026-11-04T11:42:23+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-04T12:23:37+0100 — column → dev. revision round R1-R6 in progress
 - 2026-11-04T16:02:27+0100 — column → human_review. boxes met; S9 and S15 corrections carried by the next commit message
+- 2026-12-25T19:11:06+0100 — COMPLETE by main-agent@3-pillars-tasks-management. found done when all open TRDDs were checked against the code.
 
 ## Revision round
 
@@ -74,3 +75,7 @@ implementation-commits: [cec3340, 46e7ace, ce8011b, adc0da0]
 ## Provenance
 
 - S9 and S15 corrections are carried by commit 767153b's message (not by 46e7ace or ce8011b)
+
+## Evidence
+
+- 2026-12-25: all boxes were met before; the checks named in them stand in src/lib/gray-matter-nocache.ts and tests/frontmatter-no-exec.test.mjs, which passes. The review that it waited for was made by the main agent, as the USER allowed on 2026-12-25.

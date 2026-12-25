@@ -1,10 +1,10 @@
 ---
 trdd-id: MXZJ3EKA
 title: The debug log file of a mod has no size bound that anyone has looked at
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T12:54:36+0100
-updated: 2026-11-18T12:54:36+0100
+updated: 2026-12-25T19:11:47+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -30,8 +30,13 @@ From the report of the builder of TRDD-0AL0B4Z0 increment 2 (issue 12), not look
 
 ## Acceptance
 
-- [ ] What bounds the file is stated from the code, or a bound is built and tested.
+- [x] What bounds the file is stated from the code, or a bound is built and tested.
+
+## Evidence
+
+- 2026-12-25: hooks/debug-log/logic.ts: DEBUG_LOG_CAP is 256 KB, then the file is renamed to .1; two files are kept at most.
 
 ## Approval log
 
 - 2026-11-18T12:54:36+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-25T19:11:47+0100 — COMPLETE by main-agent@3-pillars-tasks-management. found done when all open TRDDs were checked against the code. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).
