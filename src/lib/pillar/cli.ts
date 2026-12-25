@@ -54,7 +54,9 @@ import { GuardedEditError, lintPillarCorpus, pillarPreWriteCheck } from './edit-
 import { frontmatterClose, highestDeclaredNumber, HIGHEST_RULE_NUMBER_KEY, NumberRecordError, readNumberRecord, recordRaiseEdits } from './prrd-number-record'
 import { versionLine } from './plugin-version'
 import { makeStdioPipeSafe } from './stdio'
-import { toolCommand } from './self-name'
+import { runningCopyLines, toolCommand } from './self-name'
+import { correctFrom } from './correction'
+import { groupRefusal } from './group-folders'
 import { readSpecSourceLines } from './spec-read'
 import { fencedLineMask } from './fence-mask'
 
@@ -236,6 +238,12 @@ function takeSwitch(list: string[], name: string): [boolean, string[]] {
   return [true, [...list.slice(0, i), ...list.slice(i + 1)]]
 }
 
+/** Every option of the two tools, for the correction of a misspelled one (TRDD-GSRPMTMG). A test holds it against the options read below. */
+const OPTIONS = [
+  '--design-dir', '--limit', '--scope', '--porcelain', '--json', '--meta', '--path', '--user', '--upgrade', '--no-bump', '--at-line', '--expect',
+  '--expect-blank', '--replace', '--allow-empty-replace', '--error-class', '--version', '--help',
+]
+
 /**
  * Pull `--name <value>` — or its POSIX twin `--name=<value>` — out of the list BEFORE the end-of-options
  * marker. The two spellings are ONE branch (TRDD-5XA4KO31), so a flag can never be honoured in one form
@@ -397,6 +405,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     return finish(3, 'PARTIAL')
   }
 
+  correctFrom(tool, OPTIONS, [], argv)
   // FIRST of all options, so that a refusal of any other one is classed too.
   const [errorClassAsked, options] = takeSwitch(argv, '--error-class')
   askForErrorClass(errorClassAsked)
@@ -569,6 +578,8 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
       printHelp(kind, C)
       return process.exit(0)
     }
+    const ofGroup = groupRefusal(designDir)
+    if (ofGroup !== null && cmd !== 'env') return die(ofGroup, 2, 'RULE')
     // ---- INIT (TRDD-H4MWHRP0): bootstrap an empty PRRD. Exempt from the corpus check because creating
     // the corpus is its whole job; it runs BEFORE the LOCAL-scope write refusal and assertCorpusRoot.
     if (cmd === 'init') {
@@ -607,6 +618,8 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
       } else {
         initDesignDir = designDir // cwd / walk-up: the design/ every other verb already uses; no-git: <cwd>/design
       }
+      const initOfGroup = groupRefusal(initDesignDir)
+      if (initOfGroup !== null) return die(initOfGroup, 2, 'RULE')
       const res = initPrrdScope(scope, initDesignDir, home)
       for (const s of res.steps) console.log(`${s.action.padEnd(26)} ${s.path}`)
       // stderr, not a step line: each warning is something that did NOT happen and the user must act on.
@@ -646,6 +659,8 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     if (cmd === 'env') {
       console.log(`corpus=${root}`)
       console.log(`corpus_rule=${found.rule}`)
+      if (ofGroup !== null) console.log(`group_refused=${ofGroup}`)
+      for (const line of runningCopyLines(tool)) console.log(line)
       return process.exit(0)
     }
 
