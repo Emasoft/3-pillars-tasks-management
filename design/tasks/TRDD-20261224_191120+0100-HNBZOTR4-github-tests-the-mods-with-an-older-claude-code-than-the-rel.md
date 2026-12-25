@@ -1,10 +1,10 @@
 ---
 trdd-id: HNBZOTR4
 title: GitHub tests the mods with an older Claude Code than the release gate, and the release of 0.3.0 is red there
-column: design_ai_review
+column: testing
 status: tasked
 created: 2026-12-24T19:11:20+0100
-updated: 2026-12-24T20:15:51+0100
+updated: 2026-12-25T01:19:56+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -40,3 +40,9 @@ Found on 2026-12-24, right after 0.3.0 was released. The Release workflow failed
 - 2026-12-24T19:11:20+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-24T19:14:14+0100 — column → design. Taken up: GitHub is red for 0.3.0, the cause is proven.
 - 2026-12-24T19:16:10+0100 — column → design_ai_review. Design: the version of the declarations, which the mod type check already compares with the installed Claude Code, becomes the version that both workflows install.
+- 2026-12-25T01:19:24+0100 — column → todo by main-agent@3-pillars-tasks-management. the design was read again on 2026-12-24, no open point.
+- 2026-12-25T01:19:33+0100 — column → verify_assumptions by main-agent@3-pillars-tasks-management. checked on 2026-12-24: 2.1.332 fails the three tests, 2.1.354 passes all 17 of the file.
+- 2026-12-25T01:19:40+0100 — column → plan by main-agent@3-pillars-tasks-management. the plan stands in the notes.
+- 2026-12-25T01:19:49+0100 — column → dispatch by main-agent@3-pillars-tasks-management. done by the main agent.
+- 2026-12-25T01:19:53+0100 — column → dev by main-agent@3-pillars-tasks-management. built on 2026-12-24 in the working clone, before this walk.
+- 2026-12-25T01:19:56+0100 — column → testing by main-agent@3-pillars-tasks-management. waits for planted faults in all four texts, the mod suite and a green run on GitHub.

@@ -1,10 +1,10 @@
 ---
 trdd-id: 2VX3AEHD
 title: four more mod tests fail by the clock of a loaded machine and stop a release
-column: testing
+column: blocked
 status: tasked
 created: 2026-12-24T02:59:41+0100
-updated: 2026-12-25T01:08:39+0100
+updated: 2026-12-25T01:18:12+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,6 +17,9 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-24T02:59:41+0100
+depends-on: [TRDD-HNBZOTR4]
+blocked-by: [TRDD-HNBZOTR4]
+pre-block-column: testing
 ---
 
 # four more mod tests fail by the clock of a loaded machine and stop a release
@@ -56,3 +59,4 @@ No limit is raised to get a pass. Each test judges what it is for, without the c
 - 2026-12-24T02:59:41+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-24T10:02:33+0100 — column → dev. stops the release.
 - 2026-12-24T10:02:44+0100 — column → testing. the release run is its test.
+- 2026-12-25T01:18:12+0100 — column → blocked. depends-on was set; blocked-by is now [TRDD-HNBZOTR4].
