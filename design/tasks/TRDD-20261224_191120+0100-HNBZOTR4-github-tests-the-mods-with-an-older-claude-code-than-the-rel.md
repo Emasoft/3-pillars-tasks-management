@@ -4,7 +4,7 @@ title: GitHub tests the mods with an older Claude Code than the release gate, an
 column: testing
 status: tasked
 created: 2026-12-24T19:11:20+0100
-updated: 2026-12-25T02:21:53+0100
+updated: 2026-12-25T02:31:15+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -27,7 +27,7 @@ Found on 2026-12-24, right after 0.3.0 was released. The Release workflow failed
 ## Acceptance
 
 - [x] ci.yml and release.yml install a version with which the whole mod suite passes, shown by a run of that version
-- [ ] a test fails before a push when the version in the two files is not the one the mods were checked with
+- [x] a test fails before a push when the version in the two files is not the one the mods were checked with
 - [ ] CI and Release are green on GitHub for the next released commit
 
 ## Notes
@@ -36,6 +36,7 @@ Found on 2026-12-24, right after 0.3.0 was released. The Release workflow failed
 - 2026-12-24, in a clone: both files install 2.1.354, and scripts/test-hooks.mjs runs the mod tests a second time with the version of the workflows when another one is installed. The speed test compares 16 times the text with a limit of 64, the same power of 1.5 as 8 for 4 times, so noise of a factor of 4 is borne instead of 2. Measured here at a load of 155 to 220: 24.4 at most in 7 runs, and 157 with a planted fault that goes over the whole text at each command. That noise was the cause on GitHub is not proven; a real slowdown there is not excluded.
 - 2026-12-25: the log says that the design was read again on 2026-12-24 with no open point. What was done that day is less: the cause was proven and the plan in the notes was written and built. The columns from todo to testing were walked in one go on 2026-12-25, after the code.
 - 2026-12-25: a planted fault fails the speed test for each of its four texts (numbers on TRDD-2VX3AEHD), and the whole mod suite passes with 2.1.354, the version that both workflows install now. Open: a green run on GitHub.
+- 2026-12-24, recorded on 2026-12-25: with 2.1.332 set in both workflow files the mod tests ran twice, 676 of 676 with the installed 2.1.354 and then 673 of 676 with 2.1.332, failed, and said to set a version with which they pass in ci.yml and release.yml. The mod tests run in the publisher before the push.
 
 ## Approval log
 
