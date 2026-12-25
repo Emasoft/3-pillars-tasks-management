@@ -4,7 +4,7 @@ title: a test run that is killed leaves its temp folders behind
 column: testing
 status: tasked
 created: 2026-12-24T02:34:28+0100
-updated: 2026-12-25T01:18:08+0100
+updated: 2026-12-25T01:28:29+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -46,6 +46,10 @@ Left open on TRDD-6SLD3M9N: a test run that is killed cannot run its `after` hoo
 - 2026-12-25: built in the working clone (82be9155, tests/own_temp.py). It stays out of the release until the assumption of the plan is tried: that npm, node --test, the test files and claude plugin test all stay in the process group of pytest. Written before the result is known: it passes when the only processes outside the group are the kanban helper and the browser opener of tests/realtime-kanban-open.test.mjs, and what a test starts on purpose in a session of its own, such as the terminal of script(1). npm, node --test, a test file or claude outside the group fails it.
 - 2026-12-25, before any result: the open end of the line above is closed. A search for detached, setsid, setpgid, setpgrp, start_new_session, process_group, preexec_fn and pty over tests/, scripts/, src/, hooks/, git-hooks/ and bin/ gives three places that the Node suite reaches: the kanban helper (open.mjs line 61), the browser opener (open.mjs line 110), both in tests/realtime-kanban-open.test.mjs, and the terminal of tests/trddgrep-no-color.test.mjs (pty.spawn, for the length of one trddgrep call). Any other process outside the group fails the check. The samples are 0.2 s and more apart, so a process that lives shorter, or whose parent ends in between, can be missed. The decisive try is therefore a real one: the suite is started, only pytest is killed in the middle, and the folder has to stay while processes of the run go on and go once they are gone.
 - 2026-12-25: the columns from design to testing were walked in one go after the code was committed; the assumption named at verify_assumptions was still open then.
+
+## Evidence
+
+- 2026-12-25, 82be9155, at a load average of 440 to 510: npm test was started through pytest and only pytest was killed after 120 s; the same with the mod tests after 45 s. No process of either run stood outside the group while it was watched. 29 and 15 processes went on after the kill, and the look of a next run left the folder alone; once they were ended, the next look removed it. Nothing of the runs lay beside their folder in the temp folder.
 
 ## Approval log
 
