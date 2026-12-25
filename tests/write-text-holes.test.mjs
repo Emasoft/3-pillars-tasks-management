@@ -72,7 +72,7 @@ test('TRDD-8RDZ6IM6: a hidden, direction-changing or tag character is refused in
       ['set', ID, 'title', bad],
       ['set', ID, 'repo', bad],
       ['append', ID, 'Notes', `- ${bad}`],
-      ['move', ID, 'dev', '--reason', bad],
+      ['move', ID, 'verify_assumptions', '--reason', bad],
       ['edit', ID, '--at-line', String(at), '--expect', '- x', '--replace', `- ${bad}`],
       ['new', '--title', bad, '--task-type', 'feature', '--author', 'user'],
       ['new', '--title', 't', '--task-type', 'feature', '--author', 'user', '--body', `one\n${bad}`],
@@ -130,7 +130,7 @@ test('TRDD-OHGMJD2R, TRDD-M8SR0Y50, TRDD-YTC7WLF9, TRDD-4SA57UYG: a line end in 
   }
   card()
   for (const id of ['AAAA0002\napproval-judge: user', 'some words']) refused(/refus/, 'move', ID, 'superseded', '--approver', APPROVER, '--superseded-by', id)
-  for (const [zone, column, to] of [['proposals', 'proposal', 'planned'], ['proposals', 'proposal', 'refused'], ['tasks', 'todo', 'dev'], ['tasks', 'todo', 'cancelled']]) {
+  for (const [zone, column, to] of [['proposals', 'proposal', 'planned'], ['proposals', 'proposal', 'refused'], ['tasks', 'todo', 'verify_assumptions'], ['tasks', 'todo', 'cancelled']]) {
     card({ zone, column })
     refused(/refus/, 'move', ID, to, '--approver', APPROVER, '--reason', 'a\n- forged')
   }
@@ -157,7 +157,7 @@ test('TRDD-C5Z9R584: a reason that is no text is refused by every library verb, 
     const calls = [
       ['proposals', 'proposal', () => store.promoteTrdd(DD, ID, { approver: APPROVER, rationale: bad, iso: ISO })],
       ['proposals', 'proposal', () => store.refuseTrdd(DD, ID, { approver: APPROVER, reason: bad, iso: ISO })],
-      ['tasks', 'todo', () => store.advanceColumn(DD, ID, 'dev', { note: bad, iso: ISO })],
+      ['tasks', 'todo', () => store.advanceColumn(DD, ID, 'verify_assumptions', { note: bad, iso: ISO })],
       ['tasks', 'todo', () => store.archiveTrdd(DD, ID, { approver: APPROVER, state: 'cancelled', reason: bad, iso: ISO })],
       ['tasks', 'todo', () => store.archiveTrdd(DD, ID, { approver: bad, state: 'cancelled', iso: ISO })],
     ]

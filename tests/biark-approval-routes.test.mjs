@@ -176,17 +176,17 @@ function retitle(id, file, replace) {
   const idx = lines.findIndex((l) => l.startsWith('title:'))
   return cli(['edit', id, '--at-line', String(idx + 1), '--expect', lines[idx], '--replace', replace, '--no-bump'])
 }
-test('NONREG move --approver: proposal to planned to todo still writes approval-judge, approved and the approval log', () => {
+test('NONREG move --approver: proposal to planned to design still writes approval-judge, approved and the approval log', () => {
   const id = mint()
   const p = cli(['move', id, 'planned', '--approver', 'main-agent@design'])
   assert.equal(p.status, 0, p.stdout + p.stderr)
-  const m = cli(['move', id, 'todo', '--approver', 'main-agent@design'])
+  const m = cli(['move', id, 'design', '--approver', 'main-agent@design'])
   assert.equal(m.status, 0, m.stdout + m.stderr)
   const s = text(findCard(id))
   const d = typed(s)
   assert.equal(d['approval-judge'], 'main-agent@design')
   assert.equal(d.approved, true)
-  assert.equal(d.column, 'todo')
+  assert.equal(d.column, 'design')
   assert.ok(s.includes('APPROVED by main-agent@design'), 'the approval log names the approver')
 })
 test('NONREG new still creates one card, in proposals/', () => {

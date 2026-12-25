@@ -140,10 +140,10 @@ test("CONTROL archiveTrdd reason plain: succeeds", async () => {
   })
 })
 
-test("ATTACK advanceColumn todo to dev with a note holding a newline: no forged log line on its own line", async () => {
+test("ATTACK advanceColumn todo to verify_assumptions with a note holding a newline: no forged log line on its own line", async () => {
   await withCard("todo", async (dd) => {
     const before = snapshot(dd)
-    const o = await outcome(() => store.advanceColumn(dd, ID, "dev", { iso: ISO, note: "one\n- forged log line" }))
+    const o = await outcome(() => store.advanceColumn(dd, ID, "verify_assumptions", { iso: ISO, note: "one\n- forged log line" }))
     assertRefused(o, before, dd)
     assert.equal(forgedLineIn(dd), false, "a forged log line landed on its own line")
   })

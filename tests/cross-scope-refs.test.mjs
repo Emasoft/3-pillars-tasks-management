@@ -196,7 +196,9 @@ function doneBlocker(r, inProject, target) {
   card(inProject ? r.p : r.l, BLK, { column: 'complete', zone: 'archived' })
   card(r.l, LCARD, { column: 'blocked', blockedBy: [BLK] })
   const lint = cli(r.l, ['lint', ...BLOCKER_RULES])
-  const move = cli(r.l, ['move', LCARD, target, '--approver', 'user'])
+  // It was in dev before it was blocked, so complete skips columns: the blocker is what is judged here.
+  const skip = target === 'complete' ? ['--allow-skip', '--reason', 'probe'] : []
+  const move = cli(r.l, ['move', LCARD, target, '--approver', 'user', ...skip])
   return { lint, move, fields: move.status === 0 ? exitFields(r.l, LCARD) : null }
 }
 for (const target of ['dev', 'complete']) {
