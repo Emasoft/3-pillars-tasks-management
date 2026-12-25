@@ -4,7 +4,7 @@ title: kanban page shows the age of each change by a halo that shrinks, dims and
 column: testing
 status: tasked
 created: 2026-12-24T20:28:51+0100
-updated: 2026-12-25T01:01:10+0100
+updated: 2026-12-25T01:09:10+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -39,7 +39,7 @@ Order of the USER, 2026-12-24: "further improve the speed and the aesthetic of t
 ## Evidence
 
 - 2026-12-24, NOT VALID, replaced by a comparison of 2026-12-25: the first figures for the speed. They mixed builds: the first cards of Chrome before the change were read on an earlier state of the new page and not on 0.3.0, and the delays before the drawing of the first screen was changed.
-- 2026-12-24, load in percent of one core. Valid, read in turns on the final page code with 5,700 cards, 100 of them changed: Chrome 2 to 5 at rest (2 to 3 before) and 12 to 15 with one move each second (15 to 18 before); the helper 7 (13 to 14 before). NOT VALID: the first figures for Safari, read once for each version and on an earlier build, also those with 1,500 halos. Only halos in view pulse. What the window server of macOS needs for the pulsing was not measured.
+- 2026-12-24, load in percent of one core, three readings of each version in turns on the final page code with 5,700 cards, 100 of them changed; a bug scan of the main agent ran beside the first ones. Chrome at rest 2, 5 and 3 (3, 2 and 3 before), with one move each second 12, 15 and 13 (15, 15 and 18 before); the helper 7 to 8 (13 to 14 before). At rest that is no gain and too few readings to say that nothing got worse. NOT VALID: the first figures for Safari, read once for each version and on an earlier build, also those with 1,500 halos. Only halos in view pulse. What the window server of macOS needs for the pulsing was not measured.
 - 2026-12-24, the signal: 2,002 changed cards among 5,700 were compared one by one with the halos, two of them changed while the board was still filling: none missing, none wrong, in both engines; with reduced motion 32 of 32 stand still. tests/realtime-kanban-page.test.mjs holds the course of the halo and that every changed card has one; tests/realtime-kanban-server.test.mjs holds that a file written again with the same content did not change, and that a named file is read alone. All 87 kanban tests pass. Looked at in light and dark, in both engines.
 - 2026-12-24, tried and dropped: content-visibility on the cards. It opened the board a quarter faster in Chrome and made each move three to four times as expensive.
 

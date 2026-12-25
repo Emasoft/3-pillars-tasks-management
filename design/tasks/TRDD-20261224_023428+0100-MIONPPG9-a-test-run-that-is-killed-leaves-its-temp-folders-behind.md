@@ -1,10 +1,10 @@
 ---
 trdd-id: MIONPPG9
 title: a test run that is killed leaves its temp folders behind
-column: backburner
+column: testing
 status: tasked
 created: 2026-12-24T02:34:28+0100
-updated: 2026-12-24T18:20:37+0100
+updated: 2026-12-25T01:09:58+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -41,6 +41,18 @@ Left open on TRDD-6SLD3M9N: a test run that is killed cannot run its `after` hoo
 - A folder that cannot be removed (some tests take rights away from a folder and give them back at their end) is named on stderr and does not stop the suite.
 - Tests: a run whose pytest is killed and whose child goes on keeps its folder; once that child is gone, the folder goes at the next run; the one of a living run stays; one that cannot be removed stops nothing. For the third box the longest socket path is measured: the temp path of this Mac has 49 characters.
 
+## Notes
+
+- 2026-12-25: built in the working clone (82be9155, tests/own_temp.py). It stays out of the release until the assumption of the plan is tried: that npm, node --test, the test files and claude plugin test all stay in the process group of pytest. Written before the result is known: it passes when the only processes outside the group are the kanban helper and the browser opener of tests/realtime-kanban-open.test.mjs, and what a test starts on purpose in a session of its own, such as the terminal of script(1). npm, node --test, a test file or claude outside the group fails it.
+
 ## Approval log
 
 - 2026-12-24T02:34:28+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-25T01:08:48+0100 — column → design by main-agent@3-pillars-tasks-management. the plan on this card was reviewed on 2026-12-24; built on 2026-12-25.
+- 2026-12-25T01:08:53+0100 — column → design_ai_review by main-agent@3-pillars-tasks-management. the plan on this card was reviewed on 2026-12-24; built on 2026-12-25.
+- 2026-12-25T01:08:58+0100 — column → todo by main-agent@3-pillars-tasks-management. the plan on this card was reviewed on 2026-12-24; built on 2026-12-25.
+- 2026-12-25T01:09:42+0100 — column → verify_assumptions by main-agent@3-pillars-tasks-management. one assumption is still to be tried: the process group; it is queued.
+- 2026-12-25T01:09:47+0100 — column → plan by main-agent@3-pillars-tasks-management. the plan stands on the card.
+- 2026-12-25T01:09:51+0100 — column → dispatch by main-agent@3-pillars-tasks-management. done by the main agent.
+- 2026-12-25T01:09:55+0100 — column → dev by main-agent@3-pillars-tasks-management. built as 82be9155 in the working clone.
+- 2026-12-25T01:09:58+0100 — column → testing by main-agent@3-pillars-tasks-management. waits for the check of the process group and one full suite run.
