@@ -6,8 +6,8 @@ import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
-import { configDir, readRunFile } from './run-file.mjs'
-import { holderOf, PORTS, RUNNING } from './single.mjs'
+import { configDir, readEndNote, readPageNote, readRunFile } from './run-file.mjs'
+import { holderOf, isAlive, PORTS, RUNNING } from './single.mjs'
 
 const SERVER = path.join(path.dirname(fileURLToPath(import.meta.url)), 'server.mjs')
 // --detach is the keep marker of the node-close hook; the process that must be kept is the helper, so it gets it too.
@@ -16,6 +16,7 @@ const NO_BROWSER = process.argv.includes('--no-browser')
 const ms = (name, fallback) => (Number(process.env[name]) > 0 ? Number(process.env[name]) : fallback)
 const WAIT_MS = ms('THREEP_KANBAN_WAIT_MS', 4000)
 const SETTLE_MS = 1000
+const RECENT_MS = 10 * 60 * 1000
 // The whole run ends within this, whatever the single waits below add up to. Node's own start-up counts against it.
 const deadline = Date.now() + ms('THREEP_KANBAN_DEADLINE_MS', 25000) - process.uptime() * 1000
 // Whole milliseconds: uptime has a fraction, and AbortSignal.timeout refuses one.
@@ -129,13 +130,27 @@ async function waitForInstances(run) {
   }
 }
 
+/** Why the last helper ended, when that took the page away from the reader a short time ago; read before the next one starts. */
+function lastEnd() {
+  const run = readRunFile()
+  if (run && isAlive(run.pid)) return null
+  // One that ends by itself removes its run file.
+  if (run) return readPageNote() && 'The last helper was cut off while the page was open: it was killed, or the machine went off.'
+  const note = readEndNote()
+  if (!note?.pages || Date.now() - note.at > RECENT_MS) return null
+  // It may hold the text of an error: no control characters on the terminal.
+  return `The last helper ended at ${new Date(note.at).toTimeString().slice(0, 8)} while the page was open: ${note.why.replace(/\p{Cc}/gu, '')}`
+}
+
 async function main() {
+  const ended = lastEnd()
   const run = await ensureHelper()
   const reply = run && (await askForPage(run))
   if (!reply) {
     console.error('show-realtime-kanban: the helper did not start or does not answer.')
     return 1
   }
+  if (ended) console.log(ended)
   if (reply.page === 'yours') {
     const url = `http://127.0.0.1:${run.port}/?n=${reply.nonce}`
     const opened = NO_BROWSER || (await openBrowser(url))

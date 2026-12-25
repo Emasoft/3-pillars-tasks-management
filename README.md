@@ -76,7 +76,7 @@ Two forms count as damage too: a comment in the header with a blank line over it
 
 - The page never changes a card. Its controls only choose what you see.
 - The project names on top are switches: a name with a border is shown, a name without one is hidden. "All" shows every project; when every project is shown, it hides them all.
-- Each card carries a LOCAL SCOPE, PROJECT SCOPE or GLOBAL SCOPE label and the dates of its creation and last update. A card that just changed keeps a soft glow for three minutes.
+- Each card carries a LOCAL SCOPE, PROJECT SCOPE or GLOBAL SCOPE label and the dates of its creation and last update. A card that was changed, added or moved has a pulsing halo for an hour: large, bright and cyan at first, then smaller, dimmer, calmer and more purple the longer ago it was.
 - The Blocked column is red. A blocked card names its oldest blocker that is still open. Click cards to select them: the blockers of every selected blocked card turn red, among the cards shown, until you click again. Escape deselects all.
 - A blocker can be a whole project, named in `depends-on` by its project id. All cards of that project then turn red.
 - The eye button opens the whole card: all its header fields, then the formatted text. If the file changes while it is open, the new words glow.

@@ -7,7 +7,7 @@ import path from 'node:path'
 import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { globalProject, locate, watchProject } from './projects.mjs'
-import { configDir, homeConfigDir, readPageNote, readRunFile, removePageNote, removeRunFile, writePageNote, writeRunFile } from './run-file.mjs'
+import { configDir, homeConfigDir, readPageNote, readRunFile, removePageNote, removeRunFile, writeEndNote, writePageNote, writeRunFile } from './run-file.mjs'
 import { listSessions } from './sessions.mjs'
 import { holderOf, isAlive, PORTS, RUNNING, WHO } from './single.mjs'
 
@@ -55,7 +55,7 @@ const SCRIPT = 'text/javascript; charset=utf-8'
 const FILES = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/app.css': ['app.css', 'text/css; charset=utf-8'],
-  ...Object.fromEntries(['app', 'glow', 'logic', 'markdown', 'tips', 'viewer'].map((name) => [`/${name}.js`, [`${name}.js`, SCRIPT]])),
+  ...Object.fromEntries(['app', 'glow', 'halo', 'logic', 'markdown', 'tips', 'viewer'].map((name) => [`/${name}.js`, [`${name}.js`, SCRIPT]])),
 }
 const TOKEN_ROUTES = new Set(['GET /health', 'POST /open', 'POST /report'])
 const HEADERS = {
@@ -63,7 +63,8 @@ const HEADERS = {
   'cache-control': 'no-store',
   'content-security-policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
 }
-const NO_COOKIE = 'No access to this page: run /show-realtime-kanban to open it.\n'
+// A browser that was closed brings the tab back without its access (TRDD-UKN30LKN).
+const NO_COOKIE = 'This tab has no access to the realtime kanban, for example because the browser was closed since. Close this tab and run /show-realtime-kanban: it opens the page, or says that it is open already.\n'
 
 const token = randomBytes(32).toString('hex')
 // The page of the last helper keeps its access, so it comes back by itself and no second one has to be opened beside it.
@@ -82,6 +83,7 @@ let shownInstances = '[]'
 let idle = null
 let port = 0
 let run = null
+let why = 'no reason known'
 
 function same(given, secret) {
   const a = Buffer.from(typeof given === 'string' ? given : '')
@@ -91,7 +93,22 @@ function same(given, secret) {
 
 function armIdle() {
   clearTimeout(idle)
-  idle = pages.size ? null : setTimeout(() => process.exit(0), IDLE_MS)
+  idle = pages.size ? null : setTimeout(() => end('no page was open for a while'), IDLE_MS)
+}
+
+function end(reason) {
+  why = reason
+  process.exit(0)
+}
+
+/** What went wrong and in which line of the helper, without the folders and without anything that could be a secret. */
+function tell(error) {
+  const [first, ...frames] = String(error?.stack ?? error).split('\n')
+  const frame = frames.find((line) => line.includes('realtime-kanban')) ?? ''
+  return `${first}${frame && ` ${frame.trim()}`}`
+    .replace(/[^\s'"`(]*[\\/]/g, '')
+    .replace(/[0-9a-f]{32,}/gi, '…')
+    .slice(0, 300)
 }
 
 // ---- state ----
@@ -356,11 +373,20 @@ function handle(req, res) {
 }
 
 const server = http.createServer(handle)
+// Only looks: the helper still ends as Node ends on an error.
+process.on('uncaughtExceptionMonitor', (error) => { why = tell(error) })
 process.on('exit', () => {
+  // One that found another helper on the port was never the helper.
+  if (!run) return
   for (const config of configs) removeRunFile(process.pid, config)
+  try {
+    writeEndNote(why, pages.size)
+  } catch {
+    // It ends in any case.
+  }
 })
 // SIGHUP too: a helper run from a terminal gets it when the terminal closes, and it must not leave its run file behind.
-for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, () => process.exit(0))
+for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(signal, () => end(signal))
 
 const listen = (candidate) => new Promise((resolve) => {
   const done = (code) => {

@@ -72,7 +72,7 @@ async function start(extra = {}) {
   fs.writeFileSync(path.join(web, 'index.html'), '<!doctype html><title>k</title>')
   fs.writeFileSync(path.join(web, 'app.js'), '// js')
   fs.writeFileSync(path.join(web, 'app.css'), '/* css */')
-  for (const name of ['glow', 'logic', 'markdown', 'viewer']) fs.writeFileSync(path.join(web, `${name}.js`), '// js')
+  for (const name of ['glow', 'halo', 'logic', 'markdown', 'viewer']) fs.writeFileSync(path.join(web, `${name}.js`), '// js')
   // HOME too: the search for a project stops at the home folder.
   const env = { ...process.env, HOME: temp, THREEP_KANBAN_HOME: temp, CLAUDE_CONFIG_DIR: path.join(temp, 'config'), THREEP_KANBAN_WEB_DIR: web, THREEP_KANBAN_PORTS: String(await freePorts()), ...extra }
   const child = spawn(process.execPath, [SERVER], { env, stdio: ['ignore', 'ignore', 'inherit'] })
@@ -215,7 +215,7 @@ test('serves only the fixed page files, with the security headers, to a cookie h
   const cookie = await h.cookie()
   assert.ok(cookie.startsWith(`kanban_${h.port}=`))
   for (const [route, type] of [['/', 'text/html'], ['/app.css', 'text/css'],
-    ...['app', 'glow', 'logic', 'markdown', 'viewer'].map((name) => [`/${name}.js`, 'text/javascript'])]) {
+    ...['app', 'glow', 'halo', 'logic', 'markdown', 'viewer'].map((name) => [`/${name}.js`, 'text/javascript'])]) {
     const res = await call(h.port, { path: route, headers: { cookie } })
     assert.equal(res.status, 200, route)
     assert.ok(res.headers['content-type'].startsWith(type), res.headers['content-type'])
@@ -239,6 +239,10 @@ test('a nonce works once and its cookie is HttpOnly and SameSite=Strict', async 
   assert.equal(first.headers.location, '/')
   assert.match(first.headers['set-cookie'][0], /; HttpOnly; SameSite=Strict/)
   assert.equal((await call(h.port, { path: `/?n=${nonce}` })).status, 403)
+  // What a tab shows that the browser brought back without its cookie (TRDD-UKN30LKN).
+  const back = await call(h.port, { path: '/' })
+  assert.equal(back.status, 403)
+  assert.match(back.text, /Close this tab and run \/show-realtime-kanban/)
 })
 
 test('an expired nonce is refused', async () => {
@@ -356,6 +360,29 @@ test('a session shows its project; a move, a new card and a deleted one reach th
   assert.deepEqual([gone.upsert, ids(gone.remove)], [[], ['BBBBBBBB']])
 })
 
+test('TRDD-AFS5HTNJ: a file that is written again with the same content did not change, and one with new content did', async () => {
+  const h = await start()
+  const file = h.write('AAAAAAAA')
+  const old = new Date(Date.now() - 5 * 3600e3)
+  fs.utimesSync(file, old, old)
+  const p = await h.page()
+  await p.next('hello')
+  await h.report()
+  await p.next('instances')
+  assert.equal((await p.next('cards')).upsert[0].changed, old.getTime())
+  await p.next('instances')
+  // A new file with the same bytes and a new time, as a checkout of Git leaves it. The second card shows that the scan has passed.
+  h.write('AAAAAAAA')
+  h.write('BBBBBBBB')
+  const seen = await p.next('cards')
+  assert.deepEqual(columns(seen.upsert), { BBBBBBBB: 'todo' })
+  await p.next('instances')
+  h.write('AAAAAAAA', 'todo', { body: '# other words' })
+  const [changed] = (await p.next('cards')).upsert
+  assert.equal(changed.id, 'AAAAAAAA')
+  assert.ok(Date.now() - changed.changed < 60000)
+})
+
 test('TRDD-LMRG2W4R: a folder watch that tells nothing does not hold a change up, without the regular scan', async () => {
   // macOS loses changes on a busy machine; here it loses all of them.
   const deaf = path.join(fs.mkdtempSync(path.join(os.tmpdir(), '3p-kanban-deaf-')), 'deaf.cjs')
@@ -368,7 +395,10 @@ test('TRDD-LMRG2W4R: a folder watch that tells nothing does not hold a change up
   await h.report()
   await p.next('instances')
   assert.deepEqual(columns((await p.next('cards')).upsert), { AAAAAAAA: 'todo' })
+  // Right after the folder was read, when macOS may not have started its watch yet.
+  h.write('AAAAAAAA', 'plan')
   await p.next('instances')
+  assert.deepEqual(columns((await p.next('cards')).upsert), { AAAAAAAA: 'plan' })
   // Long after the start, too.
   await sleep(7000)
   h.write('AAAAAAAA', 'dev')
@@ -379,6 +409,55 @@ test('TRDD-LMRG2W4R: a folder watch that tells nothing does not hold a change up
   await p.next('instances')
   fs.rmSync(h.write('AAAAAAAA', 'dev'))
   assert.deepEqual(ids((await p.next('cards')).remove), ['AAAAAAAA'])
+})
+
+test('TRDD-AFS5HTNJ: a file that a watcher names is read alone, and a card that changes folder or goes is told once', async () => {
+  const { watchProject } = await import('../scripts/realtime-kanban/projects.mjs')
+  const temp = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), '3p-kanban-named-'))
+  temps.push(temp)
+  const [tasks, archived] = ['tasks', 'archived'].map((zone) => path.join(temp, zone))
+  for (const dir of [tasks, archived]) fs.mkdirSync(dir)
+  const name = (id) => `TRDD-20261222_120000+0100-${id}-slug.md`
+  // In place: that leaves the time of the folder alone, so only the event can lead to the file.
+  const put = (dir, id, column) => fs.writeFileSync(path.join(dir, name(id)), `---\ntrdd-id: ${id}\ntitle: ${id}\ncolumn: ${column}\n---\n`)
+  for (let i = 0; i < 20; i++) put(tasks, `CARD00${String(i).padStart(2, '0')}`, 'todo')
+  const real = { watch: fs.watch, stat: fs.promises.stat }
+  const hears = new Map()
+  let looked = []
+  fs.watch = (dir, hear) => {
+    hears.set(dir, hear)
+    return { on() {}, close() {} }
+  }
+  fs.promises.stat = (file, ...rest) => {
+    if (String(file).endsWith('.md')) looked.push(path.basename(file))
+    return real.stat(file, ...rest)
+  }
+  const told = []
+  let watch
+  try {
+    watch = watchProject({ project: { key: temp, name: 'p' }, folders: [{ scope: 'project', dir: tasks }, { scope: 'project', dir: archived }] }, 600000, (change) => told.push(change))
+    await until(() => watch.cards.size === 20, 'the first scan')
+    looked = []
+    put(tasks, 'CARD0007', 'dev')
+    hears.get(tasks)('change', name('CARD0007'))
+    await until(() => told.length === 2, 'the change')
+    assert.deepEqual(columns(told[1].upsert), { CARD0007: 'dev' })
+    assert.deepEqual(looked, [name('CARD0007')])
+    // The two halves of a move may come apart: the card is only gone when a look at every file misses it too.
+    fs.renameSync(path.join(tasks, name('CARD0009')), path.join(archived, name('CARD0009')))
+    put(archived, 'CARD0009', 'complete')
+    hears.get(tasks)('rename', name('CARD0009'))
+    await until(() => told.length === 3, 'the move')
+    assert.deepEqual([columns(told[2].upsert), told[2].remove], [{ CARD0009: 'complete' }, []])
+    fs.rmSync(path.join(tasks, name('CARD0011')))
+    hears.get(tasks)('rename', name('CARD0011'))
+    await until(() => told.length === 4, 'the deleted card')
+    assert.deepEqual([told[3].upsert, ids(told[3].remove)], [[], ['CARD0011']])
+  } finally {
+    Object.assign(fs, { watch: real.watch })
+    fs.promises.stat = real.stat
+    watch?.stop()
+  }
 })
 
 test('a project carries its repository from the Git remote, in a worktree too, and never a password of its address', async () => {
@@ -648,6 +727,7 @@ test('exits after the idle time with no page, and not while a page is open', asy
   await until(() => lonely.child.exitCode !== null, 'the idle exit')
   assert.equal(lonely.child.exitCode, 0)
   assert.ok(!fs.existsSync(lonely.file))
+  assert.deepEqual(endOf(lonely), ['no page was open for a while', 0])
   const h = await start({ THREEP_KANBAN_IDLE_MS: '6000' })
   const p = await h.page()
   await p.next('hello')
@@ -658,15 +738,44 @@ test('exits after the idle time with no page, and not while a page is open', asy
   assert.ok(!fs.existsSync(h.file))
 })
 
+/** Why the helper ended and with how many pages, from the note it leaves for the next launcher (TRDD-KVALLACC). */
+function endOf(h) {
+  const file = path.join(h.temp, '.claude', '3-pillars', 'kanban-live', 'end.json')
+  if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o600)
+  const note = JSON.parse(fs.readFileSync(file, 'utf8'))
+  assert.ok(Math.abs(Date.now() - Date.parse(note.at)) < 60000, note.at)
+  return [note.why, note.pages]
+}
+
 for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
-  test(`${signal} removes the run file`, { skip: process.platform === 'win32' }, async () => {
+  test(`${signal} removes the run file and is named in the note of the end`, { skip: process.platform === 'win32' }, async () => {
     const h = await start()
+    const p = await h.page()
+    await p.next('hello')
     h.child.kill(signal)
     await until(() => h.child.exitCode !== null, 'the exit')
     assert.equal(h.child.exitCode, 0)
     assert.ok(!fs.existsSync(h.file))
+    assert.deepEqual(endOf(h), [signal, 1])
   })
 }
+
+test('TRDD-KVALLACC: an error of the helper is in the note, without folders and secrets', async () => {
+  const preload = path.join(fs.mkdtempSync(path.join(os.tmpdir(), '3p-kanban-crash-')), 'crash.cjs')
+  temps.push(path.dirname(preload))
+  fs.writeFileSync(preload, `
+const file = process.env.HOME + '/crash-now'
+setInterval(() => {
+  if (require('node:fs').existsSync(file)) throw new TypeError('cannot read ' + file + ' with ${'ab'.repeat(32)}')
+}, 200)
+`)
+  const h = await start({ NODE_OPTIONS: `--require ${preload}` })
+  fs.writeFileSync(path.join(h.temp, 'crash-now'), '')
+  await until(() => h.child.exitCode !== null, 'the crash')
+  assert.notEqual(h.child.exitCode, 0)
+  assert.deepEqual(endOf(h), ['TypeError: cannot read crash-now with …', 0])
+  assert.ok(!fs.existsSync(h.file))
+})
 
 test('keeps a run file that another pid has taken over', { skip: process.platform === 'win32' }, async () => {
   const h = await start()
@@ -711,6 +820,7 @@ test('a second helper ends by itself, whatever its config folder and home folder
   assert.deepEqual(runOf(h.env.CLAUDE_CONFIG_DIR), h.run)
   assert.deepEqual(runOf(path.join(h.temp, '.claude')), h.run)
   assert.equal(h.child.exitCode, null)
+  assert.ok(!fs.existsSync(path.join(h.temp, '.claude', '3-pillars', 'kanban-live', 'end.json')), 'it was never the helper, so it has no end to tell')
   // It says who it is without a secret, so that the second one could know.
   const who = await call(h.port, { path: '/who' })
   assert.match(who.text, /^\{"v":1,"kanban":"[0-9a-f]{32}"\}$/)
@@ -731,6 +841,23 @@ test('a helper that does not answer is still the one helper, also for a caller w
 test('an account whose home folder is missing uses HOME', async () => {
   const h = await start(accountHome('/no/such/home'))
   assert.deepEqual(runOf(path.join(h.temp, '.claude')), h.run)
+})
+
+test('an account that cannot write where the run file belongs uses HOME, and a wrong mode of the last folder is put right', { skip: process.platform === 'win32' || process.getuid() === 0 }, async () => {
+  for (const locked of ['', '.claude', '.claude/3-pillars', '.claude/3-pillars/kanban-live']) {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), '3p-kanban-locked-'))
+    temps.push(home)
+    fs.mkdirSync(path.join(home, locked), { recursive: true })
+    fs.chmodSync(path.join(home, locked), 0o500)
+    try {
+      const h = await start(accountHome(home))
+      assert.deepEqual(runOf(path.join(locked.endsWith('kanban-live') ? home : h.temp, '.claude')), h.run, locked)
+      h.child.kill('SIGTERM')
+      await until(() => h.child.exitCode !== null, 'the end of the helper')
+    } finally {
+      fs.chmodSync(path.join(home, locked), 0o700)
+    }
+  }
 })
 
 test('a killed helper leaves the port free at once', async () => {
