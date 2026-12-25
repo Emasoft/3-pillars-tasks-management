@@ -4,7 +4,7 @@ title: A move without a reason leaves no Approval log line and a card can skip c
 column: testing
 status: tasked
 created: 2026-11-18T08:49:44+0100
-updated: 2026-12-25T03:39:23+0100
+updated: 2026-12-25T03:52:47+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -57,6 +57,7 @@ Check what this plugin's `trddgrep move` does in both cases, compare it with the
 ## Evidence
 
 - 2026-12-25: move and archive follow the transition table of the shipped rules; every move writes a line in the Approval log. tests/column-order.test.mjs has 17 tests. A first run of all 54 test files that move or archive TRDDs failed in 12 of 924 tests, all of them test TRDDs that jumped over columns themselves; they start one legal step before now. The whole suite then passed on Linux and macOS (pull request 71). The rule stopped the main agent twice on the same day when it tried to walk a TRDD over three columns at once.
+- 2026-12-25, tried by hand on scratch TRDDs with the build of the release branch: every hop reported in issue 50 is refused with exit 2, keeps its column and names the skipped columns (todo to complete, with a finished checklist; backburner to todo and to dev; design to dev and to human_review), and archive as completed from todo too. dev back to todo and dev to testing pass without a reason, and both leave a line in the Approval log. --allow-skip without --reason is refused; with one the line names what was skipped.
 
 ## Approval log
 

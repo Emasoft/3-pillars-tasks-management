@@ -704,6 +704,12 @@ function refilter() {
   schedule(true)
 }
 
+/** Runs the work once, after the page was drawn. A hidden page draws nothing, so there it runs when the page is looked at. */
+function afterDrawing(work) {
+  const drawn = () => setTimeout(work)
+  requestAnimationFrame(drawn)
+}
+
 /** Adds the cards below the first screen: a lane at a time, so that the page answers in between, or all, before cards are moved or measured. */
 function addBelow(all = false) {
   for (const { list, els } of below.splice(0, all ? below.length : 1)) list.append(...els)
@@ -738,8 +744,7 @@ function firstPaint(data) {
     lanes.get(lane).list.append(...els.slice(0, screen))
     if (els.length > screen) below.push({ list: lanes.get(lane).list, els: els.slice(screen) })
   }
-  // Once the first screen is drawn. A hidden page draws nothing, and gets the rest when it is looked at.
-  requestAnimationFrame(() => setTimeout(addBelow))
+  afterDrawing(addBelow)
   tickCounts(false)
   renderProjects(groups)
   renderMoves()
