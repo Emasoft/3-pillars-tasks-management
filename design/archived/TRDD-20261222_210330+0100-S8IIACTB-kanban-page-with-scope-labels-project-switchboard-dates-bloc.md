@@ -1,10 +1,10 @@
 ---
 trdd-id: S8IIACTB
 title: kanban page with scope labels, project switchboard, dates, blockers and a card viewer
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-12-22T21:03:30+0100
-updated: 2026-12-23T00:46:42+0100
+updated: 2026-12-24T20:57:09+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -58,6 +58,7 @@ Follows TRDD-RT5X9GDC, which built the page. The owner asked for the changes bel
 - [x] the CPU use of the page is measured in the engine of Safari, at rest and under changes, before and after, and is clearly lower; one update is finished before the next starts, with a pause chosen from the measurements
 - [x] CLAUDE.md says how the kanban page and its skill work
 - Evidence for the CPU use, 2026-12-23, about 5,750 cards, 5 edits a second of demo cards, old page against new, 20 s samples on a machine at load 100 to 250: the page process in the WebKit test build of Playwright 71 to 83% before, 10 to 13% after; in Brave 38 to 43% before, 28 to 29% after; the helper 3 to 4% before, about 1% after. At rest the WebKit page used 0 to 4% in both. The owner uses Safari; the real Safari was not measured under changes, because its tab was in the background. Cause: four layers on each card, which WebKit walks at every change; the pause alone gave 81 to 59%. Pause: 0 s gave 14 to 15%, 0.3 s after landing 9 to 12%, 1.3 s 5 to 7%; 0.3 s was kept, as asked, because 1.3 s makes the page feel late for a small gain. A glide lands on its place in 0.67 s with no jump in both engines.
+- Evidence on the installed release 0.3.0, 2026-12-24, headless Brave, light, a scratch board of 44 cards in three projects: the three scope labels, one project switched off and All back on, the border of a switch that is on, dates, a blocked card that names its blocker, the blocker red after a click and plain after a second one, the tooltip of the eye, the open card with its header fields and text. The CPU use and the glowing words of an open card were not measured again; the released files are the ones they were measured on, apart from later fixes.
 
 ## Approval log
 
@@ -68,3 +69,5 @@ Follows TRDD-RT5X9GDC, which built the page. The owner asked for the changes bel
 - 2026-12-22T22:54:00+0100 — column → testing. corrections work on the real board; waits for the release.
 - 2026-12-22T23:25:57+0100 — column → dev. CPU use and CLAUDE.md, asked by the owner.
 - 2026-12-23T00:46:42+0100 — column → testing. CPU use cut and CLAUDE.md written; waits for the release.
+- 2026-12-24T20:57:05+0100 — column → ai_review. Tried again by the main agent on the installed release.
+- 2026-12-24T20:57:09+0100 — COMPLETE by main-agent@3-pillars-tasks-management. Released in 0.3.0 and tried on the installed copy.

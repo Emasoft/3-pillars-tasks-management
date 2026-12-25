@@ -1,10 +1,10 @@
 ---
 trdd-id: 3RM68BZO
 title: specgrep and prrdgrep search say no match for words on the later lines of a clause or rule
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-12-23T22:24:38+0100
-updated: 2026-12-23T22:43:01+0100
+updated: 2026-12-24T21:56:26+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -29,14 +29,17 @@ Same cause as TRDD-H9LSPDV0 (show prints only the first line): a record holds it
 
 ## Acceptance
 
-- [ ] a word on a later line of a clause or a rule finds it, in the text and the porcelain form
-- [ ] a word of the next clause, or below a heading, does not
-- [ ] a test that failed before holds each
+- [x] a word on a later line of a clause or a rule finds it, in the text and the porcelain form
+- [x] a word of the next clause, or below a heading, does not
+- [x] a test that failed before holds each
 
 ## Evidence
 
 - 2026-12-23: tests/pillar-record-lines.test.mjs, two of its tests: fail on the build of 0.3.0, pass on the new one. On the ai-maestro specs "terminal freeze" now finds 3P-ZON-05, and nothing else.
+- 2026-12-24, installed 0.3.0, the same scratch files: a word on the second line of a clause and of a rule finds each, also with --porcelain, and a word below a heading finds nothing. The full suite with its tests passed twice in the publish run of 0.3.0, and the push went through.
 
 ## Approval log
 
 - 2026-12-23T22:24:38+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T21:56:17+0100 — column → ai_review. The work was done before the release; the evidence was read again by the main agent.
+- 2026-12-24T21:56:26+0100 — COMPLETE by main-agent@3-pillars-tasks-management. Released in 0.3.0.

@@ -4,7 +4,7 @@ title: a hung kanban helper is not recognised by a caller with another home fold
 column: testing
 status: tasked
 created: 2026-12-24T11:59:37+0100
-updated: 2026-12-24T15:12:36+0100
+updated: 2026-12-24T17:46:21+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -29,10 +29,13 @@ Left open on TRDD-3YR4FPV5 and shipped so in 0.3.0. A helper that does not answe
 
 - [x] a hung helper is recognised by every caller of the account, whatever HOME says, held by a test
 - [x] a foreign program that takes the call and never answers still does not stop the page
+- [ ] an account that cannot write in its 3-pillars folder gets the helper under HOME; the test of it has passed and a release holds it
 
 ## Evidence
 
 - 2026-12-24: the run file stands under the home folder of the account, which the system names, and no longer under HOME. When that folder is missing or cannot be written, HOME is used, for every caller alike; two callers with different HOME then still get two helpers. The first test of this only proved the override made for tests, a review found that; it now runs with the override off and an account entry of its own. Planted faults, each on a copy: with HOME in place of the account folder the test of the hung helper fails, without the fallback the test of the missing home folder fails. A foreign program that answers nothing still sends the helper to the next port (test of TRDD-3YR4FPV5). The whole test file was not run again. The card went from backburner to dev without the columns between: the fix is small and its two boxes were the plan.
+- 2026-12-24, after the code of 0.3.0, in a clone, no test run yet: only a missing or read-only home and a read-only .claude were seen as unusable; a read-only 3-pillars folder ended the helper with an error. The nearest folder that is there now decides, except that the folder of the run file is still opened up when it belongs to the account, as before. A new test locks each of the four folders in turn. It comes with the release after 0.3.0.
+- 2026-12-24: this card stays open after 0.3.0, until the new fallback for a read-only 3-pillars folder has passed its test and is released.
 
 ## Approval log
 

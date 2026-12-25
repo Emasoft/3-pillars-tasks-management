@@ -1,10 +1,10 @@
 ---
 trdd-id: HB61Z81E
 title: lint warns about a refused or cancelled proposal as if it were work without approval
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-12-24T01:42:59+0100
-updated: 2026-12-24T02:19:08+0100
+updated: 2026-12-24T22:12:35+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -30,12 +30,14 @@ A cancelled TRDD has no such warning in any folder, also one that was given up a
 
 - [x] a refused proposal and a cancelled one have no such warning; an unapproved TRDD in any working or completed column still has it
 - [x] a test that failed before holds it
-- [ ] issue 70 is answered once the fix is published
+- [x] issue 70 is answered once the fix is published
 
 ## Evidence
 
 - 2026-12-24: tests/refused-proposal-lint.test.mjs, 3 tests. Two fail on the build of 0.3.0, all pass on the new one; the third holds that an unapproved TRDD in dev or complete is still reported.
+- 2026-12-24: 0.3.0 (aa819a69) is published and installed. The four suite runs of that publish passed on this machine: two before the version bump (99 pytest tests each, which run every node test file) and two inside the push. On GitHub the runs of 0.3.0 failed on two other things (TRDD-HNBZOTR4). Issue 70 is answered and closed. With the installed trddgrep a refused and a cancelled proposal give no such warning.
 
 ## Approval log
 
 - 2026-12-24T01:42:59+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-24T22:12:35+0100 — COMPLETE by main-agent@3-pillars-tasks-management. released in 0.3.0, installed, and every box is met.
