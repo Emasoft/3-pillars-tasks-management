@@ -733,13 +733,44 @@ test("a finished card with a damaged opening --- takes no edit, append, check-bo
     fs.writeFileSync(locate(id).file, `${above}${textOf(id)}\n## Notes\n\nold\n`)
     for (const extra of [[], ["--no-bump"]]) {
       const r = assertRefused(id, () => editLine(id, "- old", "- new", ...extra))
-      // Without --no-bump the bump step refuses first, with its own message.
-      if (extra.length) assert.match(`${r.stdout}${r.stderr}`, /line 1 does not open the header \(---\): repair the file by hand/)
+      // The same reason with and without --no-bump: the step that stamps updated: used to advise --no-bump here (TRDD-GJDICB30).
+      assert.match(`${r.stdout}${r.stderr}`, /line 1 does not open the header \(---\): repair the file by hand/)
+      assert.doesNotMatch(`${r.stdout}${r.stderr}`, /Pass --no-bump/)
       assertRefused(id, () => cli(["append", id, "Notes", "x", ...extra]))
       assertRefused(id, () => cli(["check-box", id, "1", ...extra]))
       assertRefused(id, () => cli(["set", id, "title", "x", ...extra]))
     }
   }
+})
+
+test("edit advises --no-bump only where that edit is then written (TRDD-GJDICB30)", () => {
+  const unclosed = finishedCard("never closed card")
+  const lines = textOf(unclosed).split("\n")
+  lines.splice(lines.indexOf("---", 1), 1)
+  fs.writeFileSync(locate(unclosed).file, `${lines.join("\n")}\n## Notes\n\na note to change\n`)
+  for (const extra of [[], ["--no-bump"]]) {
+    const r = assertRefused(unclosed, () => editLine(unclosed, "a note to change", "a changed note", ...extra))
+    assert.match(`${r.stdout}${r.stderr}`, /the card is finished \(column: complete\) and its header does not parse or is not closed/)
+    assert.doesNotMatch(`${r.stdout}${r.stderr}`, /Pass --no-bump/)
+  }
+  // An archived card has a refusal of its own, whatever is wrong with its header.
+  for (const damage of [(text) => `\n${text}`, (text) => text.replace("\n---\n", "\n")]) {
+    const archived = finishedCard("archived damaged card")
+    const { file } = locate(archived)
+    fs.writeFileSync(file, `${damage(textOf(archived))}\n## Notes\n\na note to change\n`)
+    fs.renameSync(file, path.join(DD, "archived", path.basename(file)))
+    for (const extra of [[], ["--no-bump"]]) {
+      const r = assertRefused(archived, () => editLine(archived, "a note to change", "a changed note", ...extra))
+      assert.match(`${r.stdout}${r.stderr}`, /archived cards are immutable/)
+      assert.doesNotMatch(`${r.stdout}${r.stderr}`, /Pass --no-bump/)
+    }
+  }
+  const open = finishedCard("open damaged card")
+  fs.writeFileSync(locate(open).file, `\n${textOf(open).replace("column: complete", "column: todo")}\n## Notes\n\na note to change\n`)
+  assert.match(assertRefused(open, () => editLine(open, "a note to change", "a changed note")).stderr, /Pass --no-bump for a raw edit/)
+  const r = editLine(open, "a note to change", "a changed note", "--no-bump")
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(textOf(open), /^a changed note$/m)
 })
 
 test("edit: one batch may not repair a broken finished header and rewrite another header line (review finding 5)", () => {

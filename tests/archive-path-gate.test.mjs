@@ -39,7 +39,7 @@ function locate(id) {
   return null
 }
 /** A card at `column` whose body ends with one line naming `target`. */
-function cardNaming(target, column = "dev") {
+function cardNaming(target, column = "ai_review") {
   const r = cli(["new", "--title", "path card", "--task-type", "feature", "--author", "user"])
   assert.equal(r.status, 0, r.out)
   const id = /created (\w{8})/.exec(r.stdout)[1]
@@ -114,7 +114,7 @@ test("a home path in the reason is refused, because the reason is written into t
 test("a finished card with a home path is refused, and can be reopened, fixed and archived", () => {
   const id = cardNaming(TARGETS.macOS, "complete")
   assertGated(id, ARCHIVE(id))
-  assert.equal(cli(["move", id, "dev", "--reason", "fix the path"]).status, 0)
+  assert.equal(cli(["move", id, "ai_review", "--reason", "fix the path"]).status, 0)
   const { file } = locate(id)
   fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(TARGETS.macOS, "docs/file.txt"))
   const r = cli(["move", id, "complete", "--reason", "probe"])

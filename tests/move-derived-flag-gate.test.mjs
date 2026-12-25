@@ -52,7 +52,7 @@ function claimedChild() {
 /** A child that may move to complete: release-via publish, one ticked box, parent-trdd names P, no derived flag. */
 function completableChild(id, parent) {
   const lines = [
-    "---", `trdd-id: ${id}`, "title: derived gate completable child", "column: dev",
+    "---", `trdd-id: ${id}`, "title: derived gate completable child", "column: ai_review",
     "created: 2026-12-10T12:00:00+0100", "updated: 2026-12-10T12:00:00+0100",
     "current-owner: main", "assignee: main", "task-type: feature", "min-approval-requirement: none",
     "release-via: publish", `parent-trdd: ${parent}`, "npt: []", "eht: []",
@@ -184,7 +184,7 @@ test("a card nobody lists moves to an archive column with exit 0", () => {
 
 test("the gate does not apply to a non-archiving move while the finding is open", () => {
   const { C } = claimedChild()
-  const r = cli(["move", C, "todo"])
+  const r = cli(["move", C, "design"])
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
   assert.equal(locate(C).zone, "tasks")
 })
