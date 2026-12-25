@@ -1,10 +1,10 @@
 ---
 trdd-id: IYUI457P
 title: four CPV false positives block the strict run of this plugin
-column: approval
-status: tasked
+column: complete
+status: archived
 created: 2026-11-20T04:40:18+0100
-updated: 2026-11-20T06:10:19+0100
+updated: 2026-12-25T19:28:43+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -38,13 +38,14 @@ With the USER's word, file the four issues on Emasoft/claude-plugins-validation 
 
 ## Acceptance
 
-- [ ] The USER has said whether the four issues are filed and fixed.
-- [ ] A CPV release no longer reports items 2 and 4 on this plugin.
+- [x] The USER has said whether the four issues are filed and fixed.
+- [x] A CPV release no longer reports items 2 and 4 on this plugin.
 
 ## Approval log
 
 - 2026-11-20T04:40:18+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-20T04:43:00+0100 — column → approval by main-agent@3-pillars-tasks-management. waits on the USER's answer on filing and fixing the four CPV issues.
+- 2026-12-25T19:28:43+0100 — COMPLETE by main-agent@3-pillars-tasks-management. the findings are gone. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).
 
 ## Notes
 
@@ -53,3 +54,7 @@ With the USER's word, file the four issues on Emasoft/claude-plugins-validation 
 2026-11-20 main agent: confirmed, the question was put to the USER in the main session's message of ~04:35; no answer yet.
 2026-11-20 main agent: a fifth CPV false positive is on TRDD-FUPWC09X; the open question to the USER covers it too.
 2026-11-20 main agent: the run on a9e83db (reports/fast-worker/20261120_055701+0100-cpv-strict-0600.md) still reports item 2 (ENV_RECON, scripts/find-node.sh:33) and 81 absolute-path lines in dist/trddgrep.mjs and src/scripts/*.mjs. TRDD-VA8SPL2P is now blocked on this card.
+
+## Evidence
+
+- 2026-12-25: the strict validator (CPV 5.32.1) reported 0 critical, 0 major, 0 minor and 0 nit on the tree of release 0.4.0; issues 294 and 295 of the validator are closed.

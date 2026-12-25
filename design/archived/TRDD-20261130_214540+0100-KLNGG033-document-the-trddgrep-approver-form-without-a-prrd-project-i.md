@@ -1,10 +1,10 @@
 ---
 trdd-id: KLNGG033
 title: Document the trddgrep approver form without a PRRD project ID
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-30T21:45:40+0100
-updated: 2026-11-30T21:45:40+0100
+updated: 2026-12-25T19:31:15+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -27,8 +27,13 @@ The README-only change was committed locally in 1f574aac712ddb53cf9a85d4fb5af94e
 
 ## Acceptance
 - [x] Local README explains the explicit approver form when no project ID is declared.
-- [ ] Verify the README explanation ships in a release.
+- [x] Verify the README explanation ships in a release.
+
+## Evidence
+
+- 2026-12-25: README.md of v0.4.0, line 51, says how an approver is written without a project ID.
 
 ## Approval log
 
 - 2026-11-30T21:45:40+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-25T19:31:15+0100 — COMPLETE by main-agent@3-pillars-tasks-management. released. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).
