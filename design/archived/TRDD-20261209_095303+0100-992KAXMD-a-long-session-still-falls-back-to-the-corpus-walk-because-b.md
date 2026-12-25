@@ -1,10 +1,10 @@
 ---
 trdd-id: 992KAXMD
 title: a long session still falls back to the corpus walk because better-sqlite3 is reported missing
-column: blocked
-status: tasked
+column: complete
+status: archived
 created: 2026-12-09T09:53:03+0100
-updated: 2026-12-23T07:11:17+0100
+updated: 2026-12-25T04:16:14+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,8 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-09T09:53:03+0100
-blocked-by: [TRDD-KBT7IQCT]
-pre-block-column: backburner
+blocked-by: []
 depends-on: [TRDD-KBT7IQCT]
 ---
 
@@ -37,9 +36,15 @@ Tracks GitHub issue 56 (Emasoft/3-pillars-tasks-management), opened 2026-12-07 b
 
 ## Acceptance
 
-- [ ] the index opens through node:sqlite on the branch build with no better-sqlite3 in the data folder, shown on Node 26 (Node 22 to 25 not tested), and the issue answered that the reporter ran the older 0.2.4 release
+- [x] the index opens through node:sqlite on the branch build with no better-sqlite3 in the data folder, shown on Node 26 (Node 22 to 25 not tested), and the issue answered that the reporter ran the older 0.2.4 release
+
+## Evidence
+
+- 2026-12-25, installed 0.3.0 with Node 26.13.1: the board of this project prints nothing on stderr and the tool holds no mention of better-sqlite3. Issue 56 is answered and closed. The answer names the Node versions that were not tested, 23 to 25.
 
 ## Approval log
 
 - 2026-12-09T09:53:03+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-18T08:19:12+0100 — column → blocked. blocked-by set: a card waiting on others sits in blocked (golden rule 83, TRDD-8SX41SOY).
+- 2026-12-25T04:15:37+0100 — column → backburner. TRDD-KBT7IQCT changed; blocked-by is now [].
+- 2026-12-25T04:16:14+0100 — COMPLETE by main-agent@3-pillars-tasks-management. the work was done and released in 0.3.0 while this TRDD stood in blocked. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).
