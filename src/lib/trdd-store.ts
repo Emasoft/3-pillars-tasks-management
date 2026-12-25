@@ -1791,8 +1791,9 @@ function advanceColumnOnly(
   content = migrateLegacyApprovalTier(content).content
   content = setFrontmatterField(content, 'column', column)
   content = setFrontmatterField(content, 'updated', opts.iso)
-  // TRDD-OBBPY6IC (spec 3P-KAN-05): a design review sending the card back is a design revision.
-  const designRejected = column === 'design' && (trdd.column === 'design_ai_review' || trdd.column === 'design_human_review')
+  // TRDD-OBBPY6IC (spec 3P-KAN-05): a design review sending the card back is a design revision. A card held in blocked or failed
+  // returns from the review it was taken out of (TRDD-0PT9YJC7), hence heldColumn and not the column it is in.
+  const designRejected = column === 'design' && (heldColumn === 'design_ai_review' || heldColumn === 'design_human_review')
   if (designRejected) content = setFrontmatterField(content, 'last-design-revision', opts.iso)
   // THE APPROVAL RECORD, WHEN A JUDGE WAS NAMED (ai-maestro#181).
   //

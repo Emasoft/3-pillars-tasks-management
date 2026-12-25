@@ -10028,7 +10028,7 @@ function advanceColumnOnly(designDir2, id, column, opts) {
     content = migrateLegacyApprovalTier(content).content;
     content = setFrontmatterField(content, "column", column);
     content = setFrontmatterField(content, "updated", opts.iso);
-    const designRejected = column === "design" && (trdd.column === "design_ai_review" || trdd.column === "design_human_review");
+    const designRejected = column === "design" && (heldColumn === "design_ai_review" || heldColumn === "design_human_review");
     if (designRejected) content = setFrontmatterField(content, "last-design-revision", opts.iso);
     const approvalEdits = approvalRecordEdits(
       opts.approval ? { judge: opts.approval.judge, datetime: opts.iso } : void 0,

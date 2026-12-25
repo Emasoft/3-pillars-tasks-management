@@ -297,6 +297,22 @@ test('move from either design review back to design writes last-design-revision,
   }
 })
 
+// TRDD-0PT9YJC7: a card held in blocked or failed returns from the review it was taken out of, so that return is stamped too.
+test('a design review sends the card back to design through blocked or failed: last-design-revision is written', () => {
+  const field = (k) => fs.readFileSync(fileOf(PARENT), 'utf8').match(new RegExp(`^${k}: (.*)$`, 'm'))?.[1]
+  const move = (to, ...flags) => moved(cli(['move', PARENT, to, '--reason', 'probe', ...flags]), `-> ${to}`)
+  for (const from of ['design_ai_review', 'design_human_review', 'todo']) {
+    for (const held of ['blocked', 'failed']) {
+      card(PARENT, { column: from })
+      fs.writeFileSync(fileOf(PARENT), fs.readFileSync(fileOf(PARENT), 'utf8').replace('blocked-by: []', 'blocked-by: [decision:probe]'))
+      move(held)
+      assert.equal(field('last-design-revision'), undefined, `${from} -> ${held}`)
+      move('design', '--clear-blocker')
+      assert.equal(field('last-design-revision'), from === 'todo' ? undefined : field('updated'), `${from} -> ${held} -> design`)
+    }
+  }
+})
+
 // TRDD-FMHX7E2W: the failed and blocked records name the last lifecycle column the card held.
 test('entering failed records the column left, and blocked and failed carry it over', () => {
   const field = (k) => fs.readFileSync(fileOf(PARENT), 'utf8').match(new RegExp(`^${k}: (.*)$`, 'm'))?.[1]
