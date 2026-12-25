@@ -120,7 +120,8 @@ function assertStaleNote(notes, lock, who, setSec) {
   const m = /^broke a stale (.*) \((.*), (\d+) s old\)$/.exec(notes[0])
   assert.ok(m, notes[0])
   assert.deepEqual([m[1], m[2]], [lock, who])
-  assert.ok(Number(m[3]) >= setSec && Number(m[3]) <= setSec + 5, notes[0])
+  // Up to a minute later: on a loaded machine the start of the other process alone took more than 5 s (TRDD-P5IZGDDG).
+  assert.ok(Number(m[3]) >= setSec && Number(m[3]) <= setSec + 60, notes[0])
 }
 
 test("a lock older than 120 s is broken even when its pid runs (a pid can be reused)", (t) => {
