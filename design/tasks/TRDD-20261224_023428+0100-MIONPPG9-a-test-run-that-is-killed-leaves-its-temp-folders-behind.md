@@ -4,7 +4,7 @@ title: a test run that is killed leaves its temp folders behind
 column: testing
 status: tasked
 created: 2026-12-24T02:34:28+0100
-updated: 2026-12-25T01:28:29+0100
+updated: 2026-12-25T01:55:15+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -49,7 +49,7 @@ Left open on TRDD-6SLD3M9N: a test run that is killed cannot run its `after` hoo
 
 ## Evidence
 
-- 2026-12-25, 82be9155, at a load average of 440 to 510: npm test was started through pytest and only pytest was killed after 120 s; the same with the mod tests after 45 s. No process of either run stood outside the group while it was watched. 29 and 15 processes went on after the kill, and the look of a next run left the folder alone; once they were ended, the next look removed it. Nothing of the runs lay beside their folder in the temp folder.
+- 2026-12-25, 82be9155, at a load average of 440 to 510: npm test was started through pytest and only pytest was killed after 120 s; the same with the mod tests after 45 s. No process of either run stood outside the group while it was watched. 29 and 15 processes were still listed after the kill, three of the 29 already ending, and the look of a next run left the folder alone; once they were ended, the next look removed it. Nothing of the runs lay beside their folder in the temp folder.
 
 ## Approval log
 
