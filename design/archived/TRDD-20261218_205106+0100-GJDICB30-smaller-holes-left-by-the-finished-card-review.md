@@ -1,10 +1,10 @@
 ---
 trdd-id: GJDICB30
 title: smaller holes left by the finished-card review
-column: todo
-status: tasked
+column: complete
+status: archived
 created: 2026-12-18T20:51:06+0100
-updated: 2026-12-25T03:47:24+0100
+updated: 2026-12-25T08:04:17+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -59,7 +59,17 @@ From the review of TRDD-XTWFDBEX, reproduced there and below its blocking bar. (
 - 2026-12-24: `edit` of a finished TRDD whose header is not closed is refused with the advice to pass --no-bump, and with it the edit is refused too, for the right reason. The first message should give that reason at once.
 - 2026-12-25: the misleading first message of 2026-12-24 (gap 8 for finished cards) is fixed on the project branch (98766955), for the release after 0.3.0. Reproduced first: on a finished card with a blank first line edit advised --no-bump, and with it refused the edit for the real reason. Now the gate judges the edit before the stamp of updated: may complain, so the real reason comes at once on finished and on archived cards, and an open card keeps the advice, because there --no-bump works. tests/frozen-card-writes.test.mjs holds the three cases; both tests fail on the build of 82be9155. Not run on that build yet: the other test files that edit cards, the PRRD or specs, which share the write path.
 - 2026-12-25: the 29 test files that edit TRDDs, the PRRD or specs ran on the final build: 899 of 900 pass, and one that does almost no work passed its limit of 10 s on the loaded machine; the whole suite passes on Linux and macOS (pull request 71).
+- 2026-12-25: all gaps are now fixed, decided or probed. Gap 6 stays by decision: an open card with a broken header and a finished column example in its body is frozen and needs a hand repair. The fix of gap 8 is in the release of 0.4.0.
+- 2026-12-25: this list was written by the main agent when the card was closed; the card had none. It repeats the holes the card named at its start and in its notes.
+
+## Acceptance
+
+- [x] (1) append writes into the real Approval log: not into a fenced example, not after a level-1 heading, and no second look-alike heading
+- [x] (2) the correction of a claim takes the bare position only, and no line inside a code fence, a quote or the header
+- [x] (3) set superseded-by takes ids only; that a write turns the retired approval-tier into its title is intended
+- [x] (4) to (11) are each fixed, shown to be no hole, or kept by decision, as the notes say
 
 ## Approval log
 
 - 2026-12-18T20:51:06+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-25T08:04:17+0100 — COMPLETE by main-agent@3-pillars-tasks-management. all eleven gaps are fixed, decided or probed, as the notes say; the last fix is in the release of 0.4.0. Skipped verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).
