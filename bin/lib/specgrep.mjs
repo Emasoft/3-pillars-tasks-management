@@ -519,7 +519,7 @@ function findUnsafeText(value, opts = {}) {
   }
   return null;
 }
-var V1_STATUS_TO_COLUMN, TERMINAL_DONE, NPT_GATED_COLUMNS, DEFINITIVE_COLUMNS, BRACKET_COLUMNS, VALID_COLUMNS, WORKING_COLUMNS, AUTHORITY_RANK, TRDD_STATUSES, ZONE_TO_STATUS, MAIN_AGENT_IDENTITY, AGENT_IDENTITY, DECISION_BLOCKER_PREFIX, ONE_LINE_REFUSED, HIDDEN_CLASS, HIDDEN, DOCUMENT_REFUSED;
+var V1_STATUS_TO_COLUMN, TERMINAL_DONE, NPT_GATED_COLUMNS, DEFINITIVE_COLUMNS, BRACKET_COLUMNS, VALID_COLUMNS, WORKING_COLUMNS, AUTHORITY_RANK, TIER_TO_REQUIREMENT, TRDD_STATUSES, ZONE_TO_STATUS, MAIN_AGENT_IDENTITY, AGENT_IDENTITY, DECISION_BLOCKER_PREFIX, ONE_LINE_REFUSED, HIDDEN_CLASS, HIDDEN, DOCUMENT_REFUSED;
 var init_trdd_vocabulary = __esm({
   "src/lib/trdd-vocabulary.ts"() {
     init_task();
@@ -578,6 +578,12 @@ var init_trdd_vocabulary = __esm({
       user: 4,
       maestro: 4
       // the human owner, as this project names them
+    };
+    TIER_TO_REQUIREMENT = {
+      "0": "none",
+      "1": "chief-of-staff",
+      "2": "manager",
+      "3": "user"
     };
     TRDD_STATUSES = ["proposed", "tasked", "archived"];
     ZONE_TO_STATUS = {
@@ -5959,12 +5965,23 @@ function damagedRefusal(prevData, nextData, prev, next, filePath) {
   }
   return values.length ? named(values) : null;
 }
+function floorOf(data, rows, filePath) {
+  const read = (key) => data === null ? entryValue(rows, key, filePath) : data[key];
+  const field = read(FLOOR);
+  const floor = String((empty(field) ? TIER_TO_REQUIREMENT[String(read("approval-tier"))] : field) ?? "").trim().toLowerCase();
+  return Object.hasOwn(AUTHORITY_RANK, floor) ? floor : null;
+}
+function loweringRefusal(was, now) {
+  if (was === null || AUTHORITY_RANK[now ?? "none"] >= AUTHORITY_RANK[was]) return null;
+  return `${FLOOR} would go from ${was} to ${now ?? "no authority"}, and only the user lowers it: \`${toolCommand("trddgrep")} set <id> ${FLOOR} <authority> --approver user --reason "<what the user said>"\``;
+}
 function headerWriteRefusal(prevText, nextText, filePath, allow, mode) {
   const refuse = (why) => why === null ? null : `header guard (TRDD-BIARK6KN): ${why}`;
   const prevData = typed(prevText, filePath);
   const nextData = typed(nextText, filePath);
   const prev = headerOf(prevText, filePath);
   const next = headerOf(nextText, filePath);
+  const lowered = allow.lowersFloor ? null : loweringRefusal(floorOf(prevData, prev.rows, filePath), floorOf(nextData, next.rows, filePath));
   if (prevData === null || prev.diverged) {
     if (mode === "verb") {
       const zoneDir = path9.basename(path9.dirname(path9.resolve(filePath)));
@@ -5976,7 +5993,7 @@ function headerWriteRefusal(prevText, nextText, filePath, allow, mode) {
       return refuse(`the header does not parse, or its closing line is ambiguous: ${advice}`);
     }
     const why = damagedRefusal(prevData, nextData, prev, next, filePath);
-    return refuse(why ?? lineShapeRefusal(prev, next));
+    return refuse(why ?? lineShapeRefusal(prev, next)) ?? lowered;
   }
   if (nextData === null) return refuse("the write would leave the header unreadable");
   if (next.diverged) return refuse("the write would leave a header whose closing line the writers and the reader disagree on");
@@ -5996,13 +6013,15 @@ function headerWriteRefusal(prevText, nextText, filePath, allow, mode) {
     }
   }
   if (bad.length) return refuse(named(bad));
-  return mode === "edit" ? refuse(lineShapeRefusal(prev, next)) : null;
+  return (mode === "edit" ? refuse(lineShapeRefusal(prev, next)) : null) ?? lowered;
 }
-var GUARDED_KEYS, isFence, UNREADABLE, empty, same, second, KEY_LINE, BLOCK_SCALAR, LIST_ITEM, ITEM_MEMBER, PLAIN_KEY, named;
+var GUARDED_KEYS, isFence, UNREADABLE, empty, same, second, KEY_LINE, BLOCK_SCALAR, LIST_ITEM, ITEM_MEMBER, PLAIN_KEY, named, FLOOR;
 var init_trdd_header_guard = __esm({
   "src/lib/pillar/trdd-header-guard.ts"() {
     init_gray_matter_nocache();
     init_kinds();
+    init_trdd_vocabulary();
+    init_self_name();
     init_trdd_candidate();
     GUARDED_KEYS = [...RECORD_ONLY_FIELDS, ...WRITE_ONCE_FIELDS, "approved", "column"];
     isFence = (line) => line !== void 0 && line.trimEnd() === "---";
@@ -6016,6 +6035,7 @@ var init_trdd_header_guard = __esm({
     ITEM_MEMBER = /^[ \t]+[^ \t#:"'-][^:]*:(?:[ \t]|$)/;
     PLAIN_KEY = /^[A-Za-z][A-Za-z0-9_-]*:(?:[ \t]|$)/;
     named = (keys) => `guarded field(s) ${keys.join(", ")} would change`;
+    FLOOR = "min-approval-requirement";
   }
 });
 

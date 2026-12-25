@@ -456,7 +456,7 @@ const MUTATING_VERB_USAGE = new Map([
   ['edit', `${run} edit <id> --at-line N --expect X --replace Y [--no-bump]`],
   ['new', `${run} new --title T --task-type X [--author W] [--assignee W] [--column C] [--allow-skip --reason TEXT] [--min-approval ROLE] [--authority ROLE] [--parent ID [--derived npt|eht]] [--key-phrases P,Q] [--depends-on TRDD-A,PROJECT] [--npt A,B] [--eht A,B] [--body TEXT] [--acceptance CHECKLIST] [--local]`],
   ['move', `${run} move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--allow-skip] [--no-stage]`],
-  ['set', `${run} set <id> <field> <value> [--no-bump]`],
+  ['set', `${run} set <id> <field> <value> [--no-bump]  (min-approval-requirement also takes --approver user --reason <text>)`],
   ['append', `${run} append <id> "## Approval log" "<text>" [--create] [--no-bump]`],
   ['check-box', `${run} check-box <id> <1-based box number> [--uncheck] [--no-bump]`],
   ['archive', `${run} archive <TRDD-ID | file path> [--approver <identity>] [--as completed|cancelled|superseded] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--allow-skip] [--no-stage]`],
@@ -2169,12 +2169,30 @@ switch (cmd) {
   case 'set': {
     const st = parseVerbArgs('set', argv.slice(1), {
       switches: ['--no-bump'],
+      valued: ['--approver', '--reason'],
       positionals: ['<id>', '<field>', '<value>'],
       usage: MUTATING_VERB_USAGE.get('set'),
       strictFlags: false,
     })
     const [setId, field, value] = st.positionals
     const noBump = st.switches.has('--no-bump')
+    // TRDD-9WAVSETD: who asks for less approval than the TRDD does must be the user, and say why; the header guard refuses it otherwise.
+    const { '--approver': orderedBy, '--reason': order } = st.values
+    if (orderedBy !== undefined || order !== undefined) {
+      const wrong =
+        field !== 'min-approval-requirement' ? '--approver and --reason apply to `set` only with min-approval-requirement'
+        : orderedBy === undefined || !order?.trim() ? '--approver user and --reason <what the user said> go together'
+        : /[\r\n]/.test(order) ? '--reason must be one line'
+        : null
+      if (wrong) {
+        console.error(`trddgrep: refusing the set — ${wrong}`)
+        finish(2, 'USAGE')
+      }
+      if (orderedBy !== 'user') {
+        console.error(`trddgrep: refusing the set — only the user lowers min-approval-requirement: --approver user, not ${JSON.stringify(orderedBy)}`)
+        finish(2, 'RULE')
+      }
+    }
     // Identity fields (ai-maestro#168) take the identity grammar on every NEW write: before
     // this, `set <id> assignee agent` wrote a free string into the field that confers owner
     // rights. Only the value being written is checked — legacy values already on cards stay
@@ -2196,7 +2214,7 @@ switch (cmd) {
       }
     }
     const { setTrddField, isoLocal } = await import('../lib/trdd-store.ts')
-    const res = await setTrddField(designDir, setId, field, value, { iso: isoLocal().iso, bump: !noBump })
+    const res = await setTrddField(designDir, setId, field, value, { iso: isoLocal().iso, bump: !noBump, userOrder: order })
     if (!res.ok) {
       console.error(`trddgrep: ${res.error}`)
       finish(res.status === 404 ? 1 : 2, classOfResult(res))
@@ -2671,6 +2689,8 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  --no-bump   a MECHANICAL repair — leaves `updated:` alone so the board order holds.')}
   ${C.d('  Inserts the field when absent, so the silent no-op a regex patch produces cannot')}
   ${C.d('  happen. Refuses `column` — that is half a transition; use move.')}
+  ${C.d('  Filling and raising min-approval-requirement is free. Only the user lowers it:')}
+  ${C.d('  --approver user --reason "<what the user said>", which goes into the Approval log.')}
   ${C.d("  In a git repo, a tracked card's title change renames the file with git mv, which")}
   ${C.d('  stages the rename; commit it by naming both paths, or unstage it with git restore')}
   ${C.d('  --staged. An untracked card is renamed without staging.')}

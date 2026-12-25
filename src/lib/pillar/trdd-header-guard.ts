@@ -8,6 +8,8 @@ import path from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { mendHeader, parseFrontmatter, yamlFragmentParses, type LostLine } from '../gray-matter-nocache'
 import { TRDD_ZONES, type TrddZone } from './kinds'
+import { AUTHORITY_RANK, TIER_TO_REQUIREMENT } from '../trdd-vocabulary'
+import { toolCommand } from './self-name'
 import { finishedColumnsIn, finishedRepairable, RECORD_ONLY_FIELDS, WRITE_ONCE_FIELDS } from './trdd-candidate'
 
 /** Raised when a document that opens a `---` header has no usable one, so a caller reports it instead of writing. */
@@ -29,6 +31,8 @@ export type HeaderAllow = {
   fill?: readonly string[]
   /** Date keys that may be re-spelled to the same instant (fix only). */
   sameInstant?: readonly string[]
+  /** The user ordered a lower min-approval-requirement (`set … --approver user --reason`). */
+  lowersFloor?: boolean
 }
 
 const isFence = (line: string | undefined): boolean => line !== undefined && line.trimEnd() === '---'
@@ -352,6 +356,26 @@ function damagedRefusal(prevData: Typed | null, nextData: Typed | null, prev: He
   return values.length ? named(values) : null
 }
 
+const FLOOR = 'min-approval-requirement'
+
+/** The authority that a header asks for: the field, or the retired number where the field is not there. Null when it names none. */
+function floorOf(data: Record<string, unknown> | null, rows: readonly Row[], filePath: string): string | null {
+  const read = (key: string): unknown => (data === null ? entryValue(rows, key, filePath) : data[key])
+  const field = read(FLOOR)
+  const floor = String((empty(field) ? TIER_TO_REQUIREMENT[String(read('approval-tier'))] : field) ?? '').trim().toLowerCase()
+  return Object.hasOwn(AUTHORITY_RANK, floor) ? floor : null
+}
+
+/**
+ * Why a write may not land that asks for a lower authority than the card did (TRDD-9WAVSETD): any writer could turn "the user has to approve
+ * this" into "nobody has to". Filling and raising are free. A word that names no authority asked for nothing, so its repair lowers nothing.
+ */
+function loweringRefusal(was: string | null, now: string | null): string | null {
+  if (was === null || AUTHORITY_RANK[now ?? 'none'] >= AUTHORITY_RANK[was]) return null
+  return `${FLOOR} would go from ${was} to ${now ?? 'no authority'}, and only the user lowers it: ` +
+    `\`${toolCommand('trddgrep')} set <id> ${FLOOR} <authority> --approver user --reason "<what the user said>"\``
+}
+
 /**
  * Null when the write may land, else why not. `verb` mode is every verb and fix: the card must be healthy and only `allow` may differ.
  * `edit` mode is `trddgrep edit`: it also repairs a damaged card, under its own rules, and judges the shape of the lines it adds.
@@ -362,6 +386,7 @@ export function headerWriteRefusal(prevText: string, nextText: string, filePath:
   const nextData = typed(nextText, filePath)
   const prev = headerOf(prevText, filePath)
   const next = headerOf(nextText, filePath)
+  const lowered = allow.lowersFloor ? null : loweringRefusal(floorOf(prevData, prev.rows, filePath), floorOf(nextData, next.rows, filePath))
   if (prevData === null || prev.diverged) {
     if (mode === 'verb') {
       // A finished card takes only a narrow repair by edit, so its message promises less than an unfinished card's.
@@ -377,7 +402,7 @@ export function headerWriteRefusal(prevText: string, nextText: string, filePath:
     const why = damagedRefusal(prevData, nextData, prev, next, filePath)
     // The line shape rule runs on EVERY step, whether or not the header parses (TRDD-IXT7OFHN). Skipped while it did not parse, a folded line
     // rode in with the repair of the broken one; added one step earlier, the repairing step excused it as "already spread".
-    return refuse(why ?? lineShapeRefusal(prev, next))
+    return refuse(why ?? lineShapeRefusal(prev, next)) ?? lowered
   }
   if (nextData === null) return refuse('the write would leave the header unreadable')
   if (next.diverged) return refuse('the write would leave a header whose closing line the writers and the reader disagree on')
@@ -399,5 +424,5 @@ export function headerWriteRefusal(prevText: string, nextText: string, filePath:
     }
   }
   if (bad.length) return refuse(named(bad))
-  return mode === 'edit' ? refuse(lineShapeRefusal(prev, next)) : null
+  return (mode === 'edit' ? refuse(lineShapeRefusal(prev, next)) : null) ?? lowered
 }

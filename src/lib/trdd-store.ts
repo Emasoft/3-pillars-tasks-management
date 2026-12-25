@@ -2303,14 +2303,17 @@ export function setTrddField(
   id: string,
   field: string,
   value: string,
-  opts: { iso: string; bump?: boolean } = { iso: isoLocal().iso },
+  opts: SetOptions = { iso: isoLocal().iso },
 ): Promise<TrddResult> {
   const write = () => setTrddFieldOnly(designDir, id, field, value, opts)
   // Each of these is judged by a field of ANOTHER TRDD: its column, or its parent-trdd.
   return ['depends-on', 'npt', 'eht', 'derived-trdds', 'parent-trdd'].includes(field) ? withDependencyLock(designDir, write) : write()
 }
 
-function setTrddFieldOnly(designDir: string, id: string, field: string, value: string, opts: { iso: string; bump?: boolean }): Promise<TrddResult> {
+/** `userOrder`: what the user said when they ordered a change of min-approval-requirement, the only way to lower it (TRDD-9WAVSETD). */
+type SetOptions = { iso: string; bump?: boolean; userOrder?: string }
+
+function setTrddFieldOnly(designDir: string, id: string, field: string, value: string, opts: SetOptions): Promise<TrddResult> {
   return withTrddLock(designDir, id, async () => {
     const trdd = findTrdd(designDir, id)
     if (!trdd) return { ok: false, error: 'TRDD not found', status: 404 }
@@ -2341,7 +2344,7 @@ function setTrddFieldOnly(designDir: string, id: string, field: string, value: s
     if (!FIELD_KEY_GRAMMAR.test(field)) {
       return { ok: false, status: 400, error: 'refusing the set: field and value must be one line, and a field name is a letter then letters, digits, hyphen or underscore (no colon, space, quote or control character)' }
     }
-    const unsafeSet = refuseUnsafe([['value', value], ['iso', opts.iso]])
+    const unsafeSet = refuseUnsafe([['value', value], ['iso', opts.iso]], [['reason', opts.userOrder]])
     if (unsafeSet) return unsafeSet
     // `editTrdd`'s rule for `updated:` (no future, no impossible date), with or without --no-bump: the automatic stamp no longer
     // overwrites a bad value. Judged on the RAW value (issue 62 review, finding 1): a padded, impossible or empty value ("" is what a
@@ -2419,7 +2422,12 @@ function setTrddFieldOnly(designDir: string, id: string, field: string, value: s
         content = appendApprovalLog(content, `- ${opts.iso} — column → ${moved.to}. ${field} was set; blocked-by is now ${dependencyValue(named.open)}.`)
       }
     }
-    const headerRefused = headerRefusal(before, content, trdd.filePath, 'set', { writes: dependencyWrites, fill: ['created-by', 'created'] })
+    const lowersFloor = field === 'min-approval-requirement' && opts.userOrder !== undefined
+    if (lowersFloor) {
+      const was = headerFields(migrateLegacyApprovalTier(before).content, trdd.filePath)[field]
+      content = appendApprovalLog(content, `- ${opts.iso} — ${field} changed from ${was ?? 'nothing'} to ${value || 'nothing'} by user.${reasonTail(opts.userOrder ?? '')}`)
+    }
+    const headerRefused = headerRefusal(before, content, trdd.filePath, 'set', { writes: dependencyWrites, fill: ['created-by', 'created'], lowersFloor })
     if (headerRefused) return headerRefused
 
 

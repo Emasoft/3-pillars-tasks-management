@@ -6375,12 +6375,23 @@ function damagedRefusal(prevData, nextData, prev, next, filePath) {
   }
   return values.length ? named(values) : null;
 }
+function floorOf(data, rows, filePath) {
+  const read = (key) => data === null ? entryValue(rows, key, filePath) : data[key];
+  const field = read(FLOOR);
+  const floor = String((empty(field) ? TIER_TO_REQUIREMENT[String(read("approval-tier"))] : field) ?? "").trim().toLowerCase();
+  return Object.hasOwn(AUTHORITY_RANK, floor) ? floor : null;
+}
+function loweringRefusal(was, now) {
+  if (was === null || AUTHORITY_RANK[now ?? "none"] >= AUTHORITY_RANK[was]) return null;
+  return `${FLOOR} would go from ${was} to ${now ?? "no authority"}, and only the user lowers it: \`${toolCommand("trddgrep")} set <id> ${FLOOR} <authority> --approver user --reason "<what the user said>"\``;
+}
 function headerWriteRefusal(prevText, nextText, filePath, allow, mode) {
   const refuse = (why) => why === null ? null : `header guard (TRDD-BIARK6KN): ${why}`;
   const prevData = typed(prevText, filePath);
   const nextData = typed(nextText, filePath);
   const prev = headerOf(prevText, filePath);
   const next = headerOf(nextText, filePath);
+  const lowered = allow.lowersFloor ? null : loweringRefusal(floorOf(prevData, prev.rows, filePath), floorOf(nextData, next.rows, filePath));
   if (prevData === null || prev.diverged) {
     if (mode === "verb") {
       const zoneDir = path7.basename(path7.dirname(path7.resolve(filePath)));
@@ -6392,7 +6403,7 @@ function headerWriteRefusal(prevText, nextText, filePath, allow, mode) {
       return refuse(`the header does not parse, or its closing line is ambiguous: ${advice}`);
     }
     const why = damagedRefusal(prevData, nextData, prev, next, filePath);
-    return refuse(why ?? lineShapeRefusal(prev, next));
+    return refuse(why ?? lineShapeRefusal(prev, next)) ?? lowered;
   }
   if (nextData === null) return refuse("the write would leave the header unreadable");
   if (next.diverged) return refuse("the write would leave a header whose closing line the writers and the reader disagree on");
@@ -6412,13 +6423,15 @@ function headerWriteRefusal(prevText, nextText, filePath, allow, mode) {
     }
   }
   if (bad.length) return refuse(named(bad));
-  return mode === "edit" ? refuse(lineShapeRefusal(prev, next)) : null;
+  return (mode === "edit" ? refuse(lineShapeRefusal(prev, next)) : null) ?? lowered;
 }
-var NoFrontmatterError, GUARDED_KEYS, isFence, UNREADABLE, empty, same, second, KEY_LINE, BLOCK_SCALAR, LIST_ITEM, ITEM_MEMBER, PLAIN_KEY, named;
+var NoFrontmatterError, GUARDED_KEYS, isFence, UNREADABLE, empty, same, second, KEY_LINE, BLOCK_SCALAR, LIST_ITEM, ITEM_MEMBER, PLAIN_KEY, named, FLOOR;
 var init_trdd_header_guard = __esm({
   "src/lib/pillar/trdd-header-guard.ts"() {
     init_gray_matter_nocache();
     init_kinds();
+    init_trdd_vocabulary();
+    init_self_name();
     init_trdd_candidate();
     NoFrontmatterError = class extends Error {
       errorClass = "RULE";
@@ -6439,6 +6452,7 @@ var init_trdd_header_guard = __esm({
     ITEM_MEMBER = /^[ \t]+[^ \t#:"'-][^:]*:(?:[ \t]|$)/;
     PLAIN_KEY = /^[A-Za-z][A-Za-z0-9_-]*:(?:[ \t]|$)/;
     named = (keys) => `guarded field(s) ${keys.join(", ")} would change`;
+    FLOOR = "min-approval-requirement";
   }
 });
 
@@ -10427,7 +10441,7 @@ function setTrddFieldOnly(designDir2, id, field, value, opts) {
     if (!FIELD_KEY_GRAMMAR.test(field)) {
       return { ok: false, status: 400, error: "refusing the set: field and value must be one line, and a field name is a letter then letters, digits, hyphen or underscore (no colon, space, quote or control character)" };
     }
-    const unsafeSet = refuseUnsafe([["value", value], ["iso", opts.iso]]);
+    const unsafeSet = refuseUnsafe([["value", value], ["iso", opts.iso]], [["reason", opts.userOrder]]);
     if (unsafeSet) return unsafeSet;
     if (field === "updated") {
       if (!ISO_OFFSET_RE.test(value)) {
@@ -10479,7 +10493,12 @@ ${field}: ${value}
         content = appendApprovalLog(content, `- ${opts.iso} \u2014 column \u2192 ${moved.to}. ${field} was set; blocked-by is now ${dependencyValue(named2.open)}.`);
       }
     }
-    const headerRefused = headerRefusal(before, content, trdd.filePath, "set", { writes: dependencyWrites, fill: ["created-by", "created"] });
+    const lowersFloor = field === "min-approval-requirement" && opts.userOrder !== void 0;
+    if (lowersFloor) {
+      const was = headerFields(migrateLegacyApprovalTier(before).content, trdd.filePath)[field];
+      content = appendApprovalLog(content, `- ${opts.iso} \u2014 ${field} changed from ${was ?? "nothing"} to ${value || "nothing"} by user.${reasonTail(opts.userOrder ?? "")}`);
+    }
+    const headerRefused = headerRefusal(before, content, trdd.filePath, "set", { writes: dependencyWrites, fill: ["created-by", "created"], lowersFloor });
     if (headerRefused) return headerRefused;
     let renamedTo = null;
     let renameTracked = false;
@@ -14763,7 +14782,7 @@ var MUTATING_VERB_USAGE = /* @__PURE__ */ new Map([
   ["edit", `${run} edit <id> --at-line N --expect X --replace Y [--no-bump]`],
   ["new", `${run} new --title T --task-type X [--author W] [--assignee W] [--column C] [--allow-skip --reason TEXT] [--min-approval ROLE] [--authority ROLE] [--parent ID [--derived npt|eht]] [--key-phrases P,Q] [--depends-on TRDD-A,PROJECT] [--npt A,B] [--eht A,B] [--body TEXT] [--acceptance CHECKLIST] [--local]`],
   ["move", `${run} move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--allow-skip] [--no-stage]`],
-  ["set", `${run} set <id> <field> <value> [--no-bump]`],
+  ["set", `${run} set <id> <field> <value> [--no-bump]  (min-approval-requirement also takes --approver user --reason <text>)`],
   ["append", `${run} append <id> "## Approval log" "<text>" [--create] [--no-bump]`],
   ["check-box", `${run} check-box <id> <1-based box number> [--uncheck] [--no-bump]`],
   ["archive", `${run} archive <TRDD-ID | file path> [--approver <identity>] [--as completed|cancelled|superseded] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--allow-skip] [--no-stage]`],
@@ -16034,12 +16053,25 @@ no index for this corpus yet \u2014 built on the first index-backed query
     {
       const st = parseVerbArgs("set", argv.slice(1), {
         switches: ["--no-bump"],
+        valued: ["--approver", "--reason"],
         positionals: ["<id>", "<field>", "<value>"],
         usage: MUTATING_VERB_USAGE.get("set"),
         strictFlags: false
       });
       const [setId, field, value] = st.positionals;
       const noBump = st.switches.has("--no-bump");
+      const { "--approver": orderedBy, "--reason": order } = st.values;
+      if (orderedBy !== void 0 || order !== void 0) {
+        const wrong = field !== "min-approval-requirement" ? "--approver and --reason apply to `set` only with min-approval-requirement" : orderedBy === void 0 || !order?.trim() ? "--approver user and --reason <what the user said> go together" : /[\r\n]/.test(order) ? "--reason must be one line" : null;
+        if (wrong) {
+          console.error(`trddgrep: refusing the set \u2014 ${wrong}`);
+          finish2(2, "USAGE");
+        }
+        if (orderedBy !== "user") {
+          console.error(`trddgrep: refusing the set \u2014 only the user lowers min-approval-requirement: --approver user, not ${JSON.stringify(orderedBy)}`);
+          finish2(2, "RULE");
+        }
+      }
       if (["created-by", "current-owner", "assignee", "approval-judge"].includes(field) && value !== "") {
         const { parseTrddIdentity: parseTrddIdentity2, TRDD_IDENTITY_FORMS: TRDD_IDENTITY_FORMS2 } = await Promise.resolve().then(() => (init_trdd_vocabulary(), trdd_vocabulary_exports));
         const { mainAgentProjectMismatch: mainAgentProjectMismatch2 } = await Promise.resolve().then(() => (init_trdd_identity(), trdd_identity_exports));
@@ -16057,7 +16089,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
         }
       }
       const { setTrddField: setTrddField2, isoLocal: isoLocal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
-      const res = await setTrddField2(designDir, setId, field, value, { iso: isoLocal2().iso, bump: !noBump });
+      const res = await setTrddField2(designDir, setId, field, value, { iso: isoLocal2().iso, bump: !noBump, userOrder: order });
       if (!res.ok) {
         console.error(`trddgrep: ${res.error}`);
         finish2(res.status === 404 ? 1 : 2, classOfResult2(res));
@@ -16463,6 +16495,8 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.d("  --no-bump   a MECHANICAL repair \u2014 leaves `updated:` alone so the board order holds.")}
   ${C.d("  Inserts the field when absent, so the silent no-op a regex patch produces cannot")}
   ${C.d("  happen. Refuses `column` \u2014 that is half a transition; use move.")}
+  ${C.d("  Filling and raising min-approval-requirement is free. Only the user lowers it:")}
+  ${C.d('  --approver user --reason "<what the user said>", which goes into the Approval log.')}
   ${C.d("  In a git repo, a tracked card's title change renames the file with git mv, which")}
   ${C.d("  stages the rename; commit it by naming both paths, or unstage it with git restore")}
   ${C.d("  --staged. An untracked card is renamed without staging.")}
