@@ -4,7 +4,7 @@ title: the kanban helper leaves no trace of why it ended
 column: testing
 status: tasked
 created: 2026-12-24T20:12:41+0100
-updated: 2026-12-24T23:54:54+0100
+updated: 2026-12-25T02:23:23+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -33,6 +33,7 @@ On 2026-12-24 a helper of the installed 0.3.0, started at 19:11:57, was gone by 
 ## Evidence
 
 - 2026-12-24, built for the release after 0.3.0: the helper writes end.json (mode 0600, in its folder) with the time, the reason and the number of open pages. The call that starts the next helper says it when a page was open and the end is under 10 minutes old; a helper that was killed cannot write, and its run file, which stays, says so. Tests hold the idle time, the three signals, an error without folders and long hex strings, and the line of the launcher after a signal, after a kill and for an old end. The cause of the early end on 2026-12-24 is still not known: the system log of macOS says nothing about it.
+- 2026-12-25: the test of the launcher failed once, in the first run of the whole suite. Very likely a hook of this machine, which ends Node processes left by a command, ended the stand-in browser of the test: it reported such an end during that run, and ending that process by hand gives the same failure. In 58 repeats, 36 of them 12 at a time, the test passed. The stand-in drops the mark of the session now, as the helper does.
 
 ## Approval log
 

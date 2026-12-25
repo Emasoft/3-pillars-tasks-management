@@ -4,7 +4,7 @@ title: four more mod tests fail by the clock of a loaded machine and stop a rele
 column: blocked
 status: tasked
 created: 2026-12-24T02:59:41+0100
-updated: 2026-12-25T01:18:12+0100
+updated: 2026-12-25T02:21:49+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -46,13 +46,14 @@ No limit is raised to get a pass. Each test judges what it is for, without the c
 
 ## Acceptance
 
-- [ ] the four tests pass at a load average above 150, and a planted fault in what each one checks still fails it
-- [ ] no test file takes more than half of the 600 s after which the kit stops it, at a load average above 150
-- [ ] 0.3.0 is pushed with them
+- [x] the four tests pass at a load average above 150, and a planted fault in what each one checks still fails it
+- [x] no test file takes more than half of the 600 s after which the kit stops it, at a load average above 150
+- [x] 0.3.0 is pushed with them
 
 ## Evidence
 
 - 2026-12-24, b0df8734: 675 of 675 mod tests in 287 s at a load average of 160, before the files were balanced; the longest two then took 285 and 279 s, and shapes were moved between them after that run. Planted faults, each on a scratch copy: a reader that goes over the whole text at each command reads 12.2 against the limit of 8; eight times the work takes 189 ms; a growth limit of 20 fails the test of the measurement; a session that never stops waiting for the lock fails both lock tests after 50 s.
+- 2026-12-25: 676 of 676 mod tests at a load average of 395 to 456; the slowest file, redact-linear-c, took 225 s of the 600 s, the next ones 191, 188 and 187 s. The speed test with 16 times the text, with planted work that grows with the square of the text and is half of the own work of the reader at the small size: 84, 268, 244 and 237 for the four texts, over the limit of 64; without it 6, 3, 19 and 24.
 
 ## Approval log
 
