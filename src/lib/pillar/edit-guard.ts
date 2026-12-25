@@ -36,7 +36,7 @@ import { blockedByWriteRefusal, dependsOnEditRefusal } from '../trdd-dependencie
 import { unknownFieldRefusal, unknownFields } from '../trdd-fields'
 import { sectionFenceMask } from './fence-mask'
 import { toolCommand } from './self-name'
-import { archivedCorrectionVerdict, archivedEditRefusal, bareValue, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, repairableHeaderEnd, validateTrddCandidate } from './trdd-candidate'
+import { archivedCorrectionVerdict, archivedEditRefusal, bareValue, candidateFrontmatter, columnSetRefusal, finishedBrokenEditRefusal, finishedColumnsIn, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, repairableHeaderEnd, validateTrddCandidate } from './trdd-candidate'
 import { mendHeader, parseFrontmatter, titleSurvivesHeader } from '../gray-matter-nocache'
 import { updatedValueRefusal } from '../trdd-edit-guard'
 import { metaViolations, stampViolations, stripMeta } from './prrd-meta'
@@ -620,13 +620,7 @@ function perDocumentCheck(
           headerParses(nextText, opts.filePath) &&
           finishedValues.includes(judgedColumnOf(nextText, nextLines, opts.filePath))
         if (!repaired) {
-          // A card whose line 1 does not open the header cannot be repaired by a one-line edit (removing the junk line changes the line
-          // count), so its message offers only a hand repair (issue 62 review).
-          throw new GuardedEditError(
-            opensHeader(prevLines[0])
-              ? `refusing the edit: the card is finished (column: ${judgedColumn}) and its header does not parse or is not closed. A single broken header line above an intact closing --- may be repairable with edit (same line count, same closing line, a finished column, a real updated: stamp, no "# " line in the header); otherwise repair the file by hand.`
-              : `refusing the edit: the card is finished (column: ${judgedColumn}) and its line 1 does not open the header (---): repair the file by hand.`,
-          )
+          throw new GuardedEditError(finishedBrokenEditRefusal(prevLines[0], judgedColumn))
         }
       } else {
         const routes = 'superseded-by: and the Approval log are written with `set <id> superseded-by ...` and `append <id> "Approval log" ...`, not edit.'

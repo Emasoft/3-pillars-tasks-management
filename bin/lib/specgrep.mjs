@@ -1536,6 +1536,10 @@ function repairableHeaderEnd(lines) {
 function finishedRepairable(text, zone) {
   return zone !== "archived" && opensHeader(text.split(/\r\n|\r|\n/)[0] ?? "") && repairableHeaderEnd(text.split("\n")) > 0;
 }
+function finishedBrokenEditRefusal(firstLine, column) {
+  const refused = `refusing the edit: the card is finished (column: ${column}) and its`;
+  return opensHeader(firstLine) ? `${refused} header does not parse or is not closed. A single broken header line above an intact closing --- may be repairable with edit (same line count, same closing line, a finished column, a real updated: stamp, no "# " line in the header); otherwise repair the file by hand.` : `${refused} line 1 does not open the header (---): repair the file by hand.`;
+}
 function columnSetRefusal() {
   return `refusing to set \`column:\` directly \u2014 a column change is half of a transition, and writing it without the zone \`git mv\` is how a card ends terminal in the OPEN zone. Use \`${toolCommand("trddgrep")} move <id> <column>\``;
 }
@@ -6230,9 +6234,7 @@ function perDocumentCheck(kind, opts) {
         // card in one edit. Only the updated: stamp may move beside it.
         changedLines.filter((n) => !isStampMove(n)).length <= 1 && headerParses(nextText, opts.filePath) && finishedValues.includes(judgedColumnOf(nextText, nextLines, opts.filePath));
         if (!repaired) {
-          throw new GuardedEditError(
-            opensHeader(prevLines[0]) ? `refusing the edit: the card is finished (column: ${judgedColumn}) and its header does not parse or is not closed. A single broken header line above an intact closing --- may be repairable with edit (same line count, same closing line, a finished column, a real updated: stamp, no "# " line in the header); otherwise repair the file by hand.` : `refusing the edit: the card is finished (column: ${judgedColumn}) and its line 1 does not open the header (---): repair the file by hand.`
-          );
+          throw new GuardedEditError(finishedBrokenEditRefusal(prevLines[0], judgedColumn));
         }
       } else {
         const routes = 'superseded-by: and the Approval log are written with `set <id> superseded-by ...` and `append <id> "Approval log" ...`, not edit.';
