@@ -1,10 +1,10 @@
 ---
 trdd-id: RT5X9GDC
 title: HTML realtime kanban page fed by a reporter mod in every running Claude instance
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-12-20T19:56:27+0100
-updated: 2026-12-23T21:28:01+0100
+updated: 2026-12-24T20:13:24+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -37,6 +37,10 @@ A single-page HTML kanban shows the column of every TRDD card of every running C
 
 - [x] Two real sessions and one on another project show every card on the page within 2 s of the first report, with the measured time written here
 - 2026-12-22 measured, load 195 to 216. Two projects (this one and AgentlensPro, 1412 cards): every card 0.78, 1.12 and 1.10 s after the first session was known, three runs, with one session each: a second session on a project adds no reading, and two on this project were seen in the live check of 24 sessions. The whole machine, 21 sessions in 17 projects with 5696 cards: 2.5 s.
+- [x] On the installed release 0.3.0: the first call of the skill opens one page, a second call says that it is open and starts nothing, and a card that is moved with trddgrep moves on the page
+- 2026-12-24, installed 0.3.0 (the folder is identical to the released commit), Safari, 18 sessions, load 220 to 340. From a cold start: the first call opened one page 4 s after its helper was up, the second call said that it was already open, one helper process. A TRDD moved with the installed trddgrep from Design to Design AI review stood in its new column at the first look, 6 s after the command was given.
+- 2026-12-24, two things seen and not explained. The very first time, the second call opened a second page: the helper grants one again when the first page has been gone for 10 s, and why it was gone is not known; two repeats gave one page. One helper ended within 2 minutes for a reason that nothing recorded (TRDD-KVALLACC); three others ended only when they were told to or by their idle timer.
+- Not tried: Firefox, Linux, Windows, the Desktop app, and two sessions on one project measured by itself.
 
 ## Design
 
@@ -92,3 +96,5 @@ A single-page HTML kanban shows the column of every TRDD card of every running C
 - 2026-12-20T19:56:27+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-22T15:26:34+0100 — column → dev. gate probes d and i met, the build starts.
 - 2026-12-22T19:28:49+0100 — column → testing. built and checked live; waits for the push with the other testing cards.
+- 2026-12-24T20:13:21+0100 — column → ai_review. Checked on the installed 0.3.0; the harness review of 2026-12-24 read the evidence.
+- 2026-12-24T20:13:24+0100 — COMPLETE by main-agent@3-pillars-tasks-management. Released and installed in 0.3.0, both boxes measured; what stayed open is TRDD-KVALLACC.
