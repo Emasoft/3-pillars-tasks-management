@@ -16,7 +16,9 @@ import type { LineEdit } from './edit'
 export const HIGHEST_RULE_NUMBER_KEY = 'highest-rule-number:'
 
 /** The record line exists but its value is not a non-negative integer. Never guessed around: the caller decides how to refuse. */
-export class NumberRecordError extends Error {}
+export class NumberRecordError extends Error {
+  readonly errorClass = 'RULE'
+}
 
 /** A document is split on \n only, so every line of a CRLF PRRD keeps its \r; a fence or key line may carry one. */
 const withoutCr = (l: string): string => (l.endsWith('\r') ? l.slice(0, -1) : l)

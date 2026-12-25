@@ -40,6 +40,7 @@ import { documentLockKey, atomicWriteSync, type LineEdit } from './pillar/edit'
 import { NoFrontmatterError, fieldDiffers, headerBodyStart, headerFields, headerWriteRefusal, type HeaderAllow } from './pillar/trdd-header-guard'
 import { archiveWorktreeOnly } from './trdd-archive-worktree'
 import { toolCommand } from './pillar/self-name'
+import { classedError, type ErrorClass } from './pillar/finish'
 import { sectionFenceMask } from './pillar/fence-mask'
 
 /**
@@ -132,7 +133,8 @@ export interface DependentChange {
 export type TrddResult =
   // `tracked` (TRDD-HTWXJ3HD): true only when the zone move went through `git mv`, so only then is a rename staged; a LOCAL *_localscope.md card is gitignored and moves by plain rename.
   | { ok: true; id: string; from?: TrddZone; to?: TrddZone; column?: string; filePath: string; created?: boolean; stagedRename?: { from: string; to: string }; dependencyMove?: { from: string; to: string }; released?: DependentChange[]; tracked?: boolean; cleanupWarning?: string }
-  | { ok: false; error: string; status: number }
+  /** `errorClass` only where the status does not say it (finish.ts, classOfResult). */
+  | { ok: false; error: string; status: number; errorClass?: ErrorClass }
 
 
 /**
@@ -494,10 +496,10 @@ export function setFrontmatterField(content: string, field: string, value: strin
   // a future writer) from landing a quoted key, a second header line or an unreadable character through the one funnel every writer shares.
   // Every in-repo caller passes a literal key and a one-line value ([], [ID], a column, a status, an iso stamp).
   if (!FIELD_KEY_GRAMMAR.test(field)) {
-    throw new Error('refusing to set a frontmatter field: the name must be a letter then letters, digits, hyphen or underscore')
+    throw classedError('USAGE', 'refusing to set a frontmatter field: the name must be a letter then letters, digits, hyphen or underscore')
   }
   const unsafeValue = findUnsafeText(String(value))
-  if (unsafeValue) throw new Error(`refusing to set a frontmatter field: the value holds ${unsafeValue}; it must be one line of plain text`)
+  if (unsafeValue) throw classedError('USAGE', `refusing to set a frontmatter field: the value holds ${unsafeValue}; it must be one line of plain text`)
   const lines = content.split('\n')
   const isFence = (line: string | undefined): boolean => line !== undefined && line.replace(/^\uFEFF/, '').trimEnd() === '---'
   if (!isFence(lines[0])) {
@@ -562,18 +564,20 @@ export function updatedBumpEdits(iso: string): (ctx: { lines: readonly string[];
       bumped = setFrontmatterField(lines.join('\n'), 'updated', iso).split('\n')
     } catch (err) {
       if (err instanceof NoFrontmatterError) {
-        throw new Error(`cannot bump \`updated:\`: ${err.message}. Pass --no-bump for a raw edit.`)
+        throw classedError('RULE', `cannot bump \`updated:\`: ${err.message}. Pass --no-bump for a raw edit.`)
       }
       throw err
     }
     if (bumped.length < lines.length) {
-      throw new Error(
+      throw classedError(
+        'RULE',
         'cannot bump `updated:`: its value stands on more than one line. ' +
           `Run \`${toolCommand('trddgrep')} set <id> updated <iso>\` first, or pass --no-bump.`,
       )
     }
     if (bumped.length !== lines.length) {
-      throw new Error(
+      throw classedError(
+        'RULE',
         'cannot bump `updated:`: the card has no `updated:` field, and inserting one would shift the lines you read. ' +
           `Pass --no-bump, or run \`${toolCommand('trddgrep')} set <id> updated <iso>\` first.`,
       )
@@ -715,7 +719,7 @@ export function appendToSection(content: string, marker: string, logLine: string
   // bullet or a header line. The heading is judged like a header value; the line is log text, so a tab is allowed. No in-repo caller passes a multi-line value.
   for (const [label, text, allowTab] of [['section heading', marker, false], ['log line', logLine, true]] as const) {
     const unsafe = findUnsafeText(text, { allowTab })
-    if (unsafe) throw new Error(`refusing to append: the ${label} holds ${unsafe}; it must be one line of plain text`)
+    if (unsafe) throw classedError('USAGE', `refusing to append: the ${label} holds ${unsafe}; it must be one line of plain text`)
   }
   const create = opts?.create ?? true
   const lines = content.split('\n')
@@ -1210,7 +1214,7 @@ function editAt(filePath: string, edits: Array<[string, string | null]>, logLine
   const next = renderTrddEdit(source, edits, logLine)
   // THE THROWING BACKSTOP of the header guard (TRDD-BIARK6KN): every verb that reaches here has already judged and returned a 409.
   const why = headerWriteRefusal(source, next, filePath, { writes: edits }, 'verb')
-  if (why) throw new Error(`refusing the write: ${why}`)
+  if (why) throw classedError('RULE', `refusing the write: ${why}`)
   atomicWriteSync(filePath, next)
 }
 
@@ -2632,6 +2636,7 @@ export function appendTrddSection(
       return {
         ok: false,
         status: 400,
+        errorClass: 'NOT-FOUND',
         error: `no section named "${heading}"; existing sections: ${existingSectionHeadings(content).join(', ') || '(none)'} — pass --create to add it`,
       }
     }

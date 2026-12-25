@@ -39,6 +39,7 @@ import { gitRoot } from './freshness'
 import { defaultUserDesignRoot } from './user-design-root'
 import { parseTrddIdentity } from '../trdd-vocabulary'
 import { insertLines, type LineEdit, type ReplaceOpts } from './edit'
+import { classedError } from './finish'
 import { frontmatterClose, highestDeclaredNumber, HIGHEST_RULE_NUMBER_KEY, readNumberRecord, recordRaiseEdits } from './prrd-number-record'
 
 /** The gitignore line that keeps the LOCAL scope out of every commit (ai-maestro#163). */
@@ -208,19 +209,21 @@ function ensureDir(dir: string, recursive: boolean, steps: InitStep[]): void {
     if (code !== 'EEXIST') throw err
   }
   if (!fs.statSync(dir).isDirectory()) {
-    throw new Error(`init refused: ${dir} exists and is not a directory — nothing there was changed`)
+    throw classedError('RULE', `init refused: ${dir} exists and is not a directory — nothing there was changed`)
   }
   steps.push({ action: 'kept', path: dir })
 }
 
 /** The pattern was appended but git still would not ignore the probe path (the .gitignore was restored). A distinct class so `init` can degrade it to a warning while `new --local` refuses (TRDD-HTWXJ3HD). */
-export class IgnoreNotAchievedError extends Error {}
+export class IgnoreNotAchievedError extends Error {
+  readonly errorClass = 'FAILED'
+}
 /** `git check-ignore` on a path: true when an ignore rule covers it. Exit 128 is a git fault, thrown (message prefixed with `refusal`, the verb that refuses). */
 function isIgnored(projectRoot: string, relPath: string, refusal: string): boolean {
   const r = spawnSync('git', ['-C', projectRoot, 'check-ignore', '-q', '--', relPath], { encoding: 'utf8' })
   if (r.status === 0) return true
   if (r.status === 1) return false
-  throw new Error(`${refusal}: git check-ignore failed in ${projectRoot}: ${(r.stderr || r.error?.message || '').trim()}`)
+  throw classedError('FAILED', `${refusal}: git check-ignore failed in ${projectRoot}: ${(r.stderr || r.error?.message || '').trim()}`)
 }
 
 /**
@@ -365,14 +368,16 @@ export function initPrrdScope(scope: CorpusScope, designDir: string, home: strin
       // exists to break. The Claude home is the one level init must find, not make.
       const claudeHome = path.dirname(ownerRoot)
       if (!isDir(claudeHome)) {
-        throw new Error(
+        throw classedError(
+          'NOT-FOUND',
           `init refused: ${claudeHome} does not exist — init creates ${path.basename(ownerRoot)}/design under the ` +
             'Claude home, never the Claude home itself (or set PILLARS_USER_DESIGN_DIR to place the USER root elsewhere)',
         )
       }
       ensureDir(ownerRoot, false, steps)
     } else if (!isDir(ownerRoot)) {
-      throw new Error(
+      throw classedError(
+        'NOT-FOUND',
         `init refused: ${ownerRoot}, the parent of the USER design root ${scopeDesignDir} (PILLARS_USER_DESIGN_DIR), ` +
           'does not exist — init creates only design/ under it, so point PILLARS_USER_DESIGN_DIR at a folder whose parent exists',
       )
@@ -434,7 +439,9 @@ export function initPrrdScope(scope: CorpusScope, designDir: string, home: strin
 }
 
 /** The PRRD opens a frontmatter fence that is never closed, so `highest-rule-number` has no place to live; nothing was changed. */
-export class PrrdNoFrontmatterError extends Error {}
+export class PrrdNoFrontmatterError extends Error {
+  readonly errorClass = 'RULE'
+}
 
 /** Internal: the frontmatter already carries a record at or above the highest declared number, prrd-version and updated:. Thrown before the write, so the file stays byte-identical. */
 class UpToDate extends Error {}

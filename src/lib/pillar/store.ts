@@ -37,6 +37,7 @@ import path from 'path'
 import { parseFrontmatter } from '../gray-matter-nocache'
 import type { PillarKind, PillarName } from './kinds'
 import { fencedLineMask } from './fence-mask'
+import { classedError } from './finish'
 import { splitMeta, type MetaEntry } from './prrd-meta'
 
 export interface PillarDocument {
@@ -123,13 +124,14 @@ export function assertCorpusRoot(root: string, kind: PillarKind): void {
     st = fs.statSync(root)
   } catch (err) {
     const code = (err as NodeJS.ErrnoException)?.code
-    throw new Error(
+    throw classedError(
+      code === 'ENOENT' ? 'NOT-FOUND' : 'FAILED',
       code === 'ENOENT'
         ? `no ${kind.label} corpus at ${root} — wrong working directory, or pass --design-dir`
         : `cannot stat ${kind.label} corpus ${root}: ${(err as Error).message}`,
     )
   }
-  if (!st.isDirectory()) throw new Error(`${kind.label} corpus path is not a directory: ${root}`)
+  if (!st.isDirectory()) throw classedError('NOT-FOUND', `${kind.label} corpus path is not a directory: ${root}`)
 }
 
 /**
@@ -397,7 +399,7 @@ export function findRecord(root: string, kind: PillarKind, id: string): PillarRe
     const same = [...walkRecords(root, kind)].filter((rec) => numberOf(kind.normalizeId(rec.id)) === want)
     if (same.length > 1) {
       const named = same.map((rec) => `line ${rec.line}: ${rec.text.trim()}`).join('; ')
-      throw new Error(`${kind.label} number ${want} is declared ${same.length} times (${named}); a number must name one rule`)
+      throw classedError('RULE', `${kind.label} number ${want} is declared ${same.length} times (${named}); a number must name one rule`)
     }
     return same[0] ?? null
   }

@@ -3777,6 +3777,12 @@ var init_fence_mask = __esm({
   }
 });
 
+// src/lib/pillar/finish.ts
+var init_finish = __esm({
+  "src/lib/pillar/finish.ts"() {
+  }
+});
+
 // src/types/task.ts
 var DEFAULT_STATUSES;
 var init_task = __esm({
@@ -3981,6 +3987,7 @@ var init_store = __esm({
   "src/lib/pillar/store.ts"() {
     init_gray_matter_nocache();
     init_fence_mask();
+    init_finish();
     init_prrd_meta();
   }
 });
@@ -4090,6 +4097,7 @@ var init_json_io = __esm({
 var init_edit = __esm({
   "src/lib/pillar/edit.ts"() {
     init_json_io();
+    init_finish();
   }
 });
 
@@ -4168,6 +4176,7 @@ var init_trdd_store = __esm({
     init_trdd_header_guard();
     init_trdd_archive_worktree();
     init_self_name();
+    init_finish();
     init_fence_mask();
     init_trdd_vocabulary();
     idFromFilename = trddIdFromFilename;
@@ -4311,6 +4320,7 @@ var init_prrd_init = __esm({
     init_user_design_root();
     init_trdd_vocabulary();
     init_edit();
+    init_finish();
     init_prrd_number_record();
     LOCAL_SCOPE_FILE_IGNORE_PATTERN = `**/design/**/*${LOCAL_SCOPE_SUFFIX}.md`;
   }

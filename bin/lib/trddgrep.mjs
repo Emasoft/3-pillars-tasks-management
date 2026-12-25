@@ -76,6 +76,58 @@ var init_stdio = __esm({
   }
 });
 
+// src/lib/pillar/finish.ts
+var finish_exports = {};
+__export(finish_exports, {
+  ERROR_CLASSES: () => ERROR_CLASSES,
+  askForErrorClass: () => askForErrorClass,
+  classOfError: () => classOfError,
+  classOfResult: () => classOfResult,
+  classedError: () => classedError,
+  finish: () => finish
+});
+import process2 from "node:process";
+function askForErrorClass(option) {
+  asked = option || process2.env.THREEP_ERROR_CLASS === "1";
+}
+function finish(code, errorClass) {
+  if (asked && code !== 0 && errorClass !== "ANSWER") process2.stderr.write(`error-class: ${errorClass}
+`);
+  process2.exit(code);
+}
+function classedError(errorClass, message2) {
+  return Object.assign(new Error(message2), { errorClass });
+}
+function classOfError(err, unnamed = "FAILED") {
+  const { errorClass, code } = err ?? {};
+  return errorClass ?? (typeof code === "string" ? "FAILED" : unnamed);
+}
+function classOfResult({ status, errorClass }) {
+  return errorClass ?? (status === 404 ? "NOT-FOUND" : status === 400 ? "USAGE" : status === 409 ? "RULE" : "FAILED");
+}
+var ERROR_CLASSES, asked;
+var init_finish = __esm({
+  "src/lib/pillar/finish.ts"() {
+    ERROR_CLASSES = [
+      "USAGE",
+      // the command line is wrong
+      "AUTHOR",
+      // no usable author, approver or assignee, or a text that is no identity
+      "NOT-FOUND",
+      // no such TRDD, rule, clause, section or corpus
+      "RULE",
+      // the command line is right and a rule refuses it
+      "STALE",
+      // the file changed since it was read: read it again and repeat
+      "FAILED",
+      // the tool could not do its work
+      "PARTIAL"
+      // the answer is there, but a document could not be read
+    ];
+    asked = false;
+  }
+});
+
 // src/lib/corpus-identity.ts
 import fs from "fs";
 import path from "path";
@@ -4884,8 +4936,8 @@ function setMetaKey(line, key, value) {
   if (!m) {
     const bad = metaViolations(line);
     if (bad.length > 0) throw new MetaSetError(`the line cannot take a new entry: ${bad[0]} \u2014 fix it with \`edit\` first`);
-    const ending = /[ \t]*\r?$/.exec(line)[0];
-    return `${line.slice(0, line.length - ending.length)} {${key}:${value}}${ending}`;
+    const ending2 = /[ \t]*\r?$/.exec(line)[0];
+    return `${line.slice(0, line.length - ending2.length)} {${key}:${value}}${ending2}`;
   }
   const entries2 = rawEntries(m[1]);
   const at2 = entries2.findIndex((entry3) => entry3.key === key);
@@ -4952,11 +5004,12 @@ function assertCorpusRoot(root, kind) {
     st = fs3.statSync(root);
   } catch (err) {
     const code = err?.code;
-    throw new Error(
+    throw classedError(
+      code === "ENOENT" ? "NOT-FOUND" : "FAILED",
       code === "ENOENT" ? `no ${kind.label} corpus at ${root} \u2014 wrong working directory, or pass --design-dir` : `cannot stat ${kind.label} corpus ${root}: ${err.message}`
     );
   }
-  if (!st.isDirectory()) throw new Error(`${kind.label} corpus path is not a directory: ${root}`);
+  if (!st.isDirectory()) throw classedError("NOT-FOUND", `${kind.label} corpus path is not a directory: ${root}`);
 }
 function listDocuments(root, kind, zone) {
   const dir = zone ? path6.join(root, zone) : root;
@@ -5097,7 +5150,7 @@ function findRecord(root, kind, id) {
     const same2 = [...walkRecords(root, kind)].filter((rec) => numberOf(kind.normalizeId(rec.id)) === want);
     if (same2.length > 1) {
       const named2 = same2.map((rec) => `line ${rec.line}: ${rec.text.trim()}`).join("; ");
-      throw new Error(`${kind.label} number ${want} is declared ${same2.length} times (${named2}); a number must name one rule`);
+      throw classedError("RULE", `${kind.label} number ${want} is declared ${same2.length} times (${named2}); a number must name one rule`);
     }
     return same2[0] ?? null;
   }
@@ -5110,6 +5163,7 @@ var init_store = __esm({
   "src/lib/pillar/store.ts"() {
     init_gray_matter_nocache();
     init_fence_mask();
+    init_finish();
     init_prrd_meta();
   }
 });
@@ -5771,36 +5825,41 @@ function splitLines(text2) {
 async function replaceAtLines(filePath, edits, opts = {}) {
   const lockKey = opts.lockKey ?? filePath;
   if (edits.length === 0) {
-    throw new Error("replaceAtLines: refusing an empty edit batch \u2014 a no-op write is a caller bug");
+    throw classedError("USAGE", "replaceAtLines: refusing an empty edit batch \u2014 a no-op write is a caller bug");
   }
   const seen = /* @__PURE__ */ new Set();
   for (const e of edits) {
     if (!Number.isInteger(e.line) || e.line < 1) {
-      throw new Error(`replaceAtLines: line must be a positive integer, got ${e.line}`);
+      throw classedError("USAGE", `replaceAtLines: line must be a positive integer, got ${e.line}`);
     }
     if (e.expectBlank) {
       if (e.expect !== "") {
-        throw new Error(
+        throw classedError(
+          "USAGE",
           `replaceAtLines: edit at line ${e.line} carries BOTH an expected text and the blank comparand. A blank line has no content to match, so the two are mutually exclusive \u2014 name one, not both.`
         );
       }
       if (e.replace !== "") {
-        throw new Error(
+        throw classedError(
+          "USAGE",
           `replaceAtLines: the blank comparand at line ${e.line} only DELETES a line; it cannot replace it. A blank comparand with a replacement would write a line the caller never read. To REPLACE a line, read it and pass its text as --expect.`
         );
       }
     } else if (e.expect === "") {
-      throw new Error(
+      throw classedError(
+        "USAGE",
         `replaceAtLines: the expected text at line ${e.line} is empty. An empty X matches every line, so the staleness check could never block and the replacement would be blindly prepended to whatever that line now holds. Pass the text you actually read.`
       );
     }
     if (!e.expectBlank && e.expect === e.replace) {
-      throw new Error(
+      throw classedError(
+        "USAGE",
         `replaceAtLines: the edit at line ${e.line} would change nothing: --expect and --replace are identical, so the line would be rewritten with its own bytes. The write is refused rather than reported as a successful edit. Pass the text you want the line to become.`
       );
     }
     if (seen.has(e.line)) {
-      throw new Error(
+      throw classedError(
+        "USAGE",
         `replaceAtLines: two edits target line ${e.line}. Their combined result would depend on application order, which breaks determinism \u2014 issue them as separate, re-read batches.`
       );
     }
@@ -6081,6 +6140,7 @@ var StaleDocumentError;
 var init_edit = __esm({
   "src/lib/pillar/edit.ts"() {
     init_json_io();
+    init_finish();
     StaleDocumentError = class extends Error {
       constructor(path28, line, expected, actual, comparand = "text") {
         super(
@@ -6098,6 +6158,7 @@ var init_edit = __esm({
         this.comparand = comparand;
         this.name = "StaleDocumentError";
       }
+      errorClass = "STALE";
     };
   }
 });
@@ -6335,6 +6396,7 @@ var init_trdd_header_guard = __esm({
     init_kinds();
     init_trdd_candidate();
     NoFrontmatterError = class extends Error {
+      errorClass = "RULE";
       constructor(reason) {
         super(`cannot set a frontmatter field: ${reason}`);
         this.name = "NoFrontmatterError";
@@ -6895,6 +6957,7 @@ var init_prrd_number_record = __esm({
   "src/lib/pillar/prrd-number-record.ts"() {
     HIGHEST_RULE_NUMBER_KEY = "highest-rule-number:";
     NumberRecordError = class extends Error {
+      errorClass = "RULE";
     };
     withoutCr = (l) => l.endsWith("\r") ? l.slice(0, -1) : l;
   }
@@ -6997,7 +7060,7 @@ function ensureDir(dir, recursive, steps) {
     if (code !== "EEXIST") throw err;
   }
   if (!fs9.statSync(dir).isDirectory()) {
-    throw new Error(`init refused: ${dir} exists and is not a directory \u2014 nothing there was changed`);
+    throw classedError("RULE", `init refused: ${dir} exists and is not a directory \u2014 nothing there was changed`);
   }
   steps.push({ action: "kept", path: dir });
 }
@@ -7005,7 +7068,7 @@ function isIgnored(projectRoot, relPath, refusal) {
   const r = spawnSync2("git", ["-C", projectRoot, "check-ignore", "-q", "--", relPath], { encoding: "utf8" });
   if (r.status === 0) return true;
   if (r.status === 1) return false;
-  throw new Error(`${refusal}: git check-ignore failed in ${projectRoot}: ${(r.stderr || r.error?.message || "").trim()}`);
+  throw classedError("FAILED", `${refusal}: git check-ignore failed in ${projectRoot}: ${(r.stderr || r.error?.message || "").trim()}`);
 }
 function ensurePatternIgnored(gitignoreDir, pattern, probeRel, refusal, steps, warnings, noGitWarning) {
   const gitignore = path13.join(gitignoreDir, ".gitignore");
@@ -7077,13 +7140,15 @@ function initPrrdScope(scope, designDir2, home, now = /* @__PURE__ */ new Date()
     if (path13.resolve(scopeDesignDir) === defaultUserDesignRoot(home)) {
       const claudeHome = path13.dirname(ownerRoot);
       if (!isDir(claudeHome)) {
-        throw new Error(
+        throw classedError(
+          "NOT-FOUND",
           `init refused: ${claudeHome} does not exist \u2014 init creates ${path13.basename(ownerRoot)}/design under the Claude home, never the Claude home itself (or set PILLARS_USER_DESIGN_DIR to place the USER root elsewhere)`
         );
       }
       ensureDir(ownerRoot, false, steps);
     } else if (!isDir(ownerRoot)) {
-      throw new Error(
+      throw classedError(
+        "NOT-FOUND",
         `init refused: ${ownerRoot}, the parent of the USER design root ${scopeDesignDir} (PILLARS_USER_DESIGN_DIR), does not exist \u2014 init creates only design/ under it, so point PILLARS_USER_DESIGN_DIR at a folder whose parent exists`
       );
     }
@@ -7197,6 +7262,7 @@ var init_prrd_init = __esm({
     init_user_design_root();
     init_trdd_vocabulary();
     init_edit();
+    init_finish();
     init_prrd_number_record();
     LOCAL_SCOPE_IGNORE_PATTERN = ".claude/local/";
     LOCAL_SCOPE_FILE_IGNORE_PATTERN = `**/design/**/*${LOCAL_SCOPE_SUFFIX}.md`;
@@ -7217,8 +7283,10 @@ var init_prrd_init = __esm({
       // date (1.1 timestamp, js-yaml default schema)
     ];
     IgnoreNotAchievedError = class extends Error {
+      errorClass = "FAILED";
     };
     PrrdNoFrontmatterError = class extends Error {
+      errorClass = "RULE";
     };
     UpToDate = class extends Error {
     };
@@ -9421,10 +9489,10 @@ function spreadRows(lines, at2, end) {
 }
 function setFrontmatterField(content, field, value) {
   if (!FIELD_KEY_GRAMMAR.test(field)) {
-    throw new Error("refusing to set a frontmatter field: the name must be a letter then letters, digits, hyphen or underscore");
+    throw classedError("USAGE", "refusing to set a frontmatter field: the name must be a letter then letters, digits, hyphen or underscore");
   }
   const unsafeValue = findUnsafeText(String(value));
-  if (unsafeValue) throw new Error(`refusing to set a frontmatter field: the value holds ${unsafeValue}; it must be one line of plain text`);
+  if (unsafeValue) throw classedError("USAGE", `refusing to set a frontmatter field: the value holds ${unsafeValue}; it must be one line of plain text`);
   const lines = content.split("\n");
   const isFence2 = (line) => line !== void 0 && line.replace(/^\uFEFF/, "").trimEnd() === "---";
   if (!isFence2(lines[0])) {
@@ -9464,17 +9532,19 @@ function updatedBumpEdits(iso) {
       bumped = setFrontmatterField(lines.join("\n"), "updated", iso).split("\n");
     } catch (err) {
       if (err instanceof NoFrontmatterError) {
-        throw new Error(`cannot bump \`updated:\`: ${err.message}. Pass --no-bump for a raw edit.`);
+        throw classedError("RULE", `cannot bump \`updated:\`: ${err.message}. Pass --no-bump for a raw edit.`);
       }
       throw err;
     }
     if (bumped.length < lines.length) {
-      throw new Error(
+      throw classedError(
+        "RULE",
         `cannot bump \`updated:\`: its value stands on more than one line. Run \`${toolCommand("trddgrep")} set <id> updated <iso>\` first, or pass --no-bump.`
       );
     }
     if (bumped.length !== lines.length) {
-      throw new Error(
+      throw classedError(
+        "RULE",
         `cannot bump \`updated:\`: the card has no \`updated:\` field, and inserting one would shift the lines you read. Pass --no-bump, or run \`${toolCommand("trddgrep")} set <id> updated <iso>\` first.`
       );
     }
@@ -9531,7 +9601,7 @@ function findHeadingLine(lines, heading) {
 function appendToSection(content, marker, logLine, opts) {
   for (const [label, text2, allowTab] of [["section heading", marker, false], ["log line", logLine, true]]) {
     const unsafe = findUnsafeText(text2, { allowTab });
-    if (unsafe) throw new Error(`refusing to append: the ${label} holds ${unsafe}; it must be one line of plain text`);
+    if (unsafe) throw classedError("USAGE", `refusing to append: the ${label} holds ${unsafe}; it must be one line of plain text`);
   }
   const create = opts?.create ?? true;
   const lines = content.split("\n");
@@ -9732,7 +9802,7 @@ function editAt(filePath, edits, logLine) {
   const source = fs13.readFileSync(filePath, "utf-8");
   const next = renderTrddEdit(source, edits, logLine);
   const why = headerWriteRefusal(source, next, filePath, { writes: edits }, "verb");
-  if (why) throw new Error(`refusing the write: ${why}`);
+  if (why) throw classedError("RULE", `refusing the write: ${why}`);
   atomicWriteSync(filePath, next);
 }
 function undoMoveZone(designDir2, fromPath, toPath, tracked) {
@@ -10478,6 +10548,7 @@ function appendTrddSection(designDir2, id, heading, text2, opts) {
       return {
         ok: false,
         status: 400,
+        errorClass: "NOT-FOUND",
         error: `no section named "${heading}"; existing sections: ${existingSectionHeadings(content).join(", ") || "(none)"} \u2014 pass --create to add it`
       };
     }
@@ -10649,6 +10720,7 @@ var init_trdd_store = __esm({
     init_trdd_header_guard();
     init_trdd_archive_worktree();
     init_self_name();
+    init_finish();
     init_fence_mask();
     init_trdd_vocabulary();
     idFromFilename = trddIdFromFilename;
@@ -11372,9 +11444,11 @@ var init_edit_guard = __esm({
     init_prrd_number_record();
     init_trdd_header_guard();
     GuardedEditError = class extends Error {
-      constructor(message2) {
+      errorClass;
+      constructor(message2, errorClass = "RULE") {
         super(message2);
         this.name = "GuardedEditError";
+        this.errorClass = errorClass;
       }
     };
     PRRD_LOOSE_RE = /^\s*-\s+\*\*\S/;
@@ -11418,7 +11492,7 @@ function sameFile2(a, b) {
 async function readSpecSourceLines(root, given, kind = SPEC_KIND) {
   const noun = kind.name === "prrd" ? "PRRD" : "spec";
   if (!given.trim() || NON_PRINTING.test(given) || NON_PRINTING.test(root)) {
-    throw new Error(`--path requires a printable ${noun} path`);
+    throw classedError("USAGE", `--path requires a printable ${noun} path`);
   }
   const selectedRoot = path20.resolve(root);
   const requested = path20.resolve(given);
@@ -11426,31 +11500,31 @@ async function readSpecSourceLines(root, given, kind = SPEC_KIND) {
   const name = path20.basename(requested);
   try {
     const rootEntry = await lstat(selectedRoot, { bigint: true });
-    if (!rootEntry.isDirectory()) throw new Error(`${noun} corpus root must be a regular directory`);
+    if (!rootEntry.isDirectory()) throw classedError("NOT-FOUND", `${noun} corpus root must be a regular directory`);
     const physicalRoot = await realpath(selectedRoot);
     const zone = kind.zones.find((z) => parent === path20.join(selectedRoot, z) || parent === path20.join(physicalRoot, z));
     if (zone === void 0 || !kind.isDocument(name)) {
-      throw new Error(`--path is not a ${noun} document in the selected corpus`);
+      throw classedError("NOT-FOUND", `--path is not a ${noun} document in the selected corpus`);
     }
     const folder = path20.join(physicalRoot, zone);
     const folderEntry = await lstat(folder, { bigint: true });
     if (!folderEntry.isDirectory() || await realpath(parent) !== folder) {
-      throw new Error(`${noun} zone must be a regular directory inside the corpus`);
+      throw classedError("NOT-FOUND", `${noun} zone must be a regular directory inside the corpus`);
     }
     if (!(await readdir2(folder)).includes(name)) {
-      throw new Error(`--path does not name an exact ${noun} directory entry`);
+      throw classedError("NOT-FOUND", `--path does not name an exact ${noun} directory entry`);
     }
     const target = path20.join(folder, name);
     const before = await lstat(target, { bigint: true });
-    if (!before.isFile() || before.nlink !== 1n) throw new Error(`--path must name a regular, unlinked ${noun} file`);
-    if (before.size > BigInt(MAX_SPEC_SOURCE_BYTES)) throw new Error(`--path ${noun} exceeds the 4 MiB read limit`);
+    if (!before.isFile() || before.nlink !== 1n) throw classedError("RULE", `--path must name a regular, unlinked ${noun} file`);
+    if (before.size > BigInt(MAX_SPEC_SOURCE_BYTES)) throw classedError("RULE", `--path ${noun} exceeds the 4 MiB read limit`);
     const selected = async () => sameEntry2(rootEntry, await lstat(selectedRoot, { bigint: true })) && await realpath(selectedRoot) === physicalRoot && sameEntry2(folderEntry, await lstat(folder, { bigint: true })) && await realpath(parent) === folder;
     const flags = constants2.O_RDONLY | (constants2.O_NOFOLLOW ?? 0) | (constants2.O_NONBLOCK ?? 0);
     const fd = await open3(target, flags);
     let raw;
     try {
       if (!sameFile2(before, await fd.stat({ bigint: true })) || !await selected()) {
-        throw new Error(`${noun} changed while it was opened`);
+        throw classedError("STALE", `${noun} changed while it was opened`);
       }
       const bytes = Buffer.alloc(Number(before.size) + 1);
       let length = 0;
@@ -11460,7 +11534,7 @@ async function readSpecSourceLines(root, given, kind = SPEC_KIND) {
         length += bytesRead;
       }
       if (BigInt(length) !== before.size || !sameFile2(before, await fd.stat({ bigint: true })) || !sameFile2(before, await lstat(target, { bigint: true })) || !await selected()) {
-        throw new Error(`${noun} changed while it was read`);
+        throw classedError("STALE", `${noun} changed while it was read`);
       }
       raw = new TextDecoder2("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes.subarray(0, length));
     } finally {
@@ -11470,12 +11544,12 @@ async function readSpecSourceLines(root, given, kind = SPEC_KIND) {
     const lines = raw.split(/\r?\n/);
     if (raw === "" || raw.endsWith("\n")) lines.pop();
     if (lines.some((line) => NON_PRINTING.test(line.replace(/\t/g, "")))) {
-      throw new Error(`${noun} source contains unsafe control characters`);
+      throw classedError("RULE", `${noun} source contains unsafe control characters`);
     }
     return lines;
   } catch (error) {
     const code = error.code;
-    if (code === "ERR_ENCODING_INVALID_ENCODED_DATA") throw new Error(`${noun} source is not valid UTF-8`);
+    if (code === "ERR_ENCODING_INVALID_ENCODED_DATA") throw classedError("RULE", `${noun} source is not valid UTF-8`);
     if (typeof code === "string") throw new Error(`cannot read selected ${noun} (${code})`);
     throw error;
   }
@@ -11484,6 +11558,7 @@ var MAX_SPEC_SOURCE_BYTES, NON_PRINTING;
 var init_spec_read = __esm({
   "src/lib/pillar/spec-read.ts"() {
     init_gray_matter_nocache();
+    init_finish();
     init_kinds();
     MAX_SPEC_SOURCE_BYTES = 4 * 1024 * 1024;
     NON_PRINTING = /[\p{Cc}\p{Bidi_Control}]/u;
@@ -12137,16 +12212,18 @@ async function runPillarCli(kind, argv2) {
     console.log(versionLine());
     process.exit(0);
   }
-  const die = (msg, code) => {
+  const die = (msg, code, errorClass) => {
     console.error(`${tool}: ${msg}`);
-    process.exit(code);
+    return finish(code, errorClass);
   };
   const dieRefused = (refused) => {
     for (const r of refused) console.error(`${tool}: ${r}`);
-    process.exit(3);
+    return finish(3, "PARTIAL");
   };
+  const [errorClassAsked, options] = takeSwitch(argv2, "--error-class");
+  askForErrorClass(errorClassAsked);
   try {
-    let rest2 = argv2;
+    let rest2 = options;
     let designDirVal2;
     let limitVal2;
     [designDirVal2, rest2] = takeFlag(rest2, "--design-dir");
@@ -12240,7 +12317,8 @@ async function runPillarCli(kind, argv2) {
       if (kind.name !== "prrd") {
         return die(
           `${tool} has no \`init\`: a ${kind.label} corpus has no fixed document to create. \`${toolCommand("prrdgrep")} init\` creates the whole design/ tree, this corpus folder included.`,
-          2
+          2,
+          "USAGE"
         );
       }
       const unknownInit = positional.slice(0, markerAt).find((t) => t.startsWith("--"));
@@ -12255,7 +12333,7 @@ async function runPillarCli(kind, argv2) {
       } else if (designDirVal2) {
         initDesignDir = designDir2;
       } else if (found2.rule === "local-scope" || found2.rule === "local-walk-up") {
-        return die(`init: ${process.cwd()} is inside .claude/local \u2014 run init from the project (or pass --design-dir <project>/design)`, 2);
+        return die(`init: ${process.cwd()} is inside .claude/local \u2014 run init from the project (or pass --design-dir <project>/design)`, 2, "USAGE");
       } else if (found2.rule === "not-found" && found2.boundary !== null) {
         initDesignDir = path23.join(found2.boundary, DESIGN_DIRNAME);
       } else {
@@ -12278,7 +12356,7 @@ async function runPillarCli(kind, argv2) {
             }))
           }, (lines, inserted) => prrdFileStampEdits(kind, res.prrdPath, lines, [], upgradeIso, inserted));
         } catch (e) {
-          if (e instanceof PrrdNoFrontmatterError || e instanceof NumberRecordError) return die(e.message, 2);
+          if (e instanceof PrrdNoFrontmatterError || e instanceof NumberRecordError) return die(e.message, 2, "RULE");
           throw e;
         }
         console.log(`${outcome.padEnd(26)} ${res.prrdPath}`);
@@ -12310,7 +12388,7 @@ async function runPillarCli(kind, argv2) {
         }
         if (exitCode === 1) console.error(`${tool}: investigate the flagged tier with ${run2}; this result is not approval`);
       }
-      return process.exit(exitCode);
+      return finish(exitCode, exitCode !== 2 ? "ANSWER" : inputError === "stale-inputs" ? "STALE" : id === null ? "NOT-FOUND" : "FAILED");
     }
     if (found2.rule === "not-found" && !fs18.existsSync(root)) {
       console.error(`${tool}: no design/ found from ${process.cwd()} up to git toplevel ${found2.boundary}`);
@@ -12319,9 +12397,9 @@ async function runPillarCli(kind, argv2) {
       console.error(`${tool}: start ${process.cwd()} is under .claude/local (LOCAL scope); no walk-up to the project design/`);
     }
     if (found2.rule === "local-scope" && found2.boundary === null && (cmd2 === "edit" || cmd2 === "add" || cmd2 === "set" || cmd2 === "promote" || cmd2 === "demote")) {
-      process.exit(2);
+      finish(2, "NOT-FOUND");
     }
-    if (kind.name === "prrd" && !fs18.existsSync(root)) return die(noPrrdHint(root, found2.rule), 2);
+    if (kind.name === "prrd" && !fs18.existsSync(root)) return die(noPrrdHint(root, found2.rule), 2, "NOT-FOUND");
     assertCorpusRoot(root, kind);
     if (specSourcePath !== void 0) {
       if (porcelain2 || limitVal2 !== void 0 || userAuthority || json2) {
@@ -12348,8 +12426,8 @@ async function runPillarCli(kind, argv2) {
       case "validate": {
         const { documents, records, findings } = lintPillarCorpus(root, kind);
         if (documents === 0) {
-          if (kind.name === "prrd") return die(noPrrdHint(path23.join(root, PRRD_DOCUMENT_NAME), found2.rule), 2);
-          return die(`no ${kind.label} documents under ${root} \u2014 nothing was linted`, 2);
+          if (kind.name === "prrd") return die(noPrrdHint(path23.join(root, PRRD_DOCUMENT_NAME), found2.rule), 2, "NOT-FOUND");
+          return die(`no ${kind.label} documents under ${root} \u2014 nothing was linted`, 2, "NOT-FOUND");
         }
         for (const f of findings) {
           const where = `${path23.relative(root, f.filePath) || path23.basename(f.filePath)}:${f.line}`;
@@ -12357,7 +12435,7 @@ async function runPillarCli(kind, argv2) {
         }
         if (findings.length) {
           console.error(`${tool}: ${findings.length} finding(s) across ${documents} document(s)`);
-          return process.exit(1);
+          return finish(1, "ANSWER");
         }
         console.log(C2.g(`${tool}: ${documents} document(s), ${records} record(s) \u2014 clean`));
         return process.exit(0);
@@ -12379,7 +12457,8 @@ async function runPillarCli(kind, argv2) {
         if (kind.name !== "prrd") {
           return die(
             `${tool} has no \`add\`: a ${kind.label} id encodes a family the author chooses, so there is no next id to mint. Append with \`${run2} edit <id> --at-line N --expect <line> --replace <line + the new one>\``,
-            2
+            2,
+            "USAGE"
           );
         }
         const tier = positional[1];
@@ -12389,17 +12468,18 @@ async function runPillarCli(kind, argv2) {
         }
         if (!text2) throw new UsageError(`add needs the rule text \u2014 \`${run2} add ${tier} "<rule text>"\``);
         if (/[\r\n\u0000-\u001f]/.test(text2)) {
-          return die("the rule text must be ONE line \u2014 the PRRD is a flat bullet list and a newline would split the rule in two", 2);
+          return die("the rule text must be ONE line \u2014 the PRRD is a flat bullet list and a newline would split the rule in two", 2, "USAGE");
         }
         if (tier === "golden" && !userAuthority) {
           return die(
             `golden rules come from the USER \u2014 re-run with \`--user\` if you are the USER, or if the USER asked you to add this rule; a rule you derive on your own is silver: \`${run2} add silver "<rule text>"\`.`,
-            2
+            2,
+            "RULE"
           );
         }
         const docPath = path23.join(root, PRRD_DOCUMENT_NAME);
-        if (!fs18.existsSync(docPath)) return die(noPrrdHint(docPath, found2.rule), 2);
-        if (kind.source.mode !== "per-line") return die(`${kind.label} is not a per-line pillar`, 2);
+        if (!fs18.existsSync(docPath)) return die(noPrrdHint(docPath, found2.rule), 2, "NOT-FOUND");
+        if (kind.source.mode !== "per-line") return die(`${kind.label} is not a per-line pillar`, 2, "USAGE");
         const { declarationRe, idFromMatch } = kind.source;
         let newId = "";
         let newLine = "";
@@ -12478,7 +12558,7 @@ async function runPillarCli(kind, argv2) {
       // scripts on the exit code reads "no such rule" the same way on all three verbs.
       case "set": {
         if (kind.name !== "prrd") {
-          return die(`${tool} has no \`set\`: only a PRRD rule carries a metadata block`, 2);
+          return die(`${tool} has no \`set\`: only a PRRD rule carries a metadata block`, 2, "USAGE");
         }
         const setKey = positional[2];
         const setValue = positional[3];
@@ -12486,12 +12566,12 @@ async function runPillarCli(kind, argv2) {
           throw new UsageError(`set needs an id, a key and a value \u2014 \`${run2} set <id> <key> <value> [--no-bump] [--user]\``);
         }
         const rec = findRecord(root, kind, arg);
-        if (!rec) return die(`no ${kind.label} record ${JSON.stringify(arg)} under ${root}`, 1);
+        if (!rec) return die(`no ${kind.label} record ${JSON.stringify(arg)} under ${root}`, 1, "NOT-FOUND");
         const setId = kind.normalizeId(arg);
         if (kind.numberOf && kind.numberOf(setId) === setId) {
-          return die(`set needs the full rule id with its version, such as ${rec.id} (a bare number pins no version)`, 2);
+          return die(`set needs the full rule id with its version, such as ${rec.id} (a bare number pins no version)`, 2, "USAGE");
         }
-        if (isFenceRefusal(rec.parseError)) return die(rec.parseError, 2);
+        if (isFenceRefusal(rec.parseError)) return die(rec.parseError, 2, "RULE");
         let newLine;
         const iso = isoLocalNow();
         try {
@@ -12516,8 +12596,8 @@ async function runPillarCli(kind, argv2) {
       case "show": {
         if (!arg) throw new UsageError(`show needs an id \u2014 try \`${run2} list\``);
         const rec = findRecord(root, kind, arg);
-        if (!rec) return die(`no ${kind.label} record ${JSON.stringify(arg)} under ${root}`, 1);
-        if (isFenceRefusal(rec.parseError)) return die(rec.parseError, 2);
+        if (!rec) return die(`no ${kind.label} record ${JSON.stringify(arg)} under ${root}`, 1, "NOT-FOUND");
+        if (isFenceRefusal(rec.parseError)) return die(rec.parseError, 2, "RULE");
         if (json2) {
           printRulesJson([rec], 0, root, tool);
         } else if (porcelain2) {
@@ -12539,7 +12619,7 @@ async function runPillarCli(kind, argv2) {
         }
         if (all.length) printRecords(all, limit2, root, C2, tool, porcelain2);
         if (refused.length) return dieRefused(refused);
-        if (all.length === 0) return die(`no ${kind.label} records under ${root}`, 1);
+        if (all.length === 0) return die(`no ${kind.label} records under ${root}`, 1, "ANSWER");
         return process.exit(0);
       }
       default: {
@@ -12549,7 +12629,7 @@ async function runPillarCli(kind, argv2) {
         if (hits.length) printRecords(hits, limit2, root, C2, tool, porcelain2);
         if (refused.length) return dieRefused(refused);
         if (hits.length === 0) {
-          return die(`no ${kind.label} record matches ${JSON.stringify(pattern)}`, 1);
+          return die(`no ${kind.label} record matches ${JSON.stringify(pattern)}`, 1, "ANSWER");
         }
         return process.exit(0);
       }
@@ -12557,15 +12637,15 @@ async function runPillarCli(kind, argv2) {
   } catch (err) {
     if (err instanceof StaleDocumentError) {
       console.error(`STALE ${tool}: ${err.message}`);
-      process.exit(2);
+      return finish(2, "STALE");
     }
     if (err instanceof GuardedEditError) {
       console.error(`BLOCKED ${tool}: ${err.message}`);
-      process.exit(2);
+      return finish(2, err.errorClass);
     }
     console.error(`${tool}: could not run \u2014 ${err?.message ?? err}`);
     if (process.env.TRDD_DEBUG) console.error(err?.stack ?? "");
-    process.exit(2);
+    return finish(2, classOfError(err));
   }
 }
 async function runPillarEdit(kind, root, id, rawEdits, C2, tool, opts = {}) {
@@ -12595,11 +12675,11 @@ async function runPillarEdit(kind, root, id, rawEdits, C2, tool, opts = {}) {
   const rec = opts.path === void 0 ? findRecord(root, kind, id) : null;
   if (opts.path === void 0 && !rec) {
     console.error(`${tool}: no ${kind.label} record ${JSON.stringify(id)} under ${root}`);
-    return process.exit(1);
+    return finish(1, "NOT-FOUND");
   }
   if (rec && isFenceRefusal(rec.parseError)) {
     console.error(`${tool}: ${rec.parseError}`);
-    return process.exit(2);
+    return finish(2, "RULE");
   }
   const filePath = rec ? rec.filePath : documentAtPath(root, kind, opts.path);
   const edits = rawEdits.map((e, i) => {
@@ -12657,11 +12737,11 @@ async function runPillarEdit(kind, root, id, rawEdits, C2, tool, opts = {}) {
 }
 async function runPillarTierFlip(kind, root, verb, number, C2, tool, opts) {
   const target = verb === "promote" ? "golden" : "silver";
-  const refuse = (msg) => {
+  const refuse = (msg, errorClass = "RULE") => {
     console.error(`${tool}: ${msg}`);
-    return process.exit(2);
+    return finish(2, errorClass);
   };
-  if (kind.name !== "prrd") return refuse(`${verb} applies only to PRRD rules`);
+  if (kind.name !== "prrd") return refuse(`${verb} applies only to PRRD rules`, "USAGE");
   if (!opts.userAuthority) {
     return refuse(
       `${verb} touches a GOLDEN rule, and golden rules come from the USER \u2014 re-run with \`--user\` if you are the USER, or if the USER asked you to make this change; otherwise ask the USER.`
@@ -12669,7 +12749,7 @@ async function runPillarTierFlip(kind, root, verb, number, C2, tool, opts) {
   }
   if (!number) throw new UsageError(`${verb} needs a rule number \u2014 \`${toolCommand(tool)} ${verb} <number>\``);
   const rec = findRecord(root, kind, number);
-  if (!rec) return refuse(`no ${kind.label} rule ${JSON.stringify(number)} under ${root}`);
+  if (!rec) return refuse(`no ${kind.label} rule ${JSON.stringify(number)} under ${root}`, "NOT-FOUND");
   if (isFenceRefusal(rec.parseError)) return refuse(String(rec.parseError));
   if (target === "golden" === rec.id.startsWith("G")) {
     return refuse(`${rec.id} is already ${target.toUpperCase()} \u2014 nothing was changed`);
@@ -12689,7 +12769,8 @@ async function runPillarTierFlip(kind, root, verb, number, C2, tool, opts) {
       const m = declared === void 0 ? null : PRRD_DECLARATION_RE.exec(declared);
       if (!m || `${m[1]}${m[2]}` !== rec.id) {
         throw new GuardedEditError(
-          `${rec.id} is no longer declared on line ${at2 + 1} \u2014 the file changed since it was read; re-run \`${toolCommand(tool)} ${verb} ${number}\`. Nothing was changed.`
+          `${rec.id} is no longer declared on line ${at2 + 1} \u2014 the file changed since it was read; re-run \`${toolCommand(tool)} ${verb} ${number}\`. Nothing was changed.`,
+          "STALE"
         );
       }
       const spanEnd = recordSpanEnd(lines, fencedLineMask(lines), at2, (i) => PRRD_DECLARATION_RE.test(lines[i]));
@@ -12963,6 +13044,9 @@ ${C2.b(t)} \u2014 query and EDIT the ${kind.label} corpus (offline; no server)
   ${kind.name === "spec" || kind.name === "prrd" ? `${C2.c(`${cmd2} show --path <file>`)}   numbered source lines of the whole document, prose included (each line as number TAB text; no record ID needed)
   ` : ""}${C2.c(`${cmd2} <pattern>`)}            ranked search over id and text, all lines of a record included
 
+  ${C2.c("--error-class")}         on any verb: a refusal ends with one more line on stderr, error-class: <CLASS>,
+      where CLASS is ${ERROR_CLASSES.join(", ")}. The same with
+      THREEP_ERROR_CLASS=1. No match and findings (exit 1) are answers and print no class.
   ${C2.c("--porcelain")}           machine-readable: one record per line, TAB-separated
       fields, in this order (additive-only contract): path (absolute) \xB7 id \xB7
       line (empty when per-document) \xB7 zone. No prose on stdout; a capped
@@ -13104,6 +13188,7 @@ var init_cli = __esm({
     init_prrd_meta();
     init_store();
     init_gray_matter_nocache();
+    init_finish();
     init_edit();
     init_edit_guard();
     init_prrd_number_record();
@@ -13114,6 +13199,7 @@ var init_cli = __esm({
     init_fence_mask();
     expectBothMessage = (n) => `edit #${n} has both --expect and --expect-blank \u2014 they are rival comparands for one line (--expect-blank would win and skip the --expect compare-and-swap); pass exactly one`;
     UsageError = class extends Error {
+      errorClass = "USAGE";
     };
   }
 });
@@ -14251,7 +14337,7 @@ function createTrdd(designDir2, opts) {
   const unsafeBody = addsUnsafeText("", opts.body ?? "");
   if (unsafeBody) throw new Error(`the body holds ${unsafeBody}`);
   const author = (opts.author ?? "").trim();
-  if (!parseTrddIdentity(author)) throw new Error(`author must be an identity \u2014 ${TRDD_IDENTITY_FORMS} (got "${author.slice(0, 40)}")`);
+  if (!parseTrddIdentity(author)) throw classedError("AUTHOR", `author must be an identity \u2014 ${TRDD_IDENTITY_FORMS} (got "${author.slice(0, 40)}")`);
   const idShape = /^[A-Za-z0-9]{8}$/;
   for (const [field, val] of [["parent", opts.parent ? [opts.parent] : []], ["npt", opts.npt ?? []], ["eht", opts.eht ?? []]]) {
     for (const v of val) {
@@ -14271,7 +14357,7 @@ function createTrdd(designDir2, opts) {
   if (!Object.hasOwn(AUTHORITY_RANK, minApproval)) throw new Error(`min-approval-requirement must be one of: ${Object.keys(AUTHORITY_RANK).join(", ")}`);
   if (!Object.hasOwn(AUTHORITY_RANK, opts.authorAuthority)) throw new Error(`unknown author authority "${opts.authorAuthority}"; --authority expects a role: ${Object.keys(AUTHORITY_RANK).join(", ")}`);
   if (author !== "user" && (opts.authorAuthority === "user" || opts.authorAuthority === "maestro")) {
-    throw new Error("human mandate authority is incompatible with an agent author");
+    throw classedError("AUTHOR", "human mandate authority is incompatible with an agent author");
   }
   const authorRank = AUTHORITY_RANK[opts.authorAuthority];
   const isMandate = authorRank >= AUTHORITY_RANK[minApproval];
@@ -14300,7 +14386,7 @@ function createTrdd(designDir2, opts) {
       break;
     }
   }
-  if (!id) throw new Error("could not mint a collision-free id in 10 tries \u2014 check the RNG");
+  if (!id) throw classedError("FAILED", "could not mint a collision-free id in 10 tries \u2014 check the RNG");
   const { iso, stamp } = isoNow();
   const slugPart = trddSlugFromTitle(title);
   const derivedScope = scopeOfDesignDir(designDir2);
@@ -14335,7 +14421,7 @@ function createTrdd(designDir2, opts) {
   const projectId = scope === "project" ? readProjectId(designDir2) : null;
   const projectIdForCheck = projectId && "id" in projectId ? projectId.id : null;
   const authorMismatch = mainAgentProjectMismatch(author, projectIdForCheck);
-  if (authorMismatch) throw new Error(`author ${authorMismatch}`);
+  if (authorMismatch) throw classedError("AUTHOR", `author ${authorMismatch}`);
   if (scope !== "project") {
     lines.push(`scope: ${scope}`);
   } else if (projectId && "id" in projectId) {
@@ -14343,11 +14429,11 @@ function createTrdd(designDir2, opts) {
   }
   const assignee = (opts.assignee ?? (isMandate ? author : "")).trim();
   if (assignee && !parseTrddIdentity(assignee)) {
-    throw new Error(`assignee must be an identity \u2014 ${TRDD_IDENTITY_FORMS} (got "${assignee.slice(0, 40)}")`);
+    throw classedError("AUTHOR", `assignee must be an identity \u2014 ${TRDD_IDENTITY_FORMS} (got "${assignee.slice(0, 40)}")`);
   }
   if (assignee) {
     const assigneeMismatch = mainAgentProjectMismatch(assignee, projectIdForCheck);
-    if (assigneeMismatch) throw new Error(`assignee ${assigneeMismatch}`);
+    if (assigneeMismatch) throw classedError("AUTHOR", `assignee ${assigneeMismatch}`);
   }
   if (assignee) lines.push(`assignee: ${assignee}`);
   if (isMandate) {
@@ -14421,6 +14507,7 @@ var init_trdd_create = __esm({
     init_trdd_dependency_lookup();
     init_trdd_dependencies();
     init_user_design_root();
+    init_finish();
     init_gray_matter_nocache();
     init_trdd_project_id();
     ID_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
@@ -14444,10 +14531,13 @@ var init_trdd_archivable_states = __esm({
 // src/scripts/trddgrep.mjs
 import fs22 from "fs";
 import path27 from "path";
-import process2 from "process";
+import process3 from "process";
 import os8 from "os";
 var { makeStdioPipeSafe: makeStdioPipeSafe2 } = await Promise.resolve().then(() => (init_stdio(), stdio_exports));
 makeStdioPipeSafe2("trddgrep");
+var ending = await Promise.resolve().then(() => (init_finish(), finish_exports));
+var finish2 = ending.finish;
+var { askForErrorClass: askForErrorClass2, classOfError: classOfError2, classOfResult: classOfResult2, ERROR_CLASSES: ERROR_CLASSES2 } = ending;
 var { TRDD_ZONES: TRDD_ZONES2, parseTrddFile: parseTrddFile2, findTrddAcrossRoots: findTrddAcrossRoots2, assertDesignDir: assertDesignDir2, STATE_HEADING_SOURCE: STATE_HEADING_SOURCE2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
 var { parseFrontmatterUntyped: parseFrontmatterUntyped2 } = await Promise.resolve().then(() => (init_gray_matter_nocache(), gray_matter_nocache_exports));
 var { normalizeTrddRef: normalizeTrddRef2, comparePriority: comparePriority2, classifyBlockerRef: classifyBlockerRef2 } = await Promise.resolve().then(() => (init_trdd_graph(), trdd_graph_exports));
@@ -14457,21 +14547,21 @@ var { findDesignRoot: findDesignRoot2 } = await Promise.resolve().then(() => (in
 var { palette: palette2 } = await Promise.resolve().then(() => (init_cli(), cli_exports));
 var { toolCommand: toolCommand2 } = await Promise.resolve().then(() => (init_self_name(), self_name_exports));
 var run = toolCommand2("trddgrep");
-var C = palette2(Boolean(process2.stdout.isTTY) && !process2.env.NO_COLOR);
-process2.on("uncaughtException", (err) => {
+var C = palette2(Boolean(process3.stdout.isTTY) && !process3.env.NO_COLOR);
+process3.on("uncaughtException", (err) => {
   const stale = err?.name === "StaleDocumentError";
   console.error(`${stale ? "STALE " : ""}trddgrep: could not run \u2014 ${err?.message ?? err}`);
-  if (process2.env.TRDD_DEBUG) console.error(err?.stack ?? "");
-  process2.exit(2);
+  if (process3.env.TRDD_DEBUG) console.error(err?.stack ?? "");
+  finish2(2, classOfError2(err));
 });
-var rawArgv = process2.argv.slice(2);
+var rawArgv = process3.argv.slice(2);
 var versionArgAt = rawArgv.indexOf("--version");
 var beside = rawArgv.filter((_, i) => i !== versionArgAt);
 var versionOnly = versionArgAt >= 0 && (beside.length === 0 || beside.length === 1 && /^--design-dir=./.test(beside[0]) || beside.length === 2 && versionArgAt !== 1 && beside[0] === "--design-dir" && beside[1].length > 0 && !beside[1].startsWith("--"));
 if (versionOnly) {
   const { versionLine: versionLine2 } = await Promise.resolve().then(() => (init_plugin_version(), plugin_version_exports));
   console.log(versionLine2());
-  process2.exit(0);
+  process3.exit(0);
 }
 function optionsEnd2(list) {
   const i = list.indexOf("--");
@@ -14483,7 +14573,9 @@ function takeSwitch2(list, name) {
   return [true, [...list.slice(0, i), ...list.slice(i + 1)]];
 }
 var argLine = rawArgv[0] === "--" ? rawArgv.length > 1 ? [rawArgv[1], "--", ...rawArgv.slice(2)] : [] : rawArgv;
-var noIndexSwitch = takeSwitch2(argLine, "--no-index");
+var errorClassSwitch = takeSwitch2(argLine, "--error-class");
+askForErrorClass2(errorClassSwitch[0]);
+var noIndexSwitch = takeSwitch2(errorClassSwitch[1], "--no-index");
 var noIndex = noIndexSwitch[0];
 var rest = noIndexSwitch[1];
 function takeFlag2(list, name) {
@@ -14493,21 +14585,21 @@ function takeFlag2(list, name) {
   if (at2.length === 0) return [void 0, list];
   if (at2.length > 1) {
     console.error(`trddgrep: ${name} given twice`);
-    process2.exit(2);
+    finish2(2, "USAGE");
   }
   const i = at2[0];
   if (list[i] !== name) {
     const fromEq = list[i].slice(name.length + 1);
     if (fromEq === "") {
       console.error(`trddgrep: ${name} needs a value`);
-      process2.exit(2);
+      finish2(2, "USAGE");
     }
     return [fromEq, [...list.slice(0, i), ...list.slice(i + 1)]];
   }
   const value = list[i + 1];
   if (value === void 0 || value === "--") {
     console.error(`trddgrep: ${name} needs a value`);
-    process2.exit(2);
+    finish2(2, "USAGE");
   }
   return [value, [...list.slice(0, i), ...list.slice(i + 2)]];
 }
@@ -14518,7 +14610,7 @@ function parseVerbArgs(verb, tokens, { switches = [], valued = [], positionals, 
   const own = /* @__PURE__ */ new Set([...switches, ...valued]);
   const fail = (msg) => {
     console.error(`trddgrep: ${msg} \u2014 usage: ${usage}`);
-    process2.exit(2);
+    finish2(2, "USAGE");
   };
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
@@ -14574,7 +14666,7 @@ var designBodyFlag = designBodySwitch[0];
 var noDesignBodyFlag = noDesignBodySwitch[0];
 if (designBodyFlag && noDesignBodyFlag) {
   console.error("trddgrep: --design-body and --no-design-body are mutually exclusive \u2014 pass one");
-  process2.exit(2);
+  finish2(2, "USAGE");
 }
 var bodyScope = designBodyFlag ? "design" : noDesignBodyFlag ? "original" : "all";
 rest = noDesignBodySwitch[1];
@@ -14591,16 +14683,16 @@ function bodySlice(body) {
 var found = designDirVal ? { rule: "flag", designDir: "", boundary: null } : findDesignRoot2();
 var designDir = path27.resolve(designDirVal ?? found.designDir);
 if (found.rule === "walk-up") {
-  console.error(`trddgrep: corpus ${designDir} (found by walk-up from ${process2.cwd()})`);
+  console.error(`trddgrep: corpus ${designDir} (found by walk-up from ${process3.cwd()})`);
 }
 if (found.rule === "local-walk-up") {
-  console.error(`trddgrep: corpus ${designDir} (found by walk-up from ${process2.cwd()}, bounded at ${found.boundary})`);
+  console.error(`trddgrep: corpus ${designDir} (found by walk-up from ${process3.cwd()}, bounded at ${found.boundary})`);
 }
 var argv = rest;
 var argvOptions = argv.slice(0, optionsEnd2(argv));
 if (keyPhraseVal !== void 0 && argv.length > 0) {
   console.error(`trddgrep: --key-phrase is a search of its own; it takes no verb and no other word (got ${argv.join(" ")})`);
-  process2.exit(2);
+  finish2(2, "USAGE");
 }
 var cmd = keyPhraseVal !== void 0 ? "--key-phrase" : argv[0] ?? "board";
 var EDIT_FLAGS = /* @__PURE__ */ new Set(["--at-line", "--expect", "--replace", "--allow-empty-replace", "--expect-blank"]);
@@ -14608,7 +14700,7 @@ if (EDIT_FLAGS.has(cmd)) {
   console.error(
     `trddgrep: put the verb first \u2014 \`${run} edit <id> ${cmd} \u2026\`; the edit flags follow it.`
   );
-  process2.exit(2);
+  finish2(2, "USAGE");
 }
 var KNOWN_FLAGS = /* @__PURE__ */ new Set([
   "--strict",
@@ -14647,13 +14739,13 @@ var MUTATING_VERB_USAGE = /* @__PURE__ */ new Map([
 ]);
 if (MUTATING_VERB_USAGE.has(cmd) && (argv[1] === "--help" || argv[1] === "-h")) {
   console.log(`usage: ${MUTATING_VERB_USAGE.get(cmd)}`);
-  process2.exit(0);
+  process3.exit(0);
 }
 if (!STRICT_PARSE_VERBS.has(cmd)) {
   const unknownFlag = argvOptions.find((t) => t.startsWith("--") && !KNOWN_FLAGS.has(t));
   if (unknownFlag) {
     console.error(`trddgrep: could not run \u2014 unknown option ${unknownFlag} \u2014 see \`${run} help\``);
-    process2.exit(2);
+    finish2(2, "USAGE");
   }
 }
 var BODY_READING_VERBS = /* @__PURE__ */ new Set(["show"]);
@@ -14676,15 +14768,15 @@ if (bodyScope !== "all" && (CORPUS_VERBS.has(cmd) || MUTATING_VERB_USAGE.has(cmd
   console.error(
     `trddgrep: --${bodyScope === "design" ? "" : "no-"}design-body narrows which prose \`show\` and the ranked search read; it has no meaning on \`${cmd}\``
   );
-  process2.exit(2);
+  finish2(2, "USAGE");
 }
 if (json && cmd !== "show") {
   console.error(`trddgrep: --json is the \`show <id> --json\` output; it has no meaning on \`${cmd}\``);
-  process2.exit(2);
+  finish2(2, "USAGE");
 }
 if (json && (porcelain || bodyScope !== "all")) {
   console.error("trddgrep: show --json prints the whole card as one object \u2014 it cannot be combined with --porcelain, --design-body or --no-design-body");
-  process2.exit(2);
+  finish2(2, "USAGE");
 }
 var NO_POSITIONAL_VERBS = /* @__PURE__ */ new Map([
   ["lint", ["--strict"]],
@@ -14716,7 +14808,7 @@ if (!Number.isInteger(limit) || limit < 0) {
   console.error(
     `trddgrep: --limit takes a non-negative integer (0 = no limit), not ${JSON.stringify(limitVal)}`
   );
-  process2.exit(2);
+  finish2(2, "USAGE");
 }
 var capped = (list) => limit === 0 ? list : list.slice(0, limit);
 var droppedNote = (list, hint) => limit > 0 && list.length > limit ? `  ${C.y(`\u2026 +${list.length - limit} more not shown`)} ${C.d(hint)}` : null;
@@ -14727,21 +14819,21 @@ if (minSeverityVal !== void 0 || ruleVal !== void 0) {
   const severityRank = Object.fromEntries(SEVERITIES2.map((s, i) => [s, i]));
   if (minSeverityVal !== void 0 && !Object.hasOwn(severityRank, minSeverityVal)) {
     console.error(`trddgrep: --min-severity takes ${SEVERITIES2.join("|")}, not ${JSON.stringify(minSeverityVal)}`);
-    process2.exit(2);
+    finish2(2, "USAGE");
   }
   const minSeverityRank = minSeverityVal === void 0 ? 0 : severityRank[minSeverityVal];
   if (ruleVal !== void 0) {
     const entries2 = ruleVal.split(",").map((s) => s.trim());
     if (entries2.some((s) => s === "")) {
       console.error(`trddgrep: --rule takes a comma list of rule codes with no empty entry, not ${JSON.stringify(ruleVal)}`);
-      process2.exit(2);
+      finish2(2, "USAGE");
     }
     const unknown = entries2.filter((s) => !LINT_RULE_CODES2.has(s));
     if (unknown.length > 0) {
       console.error(
         `trddgrep: --rule: unknown rule code(s) ${unknown.join(", ")} \u2014 valid codes (LINT_RULE_CODES in lib/trdd-doctor.ts): ` + [...LINT_RULE_CODES2].sort().join(", ")
       );
-      process2.exit(2);
+      finish2(2, "USAGE");
     }
     ruleFilter = new Set(entries2);
   }
@@ -14754,17 +14846,17 @@ if (cmd === "help" || cmd === "--help" || cmd === "-h") {
     console.log(`${run} - query, CREATE, MOVE AND validate the TRDD corpus (offline; no server)`);
     console.log("Run this from inside a project with a design/ corpus for the full command reference,");
     console.log("or pass --design-dir <path>.");
-    process2.exit(0);
+    process3.exit(0);
   }
 }
 if (cmd !== "env" && found.rule === "not-found" && !fs22.existsSync(designDir)) {
-  console.error(`trddgrep: no design/ found from ${process2.cwd()} up to git toplevel ${found.boundary}`);
+  console.error(`trddgrep: no design/ found from ${process3.cwd()} up to git toplevel ${found.boundary}`);
 }
 if (cmd !== "env" && found.rule === "local-scope") {
-  console.error(`trddgrep: start ${process2.cwd()} is under .claude/local (LOCAL scope); no walk-up to the project design/`);
+  console.error(`trddgrep: start ${process3.cwd()} is under .claude/local (LOCAL scope); no walk-up to the project design/`);
 }
 if (found.rule === "local-scope" && found.boundary === null && (STRICT_PARSE_VERBS.has(cmd) || cmd === "fix" || cmd === "index-verify" && argvOptions.includes("--repair"))) {
-  process2.exit(2);
+  finish2(2, "NOT-FOUND");
 }
 var parsedTrddEdit = { edits: [], rest: [] };
 if (cmd === "edit") {
@@ -14789,7 +14881,7 @@ var vanished = [];
 function reportVanished() {
   if (!vanished.length) return;
   console.error(`trddgrep: ${vanished.length} file(s) vanished mid-scan and were skipped:`);
-  for (const f of vanished.slice(0, 5)) console.error(`  \xB7 ${path27.relative(process2.cwd(), f)}`);
+  for (const f of vanished.slice(0, 5)) console.error(`  \xB7 ${path27.relative(process3.cwd(), f)}`);
   if (vanished.length > 5) console.error(`  \u2026 and ${vanished.length - 5} more`);
 }
 var omitted = /* @__PURE__ */ new Map();
@@ -14806,11 +14898,11 @@ var oneLine2 = (s) => String(s).replace(/\s*\n\s*/g, " ").replace(UNPRINTABLE2, 
 var unparsedLine = (c, msg) => `trddgrep: ${c.id} omitted \u2014 frontmatter does not parse: ${oneLine2(path27.resolve(c.filePath))} \u2014 ${oneLine2(msg)}`;
 function exitPartial() {
   for (const c of omitted.values()) console.error(unparsedLine(c, c.parseError));
-  process2.exit(3);
+  finish2(3, "PARTIAL");
 }
 function exitUnparsed(c, msg) {
   console.error(unparsedLine(c, msg));
-  process2.exit(3);
+  finish2(3, "PARTIAL");
 }
 if (cmd === "fix") {
   const fx = parseVerbArgs("fix", argv.slice(1), {
@@ -14837,14 +14929,14 @@ if (cmd === "fix") {
       console.log(C.r(`
 no TRDD at path '${pathVal}'
 `));
-      process2.exit(1);
+      finish2(1, "NOT-FOUND");
     }
     target = allCards.find((c) => fs22.realpathSync.native(c.filePath) === resolved);
     if (!target) {
       console.log(C.r(`
 no TRDD at path '${pathVal}'
 `));
-      process2.exit(1);
+      finish2(1, "NOT-FOUND");
     }
   } else {
     const wantId = normalizeTrddRef2(fixId);
@@ -14853,14 +14945,14 @@ no TRDD at path '${pathVal}'
       console.log(C.r(`
 no TRDD with id '${fixId}' in either root
 `));
-      process2.exit(1);
+      finish2(1, "NOT-FOUND");
     }
   }
   const { unparsedCardRefusal: unparsedCardRefusal2, withDependencyLock: withDependencyLock2, withTrddLock: withTrddLock2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
   const unparsedFix = unparsedCardRefusal2(target, "fix");
   if (unparsedFix) {
     console.error(`trddgrep: ${unparsedFix}`);
-    process2.exit(2);
+    finish2(2, "RULE");
   }
   const before = lintCorpus2(designDir).findings.filter((f) => f.id === target.id);
   let fixRefused = null;
@@ -14870,18 +14962,18 @@ no TRDD with id '${fixId}' in either root
   const results = await withDependencyLock2(designDir, () => withTrddLock2(designDir, target.id, repair));
   if (fixRefused) {
     console.error(`trddgrep: could not run \u2014 fix refused, nothing written: ${target.id}, ${fixRefused}`);
-    process2.exit(2);
+    finish2(2, "RULE");
   }
   if (results.length === 0) {
     console.log(C.g(`nothing for \`fix\` to repair on ${target.id} \u2014 run \`${run} validate\``));
-    process2.exit(0);
+    process3.exit(0);
   }
   console.log(C.b(`
 ${dryRun ? "WOULD REPAIR" : "REPAIRED"} ${results.length} file(s):
 `));
   for (const r of results) {
     const badge = r.bumped ? C.y("  [updated: bumped]") : C.d("  [mechanical]");
-    console.log(`  ${C.b(r.id)}  ${C.d(path27.relative(process2.cwd(), r.filePath))}${badge}`);
+    console.log(`  ${C.b(r.id)}  ${C.d(path27.relative(process3.cwd(), r.filePath))}${badge}`);
     for (const c of r.changes) console.log(`      \u2022 ${c}`);
   }
   if (dryRun) {
@@ -14894,7 +14986,7 @@ lint(${target.id}) now: ${before.length} \u2014 the count after the repair is kn
 lint(${target.id}) before: ${before.length} \u2192 after: ${after.length}`));
     console.log(C.y("\nReview and commit."));
   }
-  process2.exit(0);
+  process3.exit(0);
 }
 var cards = [];
 var byId = /* @__PURE__ */ new Map();
@@ -14904,7 +14996,7 @@ function warnMissingSqliteOnce(err) {
     err
   );
   if (e?.code !== "sqlite-unavailable") return true;
-  const session = process2.env.CLAUDE_SESSION_ID || process2.env.CLAUDE_CODE_SESSION_ID;
+  const session = process3.env.CLAUDE_SESSION_ID || process3.env.CLAUDE_CODE_SESSION_ID;
   if (!session) return true;
   const dir = path27.join(os8.homedir(), ".claude", "3-pillars", "sqlite-warning");
   const stamp = path27.join(dir, session.replace(/[^A-Za-z0-9_.-]/g, "_"));
@@ -14974,7 +15066,7 @@ var need = (id) => {
     console.log(C.r(`
 no TRDD with id '${id}' in either root
 `));
-    process2.exit(1);
+    finish2(1, "NOT-FOUND");
   }
   return c;
 };
@@ -15050,7 +15142,7 @@ function printDependencyMoves(res) {
   if (res.dependencyMove) console.log(`${res.id}: column ${res.dependencyMove.from} -> ${res.dependencyMove.to}, as its depends-on says`);
   for (const d of res.released ?? []) {
     const what = d.moved ? `column ${d.moved.from} -> ${d.moved.to}` : "blocked-by updated";
-    console.log(`${d.id} depends on ${res.id}: ${what}  ${C.d(path27.relative(process2.cwd(), d.filePath))}`);
+    console.log(`${d.id} depends on ${res.id}: ${what}  ${C.d(path27.relative(process3.cwd(), d.filePath))}`);
   }
 }
 function textOf(id) {
@@ -15090,7 +15182,7 @@ switch (cmd) {
     const wanted = new Set(keyPhrases2(keyPhraseVal));
     if (bad || wanted.size === 0) {
       console.error(`trddgrep: could not run \u2014 ${bad ?? "--key-phrase needs a key phrase"}`);
-      process2.exit(2);
+      finish2(2, "USAGE");
     }
     const hits = cards.filter((c) => keep(c) && c.keyPhrases.some((p) => wanted.has(p))).map((c) => ({ c, bodyHits: 0 }));
     hits.sort((a, b) => Number(b.c.zone === "tasks") - Number(a.c.zone === "tasks"));
@@ -15099,7 +15191,7 @@ switch (cmd) {
 no TRDD has the key phrase ${[...wanted].join(" or ")}
 `));
       if (omitted.size) exitPartial();
-      process2.exit(1);
+      finish2(1, "ANSWER");
     }
     printHits(hits, `the key phrase ${[...wanted].join(" or ")}`);
     break;
@@ -15263,14 +15355,14 @@ READY \u2014 ${q.length} card(s), ranked by how much finishing them frees
         console.error(
           `trddgrep: ${c.id} has no design body \u2014 the file carries no ${DESIGN_DIVIDER} divider (plain \`show ${c.id}\`, with no flag, prints the whole body)`
         );
-        process2.exit(1);
+        finish2(1, "NOT-FOUND");
       }
     }
     if (json) {
       const t = parseTrddFile2(c.filePath, c.zone);
       if (!t) {
         console.error(`trddgrep: ${c.id} moved mid-command (a concurrent git mv) \u2014 re-run`);
-        process2.exit(2);
+        finish2(2, "STALE");
       }
       if (t.parseError) {
         exitUnparsed(c, t.parseError);
@@ -15287,7 +15379,7 @@ READY \u2014 ${q.length} card(s), ranked by how much finishing them frees
           err?.code !== "ENOENT"
         ) throw err;
         console.error(`trddgrep: ${c.id} moved mid-command (a concurrent git mv) \u2014 re-run`);
-        process2.exit(2);
+        finish2(2, "STALE");
       }
       let frontmatter;
       try {
@@ -15325,7 +15417,7 @@ READY \u2014 ${q.length} card(s), ranked by how much finishing them frees
     }
     console.log(`
 ${fmt(c)}`);
-    console.log(C.d(`  ${path27.relative(process2.cwd(), c.filePath)}`));
+    console.log(C.d(`  ${path27.relative(process3.cwd(), c.filePath)}`));
     const ob = openBlockers(c);
     if (ob.length) console.log(`  ${C.r("blocked by")} ${ob.join(", ")}   ${C.d("(" + run + " why " + c.id + ")")}`);
     const fresh = bodyScope === "all" ? parseTrddFile2(c.filePath, c.zone) : { body: (
@@ -15436,7 +15528,7 @@ ${n} open cards (design/tasks${filtered})
         console.error(
           `trddgrep: scanned 0 TRDDs under ${designDir} \u2014 refusing to certify a corpus it never read`
         );
-        process2.exit(2);
+        finish2(2, "NOT-FOUND");
       }
       const strict = argvOptions.includes("--strict");
       let shown = filterFindings(report.findings);
@@ -15447,7 +15539,7 @@ ${n} open cards (design/tasks${filtered})
         const cardIds = new Set(report.cardIds);
         if (!cardIds.has(cardId)) {
           console.error(`trddgrep: no TRDD with id '${lintId}' under ${designDir} \u2014 nothing to lint`);
-          process2.exit(2);
+          finish2(2, "NOT-FOUND");
         }
         const narrowed = findingsOfCard2(shown, cardIds, cardId);
         shown = narrowed.kept;
@@ -15458,13 +15550,13 @@ ${n} open cards (design/tasks${filtered})
       const shownWarnings = shown.length - shownErrors;
       if (cmd === "validate" || porcelain) {
         for (const f of shown) {
-          console.log([f.severity.toUpperCase(), f.rule, f.id, path27.relative(process2.cwd(), f.filePath), f.message].join("	"));
+          console.log([f.severity.toUpperCase(), f.rule, f.id, path27.relative(process3.cwd(), f.filePath), f.message].join("	"));
         }
-        process2.exit(shownErrors > 0 || strict && shownWarnings > 0 ? 1 : 0);
+        finish2(shownErrors > 0 || strict && shownWarnings > 0 ? 1 : 0, "ANSWER");
       }
       if (shown.length === 0) {
         console.log(C.g(`\u2713 ${lintId === void 0 ? `${scanned} TRDDs` : `TRDD ${normalizeTrddRef2(lintId)}`} \u2014 ${minSeverityVal || ruleFilter ? "no findings match the filter" : lintId === void 0 ? "corpus is clean" : "card is clean"}`));
-        process2.exit(0);
+        process3.exit(0);
       }
       const byRule = /* @__PURE__ */ new Map();
       for (const f of shown) {
@@ -15481,11 +15573,11 @@ ${scanned} scanned \xB7 ${C.r(`${shownErrors} error`)} \xB7 ${C.y(`${shownWarnin
         const perRule = limitVal === void 0 ? 6 : limit === 0 ? fs_.length : limit;
         const headMessage = fs_[0].message;
         console.log(`      ${C.d(headMessage)}`);
-        for (const f of fs_.slice(0, perRule)) console.log(`      \xB7 ${f.id.padEnd(9)} ${C.d(path27.relative(process2.cwd(), f.filePath))}${f.message === headMessage ? "" : `  ${C.d(f.message)}`}`);
+        for (const f of fs_.slice(0, perRule)) console.log(`      \xB7 ${f.id.padEnd(9)} ${C.d(path27.relative(process3.cwd(), f.filePath))}${f.message === headMessage ? "" : `  ${C.d(f.message)}`}`);
         if (fs_.length > perRule) console.log(C.d(`      \u2026 and ${fs_.length - perRule} more (--limit 0 shows all)`));
         console.log();
       }
-      process2.exit(shownErrors > 0 || strict && shownWarnings > 0 ? 1 : 0);
+      finish2(shownErrors > 0 || strict && shownWarnings > 0 ? 1 : 0, "ANSWER");
     }
     break;
   // ---- the INDEX's own health (TRDD-C4YJAUD9) ----
@@ -15507,11 +15599,11 @@ ${scanned} scanned \xB7 ${C.r(`${shownErrors} error`)} \xB7 ${C.y(`${shownWarnin
       const prune = argvOptions.includes("--prune");
       if (takeOver && !repair) {
         console.error(`${run}: usage: index-verify --repair --take-over-foreign (--take-over-foreign is only valid together with --repair)`);
-        process2.exit(2);
+        finish2(2, "USAGE");
       }
       if (all && repair) {
         console.error("trddgrep: --repair is per-corpus (it needs the corpus path); --all is detect-only");
-        process2.exit(2);
+        finish2(2, "USAGE");
       }
       if (prune) {
         try {
@@ -15537,7 +15629,7 @@ ${scanned} scanned \xB7 ${C.r(`${shownErrors} error`)} \xB7 ${C.y(`${shownWarnin
           err.message}` : `trddgrep: cannot load the index verifier \u2014 ${/** @type {Error} */
           err?.message ?? err}`
         );
-        process2.exit(2);
+        finish2(2, "FAILED");
       }
       const rank = { ok: 0, behind: 1, downgrade: 1, "foreign-builder": 1, damaged: 1, busy: 2, unreadable: 2 };
       const describe = (v2) => {
@@ -15578,7 +15670,7 @@ ${r.verdicts.length} index(es) under ${r.dir}
         if (r.recorded.length) console.log(C.y(`
   ${r.recorded.length} newly recorded in the heal ledger`));
         console.log();
-        process2.exit(worst);
+        finish2(worst, worst === 2 ? "FAILED" : "ANSWER");
       }
       const { indexFileFor: indexFileFor2 } = await Promise.resolve().then(() => (init_state_dir(), state_dir_exports));
       let file;
@@ -15587,7 +15679,7 @@ ${r.verdicts.length} index(es) under ${r.dir}
       } catch (err) {
         console.error(`trddgrep: ${/** @type {Error} */
         err?.message ?? err}`);
-        process2.exit(2);
+        finish2(2, "FAILED");
       }
       const fsm = await import("fs");
       if (!fsm.existsSync(file)) {
@@ -15606,7 +15698,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
         if (decision.warning) console.error(`trddgrep: ${decision.warning}`);
         if (decision.kind === "none") {
           console.error(`trddgrep: no index for this corpus (${decision.reason}); nothing to repair`);
-          process2.exit(2);
+          finish2(2, "FAILED");
         }
         const { openIndex: openIndex2 } = await Promise.resolve().then(() => (init_index_db(), index_db_exports));
         const { syncIndex: syncIndex2 } = await Promise.resolve().then(() => (init_index_build(), index_build_exports));
@@ -15622,7 +15714,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
             err?.fault?.code === "busy"
           ) {
             console.error(`${path27.basename(file)}: busy \u2014 another writer holds it; retry`);
-            process2.exit(2);
+            finish2(2, "FAILED");
           }
           if (
             /** @type {{ fault: import('../lib/pillar/index-db.ts').IndexFault }} */
@@ -15630,7 +15722,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
           ) {
             if (takeOver) {
               console.error(`${path27.basename(file)}: the index changed while it was being taken over (another process replaced or re-created it). Stop every other process that has this index open, then run the command again.`);
-              process2.exit(2);
+              finish2(2, "FAILED");
             }
             const { SCHEMA_DIGEST: SCHEMA_DIGEST2 } = await Promise.resolve().then(() => (init_index_db(), index_db_exports));
             const theirs = /digest (\d+)/.exec(
@@ -15640,7 +15732,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
             console.error(
               `${path27.basename(file)}: built by another trddgrep binary (stamp ${theirs}, ours ${SCHEMA_DIGEST2}). Stop every other process that has this index open, then run the command again with --repair --take-over-foreign to delete and rebuild it, or it can corrupt the rebuilt index`
             );
-            process2.exit(2);
+            finish2(2, "FAILED");
           }
           throw err;
         }
@@ -15667,7 +15759,8 @@ no index for this corpus yet \u2014 built on the first index-backed query
         console.log(C.d(`  repair with: ${run} index-verify --repair`));
       }
       console.log();
-      process2.exit(rank[v.state] ?? 2);
+      const code = rank[v.state] ?? 2;
+      finish2(code, code === 2 ? "FAILED" : "ANSWER");
     }
     break;
   // ---- AT LINE N REPLACE X WITH Y, the USER-specified transaction (TRDD-D7KVF4HQ).
@@ -15695,7 +15788,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
     const unchangedEditIndex = edits.findIndex((e) => e.expect !== void 0 && e.expect === e.replace);
     if (unchangedEditIndex !== -1) {
       console.error(`trddgrep: refusing a write that changes nothing \u2014 edit #${unchangedEditIndex + 1} has identical --expect and --replace`);
-      process2.exit(2);
+      finish2(2, "USAGE");
     }
     const [editId] = ev.positionals;
     const { updatedBumpEdits: updatedBumpEdits2, isoLocal: isoLocal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
@@ -15757,36 +15850,36 @@ no index for this corpus yet \u2014 built on the first index-backed query
         console.error(
           `trddgrep: unrecognised argument(s) on \`new\`: ${list.join(" ")} \u2014 see \`${run} help\``
         );
-        process2.exit(2);
+        finish2(2, "USAGE");
       }
       if (!title) {
         console.error(`trddgrep: \`new\` needs --title (and --task-type); see \`${run} help\``);
-        process2.exit(2);
+        finish2(2, "USAGE");
       }
       if (!taskType) {
         console.error("trddgrep: `new` needs --task-type (feature|bugfix|refactor|docs|infra|security|artifact|spike|audit)");
-        process2.exit(2);
+        finish2(2, "USAGE");
       }
       if (columnVal === "blocked") {
         console.error(
           'trddgrep: refusing to create \u2014 blocked is not a column to ask for: a TRDD is blocked while something it depends on is not completed. Name that with --depends-on "TRDD-<id>" and the TRDD is created blocked'
         );
-        process2.exit(2);
+        finish2(2, "RULE");
       }
       const skips = columnVal !== void 0 && !["proposal", "planned", "backburner"].includes(columnVal) && !(columnVal === "live_auditing" && taskType === "audit");
       if (skips && !(allowSkip && reason?.trim())) {
         console.error(
           `trddgrep: refusing to create \u2014 column ${columnVal} skips the entry columns. Create the card without --column and move it, or pass --allow-skip with --reason <why>`
         );
-        process2.exit(2);
+        finish2(2, "RULE");
       }
       if (reason !== void 0 && /[\r\n]/.test(reason)) {
         console.error("trddgrep: refusing to create \u2014 --reason must be one line");
-        process2.exit(2);
+        finish2(2, "USAGE");
       }
       if (!skips && (allowSkip || reason !== void 0)) {
         console.error("trddgrep: refusing to create \u2014 --allow-skip and --reason apply only with a --column past the entry columns");
-        process2.exit(2);
+        finish2(2, "USAGE");
       }
       const splitIds = (v) => (v ?? "").split(",").map((x) => x.trim()).filter(Boolean);
       const { resolveCliIdentity: resolveCliIdentity2, mainAgentProjectMismatch: mainAgentProjectMismatch2 } = await Promise.resolve().then(() => (init_trdd_identity(), trdd_identity_exports));
@@ -15796,12 +15889,12 @@ no index for this corpus yet \u2014 built on the first index-backed query
       const who = resolveCliIdentity2({ explicit: author, flag: "--author", projectId, fallbackProjectIds: corpusProjectNames2(designDir) });
       if (!who.ok) {
         console.error(`trddgrep: refusing to create \u2014 ${who.error}`);
-        process2.exit(2);
+        finish2(2, "AUTHOR");
       }
       const assigneeMismatch = assignee ? mainAgentProjectMismatch2(assignee, projectId, corpusProjectNames2(designDir)) : null;
       if (assigneeMismatch) {
         console.error(`trddgrep: refusing to create \u2014 --assignee ${assigneeMismatch}`);
-        process2.exit(2);
+        finish2(2, "AUTHOR");
       }
       let result;
       try {
@@ -15830,7 +15923,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
       } catch (err) {
         console.error(`trddgrep: refusing to create \u2014 ${/** @type {Error} */
         err?.message ?? err}`);
-        process2.exit(2);
+        finish2(2, classOfError2(err, "USAGE"));
       }
       if (skips && !["proposal", "planned", "backburner"].includes(result.column)) {
         try {
@@ -15845,7 +15938,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
           fs22.unlinkSync(result.file);
           console.error(`trddgrep: refusing to create \u2014 the override could not be recorded: ${/** @type {Error} */
           err?.message ?? err}`);
-          process2.exit(2);
+          finish2(2, "FAILED");
         }
       }
       const written = fs22.readFileSync(result.file, "utf-8");
@@ -15857,7 +15950,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
         fs22.unlinkSync(result.file);
         console.error(`trddgrep: refusing to leave an invalid TRDD \u2014 created and REMOVED ${result.file}:`);
         for (const v of violations) console.error(`  \u2022 ${v}`);
-        process2.exit(2);
+        finish2(2, "RULE");
       }
       if (derivedKind) {
         const { listDerived: listDerived2, isoLocal: isoLocal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
@@ -15881,19 +15974,19 @@ no index for this corpus yet \u2014 built on the first index-backed query
         if (!res.ok) {
           fs22.unlinkSync(result.file);
           console.error(`trddgrep: refusing to create \u2014 its parent could not list it: ${res.error}`);
-          process2.exit(2);
+          finish2(2, classOfResult2(res));
         }
         console.log(`${res.id} lists it in derived-trdds and ${derivedKind}`);
         printDependencyMoves(res);
       }
-      console.log(C.g(`created ${C.b(result.id)}  ${path27.relative(process2.cwd(), result.file)}`));
+      console.log(C.g(`created ${C.b(result.id)}  ${path27.relative(process3.cwd(), result.file)}`));
       console.log(C.d(`  zone=${result.zone}  column=${result.column}`));
       if (result.warning) console.error(C.y(`trddgrep: ${result.warning}`));
       const { isLocalScopeName: isLocalScopeName2 } = await Promise.resolve().then(() => (init_kinds(), kinds_exports));
       console.log(
-        isLocalScopeName2(result.file) ? C.d("  LOCAL scope: gitignored by name (**/design/**/*_localscope.md), not for git add") : C.y(`  git add ${path27.relative(process2.cwd(), result.file)} && git commit`)
+        isLocalScopeName2(result.file) ? C.d("  LOCAL scope: gitignored by name (**/design/**/*_localscope.md), not for git add") : C.y(`  git add ${path27.relative(process3.cwd(), result.file)} && git commit`)
       );
-      process2.exit(0);
+      process3.exit(0);
     }
     break;
   // ---- SET one frontmatter field. The verb that removes the LINE NUMBER from a field edit.
@@ -15920,27 +16013,27 @@ no index for this corpus yet \u2014 built on the first index-backed query
         const { readProjectId: readProjectId2 } = await Promise.resolve().then(() => (init_trdd_create(), trdd_create_exports));
         if (!parseTrddIdentity2(value)) {
           console.error(`trddgrep: refusing to set ${field} \u2014 ${JSON.stringify(value)} is not an identity \u2014 use ${TRDD_IDENTITY_FORMS2}`);
-          process2.exit(2);
+          finish2(2, "AUTHOR");
         }
         const pid = readProjectId2(designDir);
         const { corpusProjectNames: corpusProjectNames2 } = await Promise.resolve().then(() => (init_prrd_init(), prrd_init_exports));
         const mismatch = mainAgentProjectMismatch2(value, "id" in pid ? pid.id : null, corpusProjectNames2(designDir));
         if (mismatch) {
           console.error(`trddgrep: refusing to set ${field} \u2014 ${mismatch}`);
-          process2.exit(2);
+          finish2(2, "AUTHOR");
         }
       }
       const { setTrddField: setTrddField2, isoLocal: isoLocal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
       const res = await setTrddField2(designDir, setId, field, value, { iso: isoLocal2().iso, bump: !noBump });
       if (!res.ok) {
         console.error(`trddgrep: ${res.error}`);
-        process2.exit(res.status === 404 ? 1 : 2);
+        finish2(res.status === 404 ? 1 : 2, classOfResult2(res));
       }
       console.log(C.g(`${C.b(res.id)}  ${field}: ${value}`));
-      console.log(C.d(`  ${path27.relative(process2.cwd(), res.filePath)}${noBump ? "  (mechanical \u2014 updated: untouched)" : ""}`));
+      console.log(C.d(`  ${path27.relative(process3.cwd(), res.filePath)}${noBump ? "  (mechanical \u2014 updated: untouched)" : ""}`));
       if (res.stagedRename) console.log(`staged rename: ${res.stagedRename.from} -> ${res.stagedRename.to}`);
       printDependencyMoves(res);
-      process2.exit(0);
+      process3.exit(0);
     }
     break;
   // ---- APPEND to a named `## ` section, and TICK an acceptance box by ORDINAL.
@@ -15965,13 +16058,13 @@ no index for this corpus yet \u2014 built on the first index-backed query
       const res = await appendTrddSection2(designDir, aId, heading, text2, { iso: isoLocal2().iso, bump: !aNoBump, create: aCreate });
       if (!res.ok) {
         console.error(`trddgrep: ${res.error}`);
-        process2.exit(res.status === 404 ? 1 : 2);
+        finish2(res.status === 404 ? 1 : 2, classOfResult2(res));
       }
       const marker = heading.startsWith("## ") ? heading : `## ${heading}`;
       console.log(C.g(`${C.b(res.id)}  ${res.created ? "created" : "appended to existing"} ${marker}`));
-      console.log(C.d(`  ${path27.relative(process2.cwd(), res.filePath)}`));
+      console.log(C.d(`  ${path27.relative(process3.cwd(), res.filePath)}`));
       if (!/^##\s+approval log/i.test(marker)) askForDependencies(res.id);
-      process2.exit(0);
+      process3.exit(0);
     }
     break;
   case "check-box":
@@ -15986,7 +16079,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
       const ordinal = Number(bOrdinal);
       if (!Number.isInteger(ordinal) || ordinal < 1) {
         console.error(`trddgrep: \`check-box\` needs an id and a 1-based box number \u2014 \`${run} check-box <id> 3 [--uncheck]\``);
-        process2.exit(2);
+        finish2(2, "USAGE");
       }
       const uncheck = cb.switches.has("--uncheck");
       const bNoBump = cb.switches.has("--no-bump");
@@ -15994,11 +16087,11 @@ no index for this corpus yet \u2014 built on the first index-backed query
       const res = await checkTrddBox2(designDir, bId, ordinal, { iso: isoLocal2().iso, check: !uncheck, bump: !bNoBump });
       if (!res.ok) {
         console.error(`trddgrep: ${res.error}`);
-        process2.exit(res.status === 404 && /TRDD not found/.test(res.error ?? "") ? 1 : 2);
+        finish2(res.status === 404 && /TRDD not found/.test(res.error ?? "") ? 1 : 2, classOfResult2(res));
       }
       console.log(C.g(`${C.b(res.id)}  box ${ordinal} \u2192 [${uncheck ? " " : "x"}]`));
-      console.log(C.d(`  ${path27.relative(process2.cwd(), res.filePath)}`));
-      process2.exit(0);
+      console.log(C.d(`  ${path27.relative(process3.cwd(), res.filePath)}`));
+      process3.exit(0);
     }
     break;
   // ---- MOVE. The column edit AND the zone `git mv`, as ONE operation.
@@ -16033,16 +16126,16 @@ no index for this corpus yet \u2014 built on the first index-backed query
       const card = findTrdd2(designDir, mvId);
       if (!card) {
         console.error(`trddgrep: no TRDD ${JSON.stringify(mvId)} under ${designDir}`);
-        process2.exit(1);
+        finish2(1, "NOT-FOUND");
       }
       const unparsedMove = unparsedCardRefusal2(card, "move");
       if (unparsedMove) {
         console.error(`trddgrep: ${unparsedMove}`);
-        process2.exit(2);
+        finish2(2, "RULE");
       }
       if (!VALID_COLUMNS2.includes(targetColumn)) {
         console.error(`trddgrep: ${JSON.stringify(targetColumn)} is not a ratified column \u2014 one of: ${VALID_COLUMNS2.join(" ")}`);
-        process2.exit(2);
+        finish2(2, "USAGE");
       }
       const { iso } = isoLocal2();
       const { resolveCliIdentity: resolveCliIdentity2 } = await Promise.resolve().then(() => (init_trdd_identity(), trdd_identity_exports));
@@ -16053,7 +16146,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
         const r = resolveCliIdentity2({ explicit: approver, flag: "--approver", projectId: "id" in pid ? pid.id : null, fallbackProjectIds: corpusProjectNames2(designDir) });
         if (!r.ok) {
           console.error(`trddgrep: refusing to move \u2014 ${r.error}`);
-          process2.exit(2);
+          finish2(2, "AUTHOR");
         }
         return r.identity;
       };
@@ -16063,7 +16156,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
       const want = expectedZone2(targetColumn, card.frontmatter ?? {}) ?? "tasks";
       if (noStage && want !== "archived") {
         console.error("trddgrep: --no-stage applies only to moves into archived/");
-        process2.exit(2);
+        finish2(2, "USAGE");
       }
       let res;
       if (want === "archived") {
@@ -16082,13 +16175,13 @@ no index for this corpus yet \u2014 built on the first index-backed query
       } else if (targetColumn === "proposal") {
         if (card.zone !== "proposals") {
           console.error(`trddgrep: moving a card BACK to column 'proposal' is not a supported transition \u2014 a card that left proposals/ was approved, and un-approving it is a governance decision, not a move`);
-          process2.exit(2);
+          finish2(2, "RULE");
         }
         res = await advanceColumn2(designDir, card.id, targetColumn, { iso, note: reason, approver: who, clearBlocker, allowSkip, approval: namedApprover ? { judge: namedApprover } : void 0 });
       } else if (card.zone === "proposals") {
         if (targetColumn !== "planned") {
           console.error(`trddgrep: ${card.id} is a proposal \u2014 approve it first with \`${run} move ${card.id} planned\`, then advance it to ${targetColumn}`);
-          process2.exit(2);
+          finish2(2, "RULE");
         }
         res = await promoteTrdd2(designDir, card.id, { approver: (
           /** @type {string} */
@@ -16099,16 +16192,16 @@ no index for this corpus yet \u2014 built on the first index-backed query
       }
       if (!res.ok) {
         console.error(`trddgrep: ${res.error}`);
-        process2.exit(res.status === 404 ? 1 : 2);
+        finish2(res.status === 404 ? 1 : 2, classOfResult2(res));
       }
       const moved = res.from && res.to && res.from !== res.to;
       console.log(C.g(`${C.b(res.id)} \u2192 column ${res.column}${moved ? `  (design/${res.from}/ \u2192 design/${res.to}/)` : ""}`));
-      console.log(C.d(`  ${path27.relative(process2.cwd(), res.filePath)}`));
+      console.log(C.d(`  ${path27.relative(process3.cwd(), res.filePath)}`));
       if (moved && res.tracked) console.log(C.y("  the rename is STAGED \u2014 commit it with the content in one commit"));
       printDependencyMoves(res);
       if (res.cleanupWarning) console.error(`trddgrep: ${res.cleanupWarning}`);
       if (noStage) console.log(C.d("  Git index unchanged. Review both paths before staging by name."));
-      process2.exit(0);
+      process3.exit(0);
     }
     break;
   // ---- ARCHIVE. A dedicated verb for the terminal move `move` already performs when the
@@ -16142,14 +16235,14 @@ no index for this corpus yet \u2014 built on the first index-backed query
       const { TRDD_ZONES: TRDD_ZONES3, trddIdFromFilename: trddIdFromFilename2, TRDD_KIND: TRDD_KIND2 } = await Promise.resolve().then(() => (init_kinds(), kinds_exports));
       const { listTrddFiles: listTrddFiles2, isoLocal: isoLocal2, archiveTrdd: archiveTrdd2, findTrdd: findTrdd2, unparsedCardRefusal: unparsedCardRefusal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
       let id;
-      const asPath = path27.resolve(process2.cwd(), target);
+      const asPath = path27.resolve(process3.cwd(), target);
       if (fs22.existsSync(asPath) && fs22.statSync(asPath).isFile()) {
         let resolved;
         try {
           resolved = fs22.realpathSync.native(asPath);
         } catch {
           console.error(`trddgrep: could not resolve path '${target}'`);
-          process2.exit(2);
+          finish2(2, "FAILED");
         }
         const corpusReal = fs22.realpathSync.native(designDir);
         const rel = path27.relative(corpusReal, resolved);
@@ -16157,12 +16250,12 @@ no index for this corpus yet \u2014 built on the first index-backed query
         if (rel.startsWith("..") || path27.isAbsolute(rel) || !/** @type {readonly string[]} */
         TRDD_ZONES3.includes(zoneDir)) {
           console.error(`trddgrep: '${target}' is not inside ${designDir}/{${TRDD_ZONES3.join(",")}} \u2014 refusing to archive a path outside the corpus`);
-          process2.exit(2);
+          finish2(2, "USAGE");
         }
         const fromName = trddIdFromFilename2(path27.basename(resolved));
         if (!fromName) {
           console.error(`trddgrep: '${target}' is not a TRDD file`);
-          process2.exit(2);
+          finish2(2, "USAGE");
         }
         id = fromName;
       } else {
@@ -16177,16 +16270,16 @@ no index for this corpus yet \u2014 built on the first index-backed query
       }
       if (matches.length > 1) {
         console.error(`trddgrep: more than one file carries id ${want} \u2014 refusing to archive (irreversible, never picks one): ${matches.join(", ")}`);
-        process2.exit(2);
+        finish2(2, "RULE");
       }
       if (matches.length === 0) {
         console.error(`trddgrep: no TRDD ${JSON.stringify(target)} under ${designDir}`);
-        process2.exit(1);
+        finish2(1, "NOT-FOUND");
       }
       const unparsedArchive = unparsedCardRefusal2(findTrdd2(designDir, id), "archive");
       if (unparsedArchive) {
         console.error(`trddgrep: ${unparsedArchive}`);
-        process2.exit(2);
+        finish2(2, "RULE");
       }
       const { iso } = isoLocal2();
       const { resolveCliIdentity: resolveCliIdentity2 } = await Promise.resolve().then(() => (init_trdd_identity(), trdd_identity_exports));
@@ -16196,13 +16289,13 @@ no index for this corpus yet \u2014 built on the first index-backed query
       const asStateNorm = asState === void 0 ? void 0 : asState.toLowerCase();
       if (asStateNorm !== void 0 && !ARCHIVABLE_STATES2.has(asStateNorm)) {
         console.error(`trddgrep: --as must be one of ${[...ARCHIVABLE_STATES2].join(" | ")} (got '${asState}'). To archive a failed card, omit --as \u2014 it is archived as-is, keeping 'failed' (definitive).`);
-        process2.exit(2);
+        finish2(2, "USAGE");
       }
       const pid = readProjectId2(designDir);
       const who = resolveCliIdentity2({ explicit: approver, flag: "--approver", projectId: "id" in pid ? pid.id : null, fallbackProjectIds: corpusProjectNames2(designDir) });
       if (!who.ok) {
         console.error(`trddgrep: refusing to archive \u2014 ${who.error}`);
-        process2.exit(2);
+        finish2(2, "AUTHOR");
       }
       const outcome = await archiveTrdd2(designDir, id, { approver: who.identity, state: (
         /** @type {import('../lib/trdd-store.ts').ArchiveState | undefined} */
@@ -16210,13 +16303,13 @@ no index for this corpus yet \u2014 built on the first index-backed query
       ), reason, supersededBy, iso, clearBlocker, allowSkip, worktreeOnly: noStage ? "archive" : void 0 });
       if (!outcome.ok) {
         console.error(`trddgrep: ${outcome.error}`);
-        process2.exit(outcome.status === 404 ? 1 : 2);
+        finish2(outcome.status === 404 ? 1 : 2, classOfResult2(outcome));
       }
       console.log(C.g(`${C.b(outcome.id)}  archived (design/${outcome.from}/ \u2192 design/${outcome.to}/)  column: ${outcome.column}`));
-      console.log(C.d(`  ${path27.relative(process2.cwd(), outcome.filePath)}`));
+      console.log(C.d(`  ${path27.relative(process3.cwd(), outcome.filePath)}`));
       if (outcome.cleanupWarning) console.error(`trddgrep: ${outcome.cleanupWarning}`);
       if (noStage) console.log(C.d("  Git index unchanged. Review both paths before staging by name."));
-      process2.exit(0);
+      process3.exit(0);
     }
     break;
   // ---- which corpus am I, and why. The corpus is resolved from the flag, the cwd walk-up
@@ -16251,7 +16344,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
       }
       const newWho = resolveCliIdentity2({ flag: "--author", projectId: envProjectId, fallbackProjectIds: corpusProjectNames2(designDir) });
       console.log(!envCorpus ? "new_author=none (no TRDD corpus here, new would refuse)" : newWho.ok ? `new_author=${newWho.identity} (from ${envProjectId ? "PRRD project-id" : "project folder name"})` : "new_author=none (pass --author)");
-      process2.exit(0);
+      process3.exit(0);
     }
     break;
   case "help":
@@ -16299,6 +16392,9 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.d("  \u2026 --min-severity warn|error and --rule CODE[,CODE\u2026] narrow what is SHOWN; exit")}
   ${C.d("    reflects the shown set, so a filter matching nothing exits 0")}
 
+  ${C.c("--error-class")}             on any verb: a refusal ends with one more line on stderr, error-class: <CLASS>
+  ${C.d(`    CLASS is ${ERROR_CLASSES2.join(", ")}. The same with THREEP_ERROR_CLASS=1.`)}
+  ${C.d("    No match and findings (exit 1) are answers and print no class.")}
   ${C.c("--porcelain")}               machine-readable show, search and the bare board: one record per
   ${C.d("    line, TAB-separated, in this order (additive-only contract): path (absolute)")}
   ${C.d("    \xB7 id \xB7 column \xB7 zone \xB7 title (last \u2014 a rogue tab in it cannot shift fields).")}
@@ -16435,7 +16531,7 @@ Repair of the mechanically-derivable findings: ${C.c(FIX_USAGE)}
     const strayFlag = argvOptions.find((t) => t.startsWith("--"));
     if (strayFlag) {
       console.error(`trddgrep: could not run \u2014 unknown option ${strayFlag} \u2014 see \`${run} help\``);
-      process2.exit(2);
+      finish2(2, "USAGE");
     }
     const pattern = [...argv.slice(0, optionsEnd2(argv)), ...argv.slice(optionsEnd2(argv) + 1)].join(" ");
     let rx, rxAll;
@@ -16445,7 +16541,7 @@ Repair of the mechanically-derivable findings: ${C.c(FIX_USAGE)}
     } catch (err) {
       console.error(`trddgrep: could not run \u2014 invalid search pattern: ${/** @type {Error} */
       err?.message ?? err}`);
-      process2.exit(2);
+      finish2(2, "USAGE");
     }
     const hits = [];
     for (const [c, fullBody] of walkCards2(designDir, vanished)) {
@@ -16472,7 +16568,7 @@ Repair of the mechanically-derivable findings: ${C.c(FIX_USAGE)}
 no TRDD matches /${pattern}/i
 ${phraseHint}`));
       if (omitted.size) exitPartial();
-      process2.exit(1);
+      finish2(1, "ANSWER");
     }
     printHits(hits, `/${pattern}/i`);
   }

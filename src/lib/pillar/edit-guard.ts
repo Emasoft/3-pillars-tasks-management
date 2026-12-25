@@ -53,9 +53,11 @@ type WholeDoc = { prevText: string; nextText: string }
 
 /** A refused pillar edit — the CLIs print it as `BLOCKED <tool>: …` and exit 2. */
 export class GuardedEditError extends Error {
-  constructor(message: string) {
+  readonly errorClass: 'RULE' | 'STALE'
+  constructor(message: string, errorClass: 'RULE' | 'STALE' = 'RULE') {
     super(message)
     this.name = 'GuardedEditError'
+    this.errorClass = errorClass
   }
 }
 

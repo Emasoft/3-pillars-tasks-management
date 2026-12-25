@@ -51,6 +51,11 @@ import os from 'os'
 // reader that hangs up (`| head -1`) ends the run with exit 141, no stack trace. Why, measured: lib/pillar/stdio.ts (TRDD-8WYTUN2F).
 const { makeStdioPipeSafe } = await import('../lib/pillar/stdio.ts')
 makeStdioPipeSafe('trddgrep')
+// Every end that is not a success goes through `finish`, which names its class (TRDD-6J0BA0JS).
+const ending = await import('../lib/pillar/finish.ts')
+/** @type {typeof ending.finish} */
+const finish = ending.finish
+const { askForErrorClass, classOfError, classOfResult, ERROR_CLASSES } = ending
 const { TRDD_ZONES, parseTrddFile, findTrddAcrossRoots, assertDesignDir, STATE_HEADING_SOURCE } = await import('../lib/trdd-store.ts')
 const { parseFrontmatterUntyped } = await import('../lib/gray-matter-nocache.ts')
 const { normalizeTrddRef, comparePriority, classifyBlockerRef } = await import('../lib/trdd-graph.ts')
@@ -86,7 +91,7 @@ process.on('uncaughtException', (err) => {
   const stale = err?.name === 'StaleDocumentError'
   console.error(`${stale ? 'STALE ' : ''}trddgrep: could not run — ${err?.message ?? err}`)
   if (process.env.TRDD_DEBUG) console.error(err?.stack ?? '')
-  process.exit(2)
+  finish(2, classOfError(err))
 })
 
 // Value flags are STRIPPED before `cmd` and the positionals are read, so a flag may sit anywhere in
@@ -139,7 +144,10 @@ function takeSwitch(list, name) {
 // positional, the verb included. Re-anchored behind that verb so ONE rule serves both spellings.
 const argLine = rawArgv[0] === "--" ? (rawArgv.length > 1 ? [rawArgv[1], "--", ...rawArgv.slice(2)] : []) : rawArgv
 
-const noIndexSwitch = takeSwitch(argLine, "--no-index")
+// FIRST of all options, so that a refusal of any other one is classed too.
+const errorClassSwitch = takeSwitch(argLine, "--error-class")
+askForErrorClass(errorClassSwitch[0])
+const noIndexSwitch = takeSwitch(errorClassSwitch[1], "--no-index")
 const noIndex = noIndexSwitch[0]
 let rest = noIndexSwitch[1]
 
@@ -167,21 +175,21 @@ function takeFlag(list, name) {
   // `--limit 5 --limit=6` is the same flag given twice (TRDD-5XA4KO31).
   if (at.length > 1) {
     console.error(`trddgrep: ${name} given twice`)
-    process.exit(2)
+    finish(2, 'USAGE')
   }
   const i = at[0]
   if (list[i] !== name) {
     const fromEq = list[i].slice(name.length + 1)
     if (fromEq === "") {
       console.error(`trddgrep: ${name} needs a value`)
-      process.exit(2)
+      finish(2, 'USAGE')
     }
     return [fromEq, [...list.slice(0, i), ...list.slice(i + 1)]]
   }
   const value = list[i + 1]
   if (value === undefined || value === "--") {
     console.error(`trddgrep: ${name} needs a value`)
-    process.exit(2)
+    finish(2, 'USAGE')
   }
   return [value, [...list.slice(0, i), ...list.slice(i + 2)]]
 }
@@ -225,7 +233,7 @@ function parseVerbArgs(verb, tokens, { switches = [], valued = [], positionals, 
   /** @param {string} msg */
   const fail = (msg) => {
     console.error(`trddgrep: ${msg} — usage: ${usage}`)
-    process.exit(2)
+    finish(2, 'USAGE')
   }
   // POSIX end of options (TRDD-5XA4KO31): the first marker drops out and every token after it is a
   // POSITIONAL, even one spelled `-x` or `--foo` — a second marker included. The COUNT checks below still run,
@@ -319,7 +327,7 @@ const noDesignBodyFlag = noDesignBodySwitch[0]
 // a verdict (the `--min-severity` defect this file already carries the scar of).
 if (designBodyFlag && noDesignBodyFlag) {
   console.error('trddgrep: --design-body and --no-design-body are mutually exclusive — pass one')
-  process.exit(2)
+  finish(2, 'USAGE')
 }
 const bodyScope = designBodyFlag ? 'design' : noDesignBodyFlag ? 'original' : 'all'
 rest = noDesignBodySwitch[1]
@@ -375,7 +383,7 @@ const argv = rest
 const argvOptions = argv.slice(0, optionsEnd(argv))
 if (keyPhraseVal !== undefined && argv.length > 0) {
   console.error(`trddgrep: --key-phrase is a search of its own; it takes no verb and no other word (got ${argv.join(' ')})`)
-  process.exit(2)
+  finish(2, 'USAGE')
 }
 const cmd = keyPhraseVal !== undefined ? '--key-phrase' : (argv[0] ?? 'board')
 // No `arg = argv[1]`: each verb reads its positionals through parseVerbArgs (TRDD-WADR21A3).
@@ -397,7 +405,7 @@ if (EDIT_FLAGS.has(cmd)) {
   console.error(
     `trddgrep: put the verb first — \`${run} edit <id> ${cmd} …\`; the edit flags follow it.`,
   )
-  process.exit(2)
+  finish(2, 'USAGE')
 }
 
 // An UNKNOWN OPTION is a could-not-run (2), never a silently-ignored token.
@@ -470,7 +478,7 @@ if (!STRICT_PARSE_VERBS.has(cmd)) {
   const unknownFlag = argvOptions.find((t) => t.startsWith('--') && !KNOWN_FLAGS.has(t))
   if (unknownFlag) {
     console.error(`trddgrep: could not run — unknown option ${unknownFlag} — see \`${run} help\``)
-    process.exit(2)
+    finish(2, 'USAGE')
   }
 }
 
@@ -498,18 +506,18 @@ if (bodyScope !== 'all' && (CORPUS_VERBS.has(cmd) || MUTATING_VERB_USAGE.has(cmd
     `trddgrep: --${bodyScope === 'design' ? '' : 'no-'}design-body narrows which prose \`show\` and the ranked search read;` +
       ` it has no meaning on \`${cmd}\``,
   )
-  process.exit(2)
+  finish(2, 'USAGE')
 }
 
 // `--json` is a `show <id>` mode only (TRDD-E5TV4T47). Refused everywhere else rather than stripped and ignored — the
 // `--min-severity` defect again — and refused beside `--porcelain` or a body-scope flag, which ask for another output.
 if (json && cmd !== 'show') {
   console.error(`trddgrep: --json is the \`show <id> --json\` output; it has no meaning on \`${cmd}\``)
-  process.exit(2)
+  finish(2, 'USAGE')
 }
 if (json && (porcelain || bodyScope !== 'all')) {
   console.error('trddgrep: show --json prints the whole card as one object — it cannot be combined with --porcelain, --design-body or --no-design-body')
-  process.exit(2)
+  finish(2, 'USAGE')
 }
 
 // THE VERBS THAT TAKE NO POSITIONAL go through the same parse (TRDD-WADR21A3). Each used to read only
@@ -563,7 +571,7 @@ if (!Number.isInteger(limit) || limit < 0) {
   console.error(
     `trddgrep: --limit takes a non-negative integer (0 = no limit), not ${JSON.stringify(limitVal)}`,
   )
-  process.exit(2)
+  finish(2, 'USAGE')
 }
 /**
  * @template T
@@ -618,14 +626,14 @@ if (minSeverityVal !== undefined || ruleVal !== undefined) {
   const severityRank = Object.fromEntries(SEVERITIES.map((s, i) => [s, i]))
   if (minSeverityVal !== undefined && !Object.hasOwn(severityRank, minSeverityVal)) {
     console.error(`trddgrep: --min-severity takes ${SEVERITIES.join('|')}, not ${JSON.stringify(minSeverityVal)}`)
-    process.exit(2)
+    finish(2, 'USAGE')
   }
   const minSeverityRank = minSeverityVal === undefined ? 0 : severityRank[minSeverityVal]
   if (ruleVal !== undefined) {
     const entries = ruleVal.split(',').map((s) => s.trim())
     if (entries.some((s) => s === '')) {
       console.error(`trddgrep: --rule takes a comma list of rule codes with no empty entry, not ${JSON.stringify(ruleVal)}`)
-      process.exit(2)
+      finish(2, 'USAGE')
     }
     const unknown = entries.filter((s) => !LINT_RULE_CODES.has(s))
     if (unknown.length > 0) {
@@ -633,7 +641,7 @@ if (minSeverityVal !== undefined || ruleVal !== undefined) {
         `trddgrep: --rule: unknown rule code(s) ${unknown.join(', ')} — valid codes (LINT_RULE_CODES in lib/trdd-doctor.ts): ` +
           [...LINT_RULE_CODES].sort().join(', '),
       )
-      process.exit(2)
+      finish(2, 'USAGE')
     }
     ruleFilter = new Set(entries)
   }
@@ -673,7 +681,7 @@ if (cmd !== 'env' && found.rule === 'local-scope') {
 // WHY refuse writes (TRDD-18X03E6N): a realpath-only LOCAL start (boundary null) resolves no real
 // corpus; a write must never land at <symlink>/design or anywhere else from there.
 if (found.rule === 'local-scope' && found.boundary === null && (STRICT_PARSE_VERBS.has(cmd) || cmd === 'fix' || (cmd === 'index-verify' && argvOptions.includes('--repair')))) {
-  process.exit(2)
+  finish(2, 'NOT-FOUND')
 }
 // TRDD-66992HZS: reject omitted line numbers before corpus validation, registration, or target lookup.
 // A TRDD spans a document; unlike a rule or clause, it has no line to default to.
@@ -755,7 +763,7 @@ const unparsedLine = (c, msg) =>
 /** Name every omitted card on stderr, then exit 3. Called once, after the verb printed every readable row. */
 function exitPartial() {
   for (const c of omitted.values()) console.error(unparsedLine(c, c.parseError))
-  process.exit(3)
+  finish(3, 'PARTIAL')
 }
 /**
  * The one-card form: `show`/`why`/`unblocks` of an unparseable card print nothing on stdout and exit 3.
@@ -764,7 +772,7 @@ function exitPartial() {
  */
 function exitUnparsed(c, msg) {
   console.error(unparsedLine(c, msg))
-  process.exit(3)
+  finish(3, 'PARTIAL')
 }
 
 // `fix` is intercepted HERE, before the switch (TRDD-9JOCY2EJ, issue 160): a target is
@@ -796,19 +804,19 @@ if (cmd === 'fix') {
       // Only a missing path is "no TRDD"; any other failure (EACCES, ELOOP) is a real error and propagates.
       if (/** @type {NodeJS.ErrnoException} */ (err)?.code !== 'ENOENT' && /** @type {NodeJS.ErrnoException} */ (err)?.code !== 'ENOTDIR') throw err
       console.log(C.r(`\nno TRDD at path '${pathVal}'\n`))
-      process.exit(1)
+      finish(1, 'NOT-FOUND')
     }
     target = allCards.find((c) => fs.realpathSync.native(c.filePath) === resolved)
     if (!target) {
       console.log(C.r(`\nno TRDD at path '${pathVal}'\n`))
-      process.exit(1)
+      finish(1, 'NOT-FOUND')
     }
   } else {
     const wantId = normalizeTrddRef(fixId)
     target = allCards.find((c) => c.id === wantId)
     if (!target) {
       console.log(C.r(`\nno TRDD with id '${fixId}' in either root\n`))
-      process.exit(1)
+      finish(1, 'NOT-FOUND')
     }
   }
   // Parse-error guard (see unparsedCardRefusal): fix repairs by RE-READING the header, and a header that does not parse
@@ -818,7 +826,7 @@ if (cmd === 'fix') {
   const unparsedFix = unparsedCardRefusal(target, 'fix')
   if (unparsedFix) {
     console.error(`trddgrep: ${unparsedFix}`)
-    process.exit(2)
+    finish(2, 'RULE')
   }
   const before = lintCorpus(designDir).findings.filter((f) => f.id === target.id)
   // WHY THE LOCK (TRDD-YTMZIMXM box 18): fix reads the corpus, then writes the card. A move of this card between those two
@@ -830,7 +838,7 @@ if (cmd === 'fix') {
   const results = await withDependencyLock(designDir, () => withTrddLock(designDir, target.id, repair))
   if (fixRefused) {
     console.error(`trddgrep: could not run — fix refused, nothing written: ${target.id}, ${fixRefused}`)
-    process.exit(2)
+    finish(2, 'RULE')
   }
   if (results.length === 0) {
     console.log(C.g(`nothing for \`fix\` to repair on ${target.id} — run \`${run} validate\``))
@@ -989,7 +997,7 @@ const need = (id) => {
   if (c?.parseError) exitUnparsed(c, c.parseError)
   if (!c) {
     console.log(C.r(`\nno TRDD with id '${id}' in either root\n`))
-    process.exit(1)
+    finish(1, 'NOT-FOUND')
   }
   return c
 }
@@ -1180,14 +1188,14 @@ switch (cmd) {
     const wanted = new Set(keyPhrases(keyPhraseVal))
     if (bad || wanted.size === 0) {
       console.error(`trddgrep: could not run — ${bad ?? '--key-phrase needs a key phrase'}`)
-      process.exit(2)
+      finish(2, 'USAGE')
     }
     const hits = cards.filter((c) => keep(c) && c.keyPhrases.some((p) => wanted.has(p))).map((c) => ({ c, bodyHits: 0 }))
     hits.sort((a, b) => Number(b.c.zone === 'tasks') - Number(a.c.zone === 'tasks'))
     if (hits.length === 0) {
       if (!porcelain) console.log(C.d(`\nno TRDD has the key phrase ${[...wanted].join(' or ')}\n`))
       if (omitted.size) exitPartial()
-      process.exit(1)
+      finish(1, 'ANSWER')
     }
     printHits(hits, `the key phrase ${[...wanted].join(' or ')}`)
     break
@@ -1369,7 +1377,7 @@ switch (cmd) {
           `trddgrep: ${c.id} has no design body — the file carries no ${DESIGN_DIVIDER} divider ` +
             `(plain \`show ${c.id}\`, with no flag, prints the whole body)`,
         )
-        process.exit(1)
+        finish(1, 'NOT-FOUND')
       }
     }
     if (json) {
@@ -1386,7 +1394,7 @@ switch (cmd) {
       const t = parseTrddFile(c.filePath, c.zone)
       if (!t) {
         console.error(`trddgrep: ${c.id} moved mid-command (a concurrent git mv) — re-run`)
-        process.exit(2)
+        finish(2, 'STALE')
       }
       if (t.parseError) {
         // S12: `need()` already refused a card the graph saw unparseable; this is the file changed since the walk.
@@ -1404,7 +1412,7 @@ switch (cmd) {
       } catch (err) {
         if (/** @type {NodeJS.ErrnoException} */ (err)?.code !== 'ENOENT') throw err
         console.error(`trddgrep: ${c.id} moved mid-command (a concurrent git mv) — re-run`)
-        process.exit(2)
+        finish(2, 'STALE')
       }
       let frontmatter
       try {
@@ -1590,7 +1598,7 @@ switch (cmd) {
       console.error(
         `trddgrep: scanned 0 TRDDs under ${designDir} — refusing to certify a corpus it never read`,
       )
-      process.exit(2)
+      finish(2, 'NOT-FOUND')
     }
     const strict = argvOptions.includes('--strict')
     // The exit code answers "did what was ASKED FOR turn up anything", not "is the whole
@@ -1614,7 +1622,7 @@ switch (cmd) {
       const cardIds = new Set(report.cardIds)
       if (!cardIds.has(cardId)) {
         console.error(`trddgrep: no TRDD with id '${lintId}' under ${designDir} — nothing to lint`)
-        process.exit(2)
+        finish(2, 'NOT-FOUND')
       }
       const narrowed = findingsOfCard(shown, cardIds, cardId)
       shown = narrowed.kept
@@ -1630,7 +1638,7 @@ switch (cmd) {
       for (const f of shown) {
         console.log([f.severity.toUpperCase(), f.rule, f.id, path.relative(process.cwd(), f.filePath), f.message].join('\t'))
       }
-      process.exit(shownErrors > 0 || (strict && shownWarnings > 0) ? 1 : 0)
+      finish(shownErrors > 0 || (strict && shownWarnings > 0) ? 1 : 0, 'ANSWER')
     }
 
     if (shown.length === 0) {
@@ -1661,7 +1669,7 @@ switch (cmd) {
       if (fs_.length > perRule) console.log(C.d(`      … and ${fs_.length - perRule} more (--limit 0 shows all)`))
       console.log()
     }
-    process.exit(shownErrors > 0 || (strict && shownWarnings > 0) ? 1 : 0)
+    finish(shownErrors > 0 || (strict && shownWarnings > 0) ? 1 : 0, 'ANSWER')
   }
   break
 
@@ -1683,11 +1691,11 @@ switch (cmd) {
     const prune = argvOptions.includes('--prune')
     if (takeOver && !repair) {
       console.error(`${run}: usage: index-verify --repair --take-over-foreign (--take-over-foreign is only valid together with --repair)`)
-      process.exit(2)
+      finish(2, 'USAGE')
     }
     if (all && repair) {
       console.error('trddgrep: --repair is per-corpus (it needs the corpus path); --all is detect-only')
-      process.exit(2)
+      finish(2, 'USAGE')
     }
     // --prune (#40, TRDD-CY4QWRLD): drop the registry entries that can never be a host corpus again (a `missing`
     // entry whose root is still gone, and any temp-root entry), and clear a mark whose corpus returned. It runs
@@ -1721,7 +1729,7 @@ switch (cmd) {
           ? `trddgrep: ${/** @type {Error} */ (err).message}`
           : `trddgrep: cannot load the index verifier — ${/** @type {Error} */ (err)?.message ?? err}`,
       )
-      process.exit(2)
+      finish(2, 'FAILED')
     }
 
     // EXIT CODES follow the trichotomy, and `2` OUTRANKS `1` when both occur — grep's own
@@ -1773,7 +1781,7 @@ switch (cmd) {
       }
       if (r.recorded.length) console.log(C.y(`\n  ${r.recorded.length} newly recorded in the heal ledger`))
       console.log()
-      process.exit(worst)
+      finish(worst, worst === 2 ? 'FAILED' : 'ANSWER')
     }
 
     const { indexFileFor } = await import('../lib/pillar/state-dir.ts')
@@ -1783,7 +1791,7 @@ switch (cmd) {
     } catch (err) {
       // indexFileFor throws on a path it cannot place (an in-tree LOCAL corpus with a bad CLAUDE_PROJECT_DIR); report it on one line, never crash with a stack.
       console.error(`trddgrep: ${/** @type {Error} */ (err)?.message ?? err}`)
-      process.exit(2)
+      finish(2, 'FAILED')
     }
 
     // "No index yet" is the NORMAL state before the first index-backed query, not a fault.
@@ -1805,7 +1813,7 @@ switch (cmd) {
       if (decision.warning) console.error(`trddgrep: ${decision.warning}`)
       if (decision.kind === 'none') {
         console.error(`trddgrep: no index for this corpus (${decision.reason}); nothing to repair`)
-        process.exit(2)
+        finish(2, 'FAILED')
       }
       const { openIndex } = await import('../lib/pillar/index-db.ts')
       const { syncIndex } = await import('../lib/pillar/index-build.ts')
@@ -1823,21 +1831,21 @@ switch (cmd) {
         // A busy takeover is contention, not a crash: say so and exit 2 (could not finish), file untouched.
         if (/** @type {{ fault: import('../lib/pillar/index-db.ts').IndexFault }} */ (err)?.fault?.code === 'busy') {
           console.error(`${path.basename(file)}: busy — another writer holds it; retry`)
-          process.exit(2)
+          finish(2, 'FAILED')
         }
         if (/** @type {{ fault: import('../lib/pillar/index-db.ts').IndexFault }} */ (err)?.fault?.code === 'foreign-builder') {
           // Already taking over: the takeover itself declined (the file at the path changed inode under us), so
           // "rerun with --take-over-foreign" would be advice the user just followed. The same text also covers another builder re-creating the foreign index right after our delete (at-most-once), where a bare "retry" would re-enter a ping-pong, so the message tells the user to stop other users of the index first.
           if (takeOver) {
             console.error(`${path.basename(file)}: the index changed while it was being taken over (another process replaced or re-created it). Stop every other process that has this index open, then run the command again.`)
-            process.exit(2)
+            finish(2, 'FAILED')
           }
           const { SCHEMA_DIGEST } = await import('../lib/pillar/index-db.ts')
           const theirs = /digest (\d+)/.exec(/** @type {{ fault: import('../lib/pillar/index-db.ts').IndexFault }} */ (err).fault.detail ?? '')?.[1] ?? '?'
           console.error(
             `${path.basename(file)}: built by another trddgrep binary (stamp ${theirs}, ours ${SCHEMA_DIGEST}). Stop every other process that has this index open, then run the command again with --repair --take-over-foreign to delete and rebuild it, or it can corrupt the rebuilt index`,
           )
-          process.exit(2)
+          finish(2, 'FAILED')
         }
         throw err
       }
@@ -1864,7 +1872,8 @@ switch (cmd) {
       console.log(C.d(`  repair with: ${run} index-verify --repair`))
     }
     console.log()
-    process.exit(rank[v.state] ?? 2)
+    const code = rank[v.state] ?? 2
+    finish(code, code === 2 ? 'FAILED' : 'ANSWER')
   }
   break
 
@@ -1911,7 +1920,7 @@ switch (cmd) {
     const unchangedEditIndex = edits.findIndex(e => e.expect !== undefined && e.expect === e.replace)
     if (unchangedEditIndex !== -1) {
       console.error(`trddgrep: refusing a write that changes nothing — edit #${unchangedEditIndex + 1} has identical --expect and --replace`)
-      process.exit(2)
+      finish(2, 'USAGE')
     }
     const [editId] = ev.positionals
     const { updatedBumpEdits, isoLocal } = await import('../lib/trdd-store.ts')
@@ -1988,15 +1997,15 @@ switch (cmd) {
       console.error(
         `trddgrep: unrecognised argument(s) on \`new\`: ${list.join(' ')} — see \`${run} help\``,
       )
-      process.exit(2)
+      finish(2, 'USAGE')
     }
     if (!title) {
       console.error(`trddgrep: \`new\` needs --title (and --task-type); see \`${run} help\``)
-      process.exit(2)
+      finish(2, 'USAGE')
     }
     if (!taskType) {
       console.error('trddgrep: `new` needs --task-type (feature|bugfix|refactor|docs|infra|security|artifact|spike|audit)')
-      process.exit(2)
+      finish(2, 'USAGE')
     }
     // `blocked` is never asked for (3P-FLD-203): `--depends-on` decides it, and --column says where the TRDD returns.
     if (columnVal === 'blocked') {
@@ -2004,7 +2013,7 @@ switch (cmd) {
         'trddgrep: refusing to create — blocked is not a column to ask for: a TRDD is blocked while something it depends on is ' +
           'not completed. Name that with --depends-on "TRDD-<id>" and the TRDD is created blocked',
       )
-      process.exit(2)
+      finish(2, 'RULE')
     }
     // TRDD-TJODVJQR: the entry columns. An audit card enters at live_auditing (the shipped column table).
     const skips = columnVal !== undefined && !['proposal', 'planned', 'backburner'].includes(columnVal) &&
@@ -2014,16 +2023,16 @@ switch (cmd) {
         `trddgrep: refusing to create — column ${columnVal} skips the entry columns. Create the card without --column ` +
           'and move it, or pass --allow-skip with --reason <why>',
       )
-      process.exit(2)
+      finish(2, 'RULE')
     }
     // The reason is written into the card, so a line break in it could add headings or ticked boxes.
     if (reason !== undefined && /[\r\n]/.test(reason)) {
       console.error('trddgrep: refusing to create — --reason must be one line')
-      process.exit(2)
+      finish(2, 'USAGE')
     }
     if (!skips && (allowSkip || reason !== undefined)) {
       console.error('trddgrep: refusing to create — --allow-skip and --reason apply only with a --column past the entry columns')
-      process.exit(2)
+      finish(2, 'USAGE')
     }
     // AUTHORITY DEFAULTS TO `none`, deliberately. It decides whether the card is born a
     // self-approved MANDATE or a proposal awaiting an approver, so a permissive default
@@ -2040,7 +2049,7 @@ switch (cmd) {
     const who = resolveCliIdentity({ explicit: author, flag: '--author', projectId, fallbackProjectIds: corpusProjectNames(designDir) })
     if (!who.ok) {
       console.error(`trddgrep: refusing to create — ${who.error}`)
-      process.exit(2)
+      finish(2, 'AUTHOR')
     }
     // --assignee is not resolved (it names someone else), so it gets the same project check
     // here; createTrdd checks only its grammar. The check lives at the CLI rather than in
@@ -2048,7 +2057,7 @@ switch (cmd) {
     const assigneeMismatch = assignee ? mainAgentProjectMismatch(assignee, projectId, corpusProjectNames(designDir)) : null
     if (assigneeMismatch) {
       console.error(`trddgrep: refusing to create — --assignee ${assigneeMismatch}`)
-      process.exit(2)
+      finish(2, 'AUTHOR')
     }
     let result
     try {
@@ -2075,7 +2084,7 @@ switch (cmd) {
       }))
     } catch (err) {
       console.error(`trddgrep: refusing to create — ${/** @type {Error} */ (err)?.message ?? err}`)
-      process.exit(2)
+      finish(2, classOfError(err, 'USAGE'))
     }
 
     // The override is recorded on the card, so a skipped column is never silent. Only for a card that really landed past
@@ -2089,7 +2098,7 @@ switch (cmd) {
       } catch (err) {
         fs.unlinkSync(result.file)
         console.error(`trddgrep: refusing to create — the override could not be recorded: ${/** @type {Error} */ (err)?.message ?? err}`)
-        process.exit(2)
+        finish(2, 'FAILED')
       }
     }
     // POST-WRITE GATE. The card was written by a function that means to write it
@@ -2109,7 +2118,7 @@ switch (cmd) {
       fs.unlinkSync(result.file)
       console.error(`trddgrep: refusing to leave an invalid TRDD — created and REMOVED ${result.file}:`)
       for (const v of violations) console.error(`  • ${v}`)
-      process.exit(2)
+      finish(2, 'RULE')
     }
 
     // A derived TRDD that its parent does not list is lost to the parent, which could then be completed without it (3P-FLD-607). The two
@@ -2126,7 +2135,7 @@ switch (cmd) {
       if (!res.ok) {
         fs.unlinkSync(result.file)
         console.error(`trddgrep: refusing to create — its parent could not list it: ${res.error}`)
-        process.exit(2)
+        finish(2, classOfResult(res))
       }
       console.log(`${res.id} lists it in derived-trdds and ${derivedKind}`)
       printDependencyMoves(res)
@@ -2176,21 +2185,21 @@ switch (cmd) {
       const { readProjectId } = await import('../lib/trdd-create.ts')
       if (!parseTrddIdentity(value)) {
         console.error(`trddgrep: refusing to set ${field} — ${JSON.stringify(value)} is not an identity — use ${TRDD_IDENTITY_FORMS}`)
-        process.exit(2)
+        finish(2, 'AUTHOR')
       }
       const pid = readProjectId(designDir)
       const { corpusProjectNames } = await import('../lib/pillar/prrd-init.ts')
       const mismatch = mainAgentProjectMismatch(value, 'id' in pid ? pid.id : null, corpusProjectNames(designDir))
       if (mismatch) {
         console.error(`trddgrep: refusing to set ${field} — ${mismatch}`)
-        process.exit(2)
+        finish(2, 'AUTHOR')
       }
     }
     const { setTrddField, isoLocal } = await import('../lib/trdd-store.ts')
     const res = await setTrddField(designDir, setId, field, value, { iso: isoLocal().iso, bump: !noBump })
     if (!res.ok) {
       console.error(`trddgrep: ${res.error}`)
-      process.exit(res.status === 404 ? 1 : 2)
+      finish(res.status === 404 ? 1 : 2, classOfResult(res))
     }
     console.log(C.g(`${C.b(res.id)}  ${field}: ${value}`))
     console.log(C.d(`  ${path.relative(process.cwd(), res.filePath)}${noBump ? '  (mechanical — updated: untouched)' : ''}`))
@@ -2229,7 +2238,7 @@ switch (cmd) {
     const res = await appendTrddSection(designDir, aId, heading, text, { iso: isoLocal().iso, bump: !aNoBump, create: aCreate })
     if (!res.ok) {
       console.error(`trddgrep: ${res.error}`)
-      process.exit(res.status === 404 ? 1 : 2)
+      finish(res.status === 404 ? 1 : 2, classOfResult(res))
     }
     // The confirmation names which of the two happened — a caller addressing the STATE
     // alias, or any other heading, needs to know whether it hit an existing section or just
@@ -2254,7 +2263,7 @@ switch (cmd) {
     const ordinal = Number(bOrdinal)
     if (!Number.isInteger(ordinal) || ordinal < 1) {
       console.error(`trddgrep: \`check-box\` needs an id and a 1-based box number — \`${run} check-box <id> 3 [--uncheck]\``)
-      process.exit(2)
+      finish(2, 'USAGE')
     }
     const uncheck = cb.switches.has('--uncheck')
     const bNoBump = cb.switches.has('--no-bump')
@@ -2262,7 +2271,7 @@ switch (cmd) {
     const res = await checkTrddBox(designDir, bId, ordinal, { iso: isoLocal().iso, check: !uncheck, bump: !bNoBump })
     if (!res.ok) {
       console.error(`trddgrep: ${res.error}`)
-      process.exit(res.status === 404 && /TRDD not found/.test(res.error ?? '') ? 1 : 2)
+      finish(res.status === 404 && /TRDD not found/.test(res.error ?? '') ? 1 : 2, classOfResult(res))
     }
     console.log(C.g(`${C.b(res.id)}  box ${ordinal} → [${uncheck ? ' ' : 'x'}]`))
     console.log(C.d(`  ${path.relative(process.cwd(), res.filePath)}`))
@@ -2304,7 +2313,7 @@ switch (cmd) {
     const card = findTrdd(designDir, mvId)
     if (!card) {
       console.error(`trddgrep: no TRDD ${JSON.stringify(mvId)} under ${designDir}`)
-      process.exit(1)
+      finish(1, 'NOT-FOUND')
     }
     // Parse-error guard (see unparsedCardRefusal): the header-driven gates below (expectedZone, identity
     // routing) read `card.frontmatter`, which is {} for a card whose header does not parse. Refused here, before
@@ -2312,11 +2321,11 @@ switch (cmd) {
     const unparsedMove = unparsedCardRefusal(card, 'move')
     if (unparsedMove) {
       console.error(`trddgrep: ${unparsedMove}`)
-      process.exit(2)
+      finish(2, 'RULE')
     }
     if (!VALID_COLUMNS.includes(targetColumn)) {
       console.error(`trddgrep: ${JSON.stringify(targetColumn)} is not a ratified column — one of: ${VALID_COLUMNS.join(' ')}`)
-      process.exit(2)
+      finish(2, 'USAGE')
     }
     const { iso } = isoLocal()
     // WHO DECIDES — the same identity order as `new`, resolved only for the
@@ -2329,7 +2338,7 @@ switch (cmd) {
       const r = resolveCliIdentity({ explicit: approver, flag: '--approver', projectId: 'id' in pid ? pid.id : null, fallbackProjectIds: corpusProjectNames(designDir) })
       if (!r.ok) {
         console.error(`trddgrep: refusing to move — ${r.error}`)
-        process.exit(2)
+        finish(2, 'AUTHOR')
       }
       return r.identity
     }
@@ -2362,7 +2371,7 @@ switch (cmd) {
     // Reject this flag on in-place, refusal and promotion routes before any mutation.
     if (noStage && want !== 'archived') {
       console.error('trddgrep: --no-stage applies only to moves into archived/')
-      process.exit(2)
+      finish(2, 'USAGE')
     }
     let res
     if (want === 'archived') {
@@ -2381,7 +2390,7 @@ switch (cmd) {
       // approval record.
       if (card.zone !== 'proposals') {
         console.error(`trddgrep: moving a card BACK to column 'proposal' is not a supported transition — a card that left proposals/ was approved, and un-approving it is a governance decision, not a move`)
-        process.exit(2)
+        finish(2, 'RULE')
       }
       res = await advanceColumn(designDir, card.id, targetColumn, { iso, note: reason, approver: who, clearBlocker, allowSkip, approval: namedApprover ? { judge: namedApprover } : undefined })
     } else if (card.zone === 'proposals') {
@@ -2391,7 +2400,7 @@ switch (cmd) {
       // keeps the approval honest instead of burying it inside an advance.
       if (targetColumn !== 'planned') {
         console.error(`trddgrep: ${card.id} is a proposal — approve it first with \`${run} move ${card.id} planned\`, then advance it to ${targetColumn}`)
-        process.exit(2)
+        finish(2, 'RULE')
       }
       res = await promoteTrdd(designDir, card.id, { approver: /** @type {string} */ (who), rationale: reason, iso })
     } else {
@@ -2400,7 +2409,7 @@ switch (cmd) {
 
     if (!res.ok) {
       console.error(`trddgrep: ${res.error}`)
-      process.exit(res.status === 404 ? 1 : 2)
+      finish(res.status === 404 ? 1 : 2, classOfResult(res))
     }
     const moved = res.from && res.to && res.from !== res.to
     console.log(C.g(`${C.b(res.id)} → column ${res.column}${moved ? `  (design/${res.from}/ → design/${res.to}/)` : ''}`))
@@ -2455,19 +2464,19 @@ switch (cmd) {
         resolved = fs.realpathSync.native(asPath)
       } catch {
         console.error(`trddgrep: could not resolve path '${target}'`)
-        process.exit(2)
+        finish(2, 'FAILED')
       }
       const corpusReal = fs.realpathSync.native(designDir)
       const rel = path.relative(corpusReal, resolved)
       const zoneDir = rel.split(path.sep)[0]
       if (rel.startsWith('..') || path.isAbsolute(rel) || !/** @type {readonly string[]} */ (TRDD_ZONES).includes(zoneDir)) {
         console.error(`trddgrep: '${target}' is not inside ${designDir}/{${TRDD_ZONES.join(',')}} — refusing to archive a path outside the corpus`)
-        process.exit(2)
+        finish(2, 'USAGE')
       }
       const fromName = trddIdFromFilename(path.basename(resolved))
       if (!fromName) {
         console.error(`trddgrep: '${target}' is not a TRDD file`)
-        process.exit(2)
+        finish(2, 'USAGE')
       }
       id = fromName
     } else {
@@ -2484,11 +2493,11 @@ switch (cmd) {
     }
     if (matches.length > 1) {
       console.error(`trddgrep: more than one file carries id ${want} — refusing to archive (irreversible, never picks one): ${matches.join(', ')}`)
-      process.exit(2)
+      finish(2, 'RULE')
     }
     if (matches.length === 0) {
       console.error(`trddgrep: no TRDD ${JSON.stringify(target)} under ${designDir}`)
-      process.exit(1)
+      finish(1, 'NOT-FOUND')
     }
 
     // Parse-error guard (see unparsedCardRefusal), BEFORE the identity step: archiving is irreversible, and a
@@ -2496,7 +2505,7 @@ switch (cmd) {
     const unparsedArchive = unparsedCardRefusal(findTrdd(designDir, id), 'archive')
     if (unparsedArchive) {
       console.error(`trddgrep: ${unparsedArchive}`)
-      process.exit(2)
+      finish(2, 'RULE')
     }
     const { iso } = isoLocal()
     const { resolveCliIdentity } = await import('../lib/trdd-identity.ts')
@@ -2512,14 +2521,14 @@ switch (cmd) {
     const asStateNorm = asState === undefined ? undefined : asState.toLowerCase()
     if (asStateNorm !== undefined && !ARCHIVABLE_STATES.has(asStateNorm)) {
       console.error(`trddgrep: --as must be one of ${[...ARCHIVABLE_STATES].join(' | ')} (got '${asState}'). To archive a failed card, omit --as — it is archived as-is, keeping 'failed' (definitive).`)
-      process.exit(2)
+      finish(2, 'USAGE')
     }
 
     const pid = readProjectId(designDir)
     const who = resolveCliIdentity({ explicit: approver, flag: '--approver', projectId: 'id' in pid ? pid.id : null, fallbackProjectIds: corpusProjectNames(designDir) })
     if (!who.ok) {
       console.error(`trddgrep: refusing to archive — ${who.error}`)
-      process.exit(2)
+      finish(2, 'AUTHOR')
     }
     // TRDD-F541RZWA: the writer is the --approver value, else main-agent@<project-id>. The CLI authenticates
     // nobody and reads no state outside the corpus; a self-declared identity is recorded as given.
@@ -2530,7 +2539,7 @@ switch (cmd) {
 
     if (!outcome.ok) {
       console.error(`trddgrep: ${outcome.error}`)
-      process.exit(outcome.status === 404 ? 1 : 2)
+      finish(outcome.status === 404 ? 1 : 2, classOfResult(outcome))
     }
     console.log(C.g(`${C.b(outcome.id)}  archived (design/${outcome.from}/ → design/${outcome.to}/)  column: ${outcome.column}`))
     console.log(C.d(`  ${path.relative(process.cwd(), outcome.filePath)}`))
@@ -2624,6 +2633,9 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  … --min-severity warn|error and --rule CODE[,CODE…] narrow what is SHOWN; exit')}
   ${C.d('    reflects the shown set, so a filter matching nothing exits 0')}
 
+  ${C.c('--error-class')}             on any verb: a refusal ends with one more line on stderr, error-class: <CLASS>
+  ${C.d(`    CLASS is ${ERROR_CLASSES.join(', ')}. The same with THREEP_ERROR_CLASS=1.`)}
+  ${C.d('    No match and findings (exit 1) are answers and print no class.')}
   ${C.c('--porcelain')}               machine-readable show, search and the bare board: one record per
   ${C.d('    line, TAB-separated, in this order (additive-only contract): path (absolute)')}
   ${C.d('    · id · column · zone · title (last — a rogue tab in it cannot shift fields).')}
@@ -2779,7 +2791,7 @@ Repair of the mechanically-derivable findings: ${C.c(FIX_USAGE)}
     const strayFlag = argvOptions.find((t) => t.startsWith('--'))
     if (strayFlag) {
       console.error(`trddgrep: could not run — unknown option ${strayFlag} — see \`${run} help\``)
-      process.exit(2)
+      finish(2, 'USAGE')
     }
     const pattern = [...argv.slice(0, optionsEnd(argv)), ...argv.slice(optionsEnd(argv) + 1)].join(' ')
     // An invalid regex is the CALLER's pattern at fault, so it is named as that (TRDD-D70AP7A0, review of a2a0007).
@@ -2791,7 +2803,7 @@ Repair of the mechanically-derivable findings: ${C.c(FIX_USAGE)}
       rxAll = new RegExp(pattern, 'gi')
     } catch (err) {
       console.error(`trddgrep: could not run — invalid search pattern: ${/** @type {Error} */ (err)?.message ?? err}`)
-      process.exit(2)
+      finish(2, 'USAGE')
     }
     // The ONE command that must read every body — so it is the one that must keep
     // none. Each body is scored and dropped in the same iteration; what survives is
@@ -2843,7 +2855,7 @@ Repair of the mechanically-derivable findings: ${C.c(FIX_USAGE)}
       if (!porcelain) console.log(C.d(`\nno TRDD matches /${pattern}/i\n${phraseHint}`))
       // 3 outranks 1 (S12): an unreadable card may be the very match, so "none" would be a claim this walk cannot make.
       if (omitted.size) exitPartial()
-      process.exit(1)
+      finish(1, 'ANSWER')
     }
     printHits(hits, `/${pattern}/i`)
   }

@@ -12,6 +12,7 @@ import { finishedColumnsIn, finishedRepairable, RECORD_ONLY_FIELDS, WRITE_ONCE_F
 
 /** Raised when a document that opens a `---` header has no usable one, so a caller reports it instead of writing. */
 export class NoFrontmatterError extends Error {
+  readonly errorClass = 'RULE'
   constructor(reason: string) {
     super(`cannot set a frontmatter field: ${reason}`)
     this.name = 'NoFrontmatterError'

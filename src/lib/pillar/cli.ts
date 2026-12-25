@@ -48,6 +48,7 @@ import { initPrrdScope, isoLocalNow, PRRD_UPDATED_KEY, PRRD_VERSION_KEY, PrrdNoF
 import { formatMetaBlock, MetaSetError, metaViolations, newRuleMeta, parseMetaArg, ruleData, setMetaKey, splitMeta, type MetaEntry } from './prrd-meta'
 import { assertCorpusRoot, findRecord, recordSpanEnd, recordsOf, walkDocuments, walkRecords, type PillarRecord } from './store'
 import { isFenceRefusal, refuseLanguageFence } from '../gray-matter-nocache'
+import { askForErrorClass, classOfError, ERROR_CLASSES, finish, type ErrorClass } from './finish'
 import { documentLockKeyFor, insertLines, replaceAtLines, StaleDocumentError, type LineEdit, type ReplaceOpts } from './edit'
 import { GuardedEditError, lintPillarCorpus, pillarPreWriteCheck } from './edit-guard'
 import { frontmatterClose, highestDeclaredNumber, HIGHEST_RULE_NUMBER_KEY, NumberRecordError, readNumberRecord, recordRaiseEdits } from './prrd-number-record'
@@ -214,7 +215,9 @@ export function parseEditFlags(argv: string[]): { edits: ParsedEdit[]; rest: str
 export type ParsedEdit = Partial<LineEdit> & { allowEmptyReplace?: boolean }
 
 /** A caller-input fault: exits 2, because the command could not run as asked. */
-export class UsageError extends Error {}
+export class UsageError extends Error {
+  readonly errorClass = 'USAGE'
+}
 
 /**
  * POSIX END OF OPTIONS (`--`, TRDD-5XA4KO31) — the ONE predicate for this core, as trddgrep keeps its own.
@@ -380,9 +383,10 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     process.exit(0)
   }
 
-  const die = (msg: string, code: 1 | 2): never => {
+  // Every end that is not a success goes through `finish`, which names its class (TRDD-6J0BA0JS).
+  const die = (msg: string, code: 1 | 2, errorClass: ErrorClass | 'ANSWER'): never => {
     console.error(`${tool}: ${msg}`)
-    process.exit(code)
+    return finish(code, errorClass)
   }
   // One stderr line per refused file, each prefixed like any other diagnostic, then exit 3 (TRDD-7UVVT1Q8 S1, S14).
   // 3 = PARTIAL ANSWER: stdout holds every readable record and each refused file is named on stderr. Not 2, because
@@ -390,11 +394,15 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
   // for a card whose frontmatter does not parse.
   const dieRefused = (refused: readonly string[]): never => {
     for (const r of refused) console.error(`${tool}: ${r}`)
-    process.exit(3)
+    return finish(3, 'PARTIAL')
   }
 
+  // FIRST of all options, so that a refusal of any other one is classed too.
+  const [errorClassAsked, options] = takeSwitch(argv, '--error-class')
+  askForErrorClass(errorClassAsked)
+
   try {
-    let rest = argv
+    let rest = options
     let designDirVal: string | undefined
     let limitVal: string | undefined
     ;[designDirVal, rest] = takeFlag(rest, '--design-dir')
@@ -569,6 +577,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
           `${tool} has no \`init\`: a ${kind.label} corpus has no fixed document to create. ` +
             `\`${toolCommand('prrdgrep')} init\` creates the whole design/ tree, this corpus folder included.`,
           2,
+          'USAGE',
         )
       }
       // Before the end marker only: after it a `--foo` token is a positional (TRDD-5XA4KO31).
@@ -589,7 +598,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
       } else if (found.rule === 'local-scope' || found.rule === 'local-walk-up') {
         // From inside .claude/local, findDesignRoot answers the LOCAL corpus; corpusRootFor would then
         // derive a nested .claude/local/.claude/local. Refuse rather than guess the project root.
-        return die(`init: ${process.cwd()} is inside .claude/local — run init from the project (or pass --design-dir <project>/design)`, 2)
+        return die(`init: ${process.cwd()} is inside .claude/local — run init from the project (or pass --design-dir <project>/design)`, 2, 'USAGE')
       } else if (found.rule === 'not-found' && found.boundary !== null) {
         // WHY the git toplevel and not <cwd>/design: from a subdirectory, a design/ created at cwd is
         // invisible to every later run from the root (the walk-up only goes UP), so it would be a corpus
@@ -623,7 +632,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         } catch (e) {
           // WHY exit 2 and the file untouched: no frontmatter means nowhere to put the record, and an unreadable record value is a broken file
           // that upgrade must not paper over; both throws precede the write.
-          if (e instanceof PrrdNoFrontmatterError || e instanceof NumberRecordError) return die(e.message, 2)
+          if (e instanceof PrrdNoFrontmatterError || e instanceof NumberRecordError) return die(e.message, 2, 'RULE')
           throw e
         }
         console.log(`${outcome.padEnd(26)} ${res.prrdPath}`)
@@ -670,7 +679,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         }
         if (exitCode === 1) console.error(`${tool}: investigate the flagged tier with ${run}; this result is not approval`)
       }
-      return process.exit(exitCode)
+      return finish(exitCode, exitCode !== 2 ? 'ANSWER' : inputError === 'stale-inputs' ? 'STALE' : id === null ? 'NOT-FOUND' : 'FAILED')
     }
 
     // Throws with the kind's own label on an absent or unreadable root. This is what
@@ -686,12 +695,12 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     }
     // WHY refuse writes (TRDD-18X03E6N): see the trddgrep.mjs twin.
     if (found.rule === 'local-scope' && found.boundary === null && (cmd === 'edit' || cmd === 'add' || cmd === 'set' || cmd === 'promote' || cmd === 'demote')) {
-      process.exit(2)
+      finish(2, 'NOT-FOUND')
     }
     // WHY a PRRD-specific refusal (TRDD-H4MWHRP0): "wrong working directory, or pass --design-dir" told an
     // agent in a project with NO PRRD that it was lost, when the real state is "no rules yet" and the fix is
     // a tool verb — the rules forbid hand-creating the file, so without this hint the agent had no legal move.
-    if (kind.name === 'prrd' && !fs.existsSync(root)) return die(noPrrdHint(root, found.rule), 2)
+    if (kind.name === 'prrd' && !fs.existsSync(root)) return die(noPrrdHint(root, found.rule), 2, 'NOT-FOUND')
     assertCorpusRoot(root, kind)
     if (specSourcePath !== undefined) {
       if (porcelain || limitVal !== undefined || userAuthority || json) {
@@ -723,8 +732,8 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         // never a clean corpus — "0 errors" must mean "no rule looked" nowhere.
         if (documents === 0) {
           // WHY the init hint (TRDD-H4MWHRP0): requirements/ can exist with no PRRD.md in it.
-          if (kind.name === 'prrd') return die(noPrrdHint(path.join(root, PRRD_DOCUMENT_NAME), found.rule), 2)
-          return die(`no ${kind.label} documents under ${root} — nothing was linted`, 2)
+          if (kind.name === 'prrd') return die(noPrrdHint(path.join(root, PRRD_DOCUMENT_NAME), found.rule), 2, 'NOT-FOUND')
+          return die(`no ${kind.label} documents under ${root} — nothing was linted`, 2, 'NOT-FOUND')
         }
         for (const f of findings) {
           const where = `${path.relative(root, f.filePath) || path.basename(f.filePath)}:${f.line}`
@@ -732,7 +741,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         }
         if (findings.length) {
           console.error(`${tool}: ${findings.length} finding(s) across ${documents} document(s)`)
-          return process.exit(1)
+          return finish(1, 'ANSWER')
         }
         console.log(C.g(`${tool}: ${documents} document(s), ${records} record(s) — clean`))
         return process.exit(0)
@@ -757,6 +766,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
             `${tool} has no \`add\`: a ${kind.label} id encodes a family the author chooses, so there is ` +
               `no next id to mint. Append with \`${run} edit <id> --at-line N --expect <line> --replace <line + the new one>\``,
             2,
+            'USAGE',
           )
         }
         const tier = positional[1]
@@ -766,7 +776,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         }
         if (!text) throw new UsageError(`add needs the rule text — \`${run} add ${tier} "<rule text>"\``)
         if (/[\r\n\u0000-\u001f]/.test(text)) {
-          return die('the rule text must be ONE line — the PRRD is a flat bullet list and a newline would split the rule in two', 2)
+          return die('the rule text must be ONE line — the PRRD is a flat bullet list and a newline would split the rule in two', 2, 'USAGE')
         }
         // GOLDEN RULES COME FROM THE USER (USER, 2026-11-20, quoted on TRDD-RJS52J9V). This tool cannot
         // tell who runs it, so the check is an explicit claim by the caller: `--user` says the USER typed
@@ -777,6 +787,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
           return die(
             `golden rules come from the USER — re-run with \`--user\` if you are the USER, or if the USER asked you to add this rule; a rule you derive on your own is silver: \`${run} add silver "<rule text>"\`.`,
             2,
+            'RULE',
           )
         }
 
@@ -785,8 +796,8 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         // walk was a roundabout existence test whose "found 0" said nothing about how to fix it. A
         // PRRD with zero rules (4 of 8 real ones measured) and a zero-byte PRRD.md are documents too.
         const docPath = path.join(root, PRRD_DOCUMENT_NAME)
-        if (!fs.existsSync(docPath)) return die(noPrrdHint(docPath, found.rule), 2)
-        if (kind.source.mode !== 'per-line') return die(`${kind.label} is not a per-line pillar`, 2)
+        if (!fs.existsSync(docPath)) return die(noPrrdHint(docPath, found.rule), 2, 'NOT-FOUND')
+        if (kind.source.mode !== 'per-line') return die(`${kind.label} is not a per-line pillar`, 2, 'USAGE')
         const { declarationRe, idFromMatch } = kind.source
         let newId = ''
         let newLine = ''
@@ -898,7 +909,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
       // scripts on the exit code reads "no such rule" the same way on all three verbs.
       case 'set': {
         if (kind.name !== 'prrd') {
-          return die(`${tool} has no \`set\`: only a PRRD rule carries a metadata block`, 2)
+          return die(`${tool} has no \`set\`: only a PRRD rule carries a metadata block`, 2, 'USAGE')
         }
         const setKey = positional[2]
         const setValue = positional[3]
@@ -906,16 +917,16 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
           throw new UsageError(`set needs an id, a key and a value — \`${run} set <id> <key> <value> [--no-bump] [--user]\``)
         }
         const rec = findRecord(root, kind, arg)
-        if (!rec) return die(`no ${kind.label} record ${JSON.stringify(arg)} under ${root}`, 1)
+        if (!rec) return die(`no ${kind.label} record ${JSON.stringify(arg)} under ${root}`, 1, 'NOT-FOUND')
         // WHY (TRDD-YDII4J54): set is the one verb that refuses a bare number. A full id pins the version, and that pin is the
         // only staleness guard set has (it takes no --expect), so a bare number would write to whatever rule carries it now.
         // The lookup runs first so the refusal names the rule's real current id (`set 63` names S63.3), and a number two
         // declarations share is refused by findRecord itself before this line.
         const setId = kind.normalizeId(arg)
         if (kind.numberOf && kind.numberOf(setId) === setId) {
-          return die(`set needs the full rule id with its version, such as ${rec.id} (a bare number pins no version)`, 2)
+          return die(`set needs the full rule id with its version, such as ${rec.id} (a bare number pins no version)`, 2, 'USAGE')
         }
-        if (isFenceRefusal(rec.parseError)) return die(rec.parseError as string, 2)
+        if (isFenceRefusal(rec.parseError)) return die(rec.parseError as string, 2, 'RULE')
         let newLine: string
         // TRDD-4ITW1FQL pin 2: ONE clock value per write, used for the rule-level updated below AND handed to runPillarEdit for the
         // file-level updated: of the same write.
@@ -948,9 +959,9 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
       case 'show': {
         if (!arg) throw new UsageError(`show needs an id — try \`${run} list\``)
         const rec = findRecord(root, kind, arg)
-        if (!rec) return die(`no ${kind.label} record ${JSON.stringify(arg)} under ${root}`, 1)
+        if (!rec) return die(`no ${kind.label} record ${JSON.stringify(arg)} under ${root}`, 1, 'NOT-FOUND')
         // TRDD-7UVVT1Q8: a record of a language-fenced file is refused before anything reaches stdout.
-        if (isFenceRefusal(rec.parseError)) return die(rec.parseError as string, 2)
+        if (isFenceRefusal(rec.parseError)) return die(rec.parseError as string, 2, 'RULE')
         if (json) {
           printRulesJson([rec], 0, root, tool)
         } else if (porcelain) {
@@ -980,7 +991,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         // The root EXISTS (assertCorpusRoot passed) and holds no records. That is a
         // real answer, not a fault — but it is `1`, because a caller scripting on
         // this must not read "nothing here" as "here is everything".
-        if (all.length === 0) return die(`no ${kind.label} records under ${root}`, 1)
+        if (all.length === 0) return die(`no ${kind.label} records under ${root}`, 1, 'ANSWER')
         return process.exit(0)
       }
 
@@ -993,7 +1004,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
         if (hits.length) printRecords(hits, limit, root, C, tool, porcelain)
         if (refused.length) return dieRefused(refused)
         if (hits.length === 0) {
-          return die(`no ${kind.label} record matches ${JSON.stringify(pattern)}`, 1)
+          return die(`no ${kind.label} record matches ${JSON.stringify(pattern)}`, 1, 'ANSWER')
         }
         return process.exit(0)
       }
@@ -1003,18 +1014,18 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
       // `STALE` first, deliberately: exit 2 also means "no corpus", so the token is
       // the only thing a retry loop can safely key on.
       console.error(`STALE ${tool}: ${err.message}`)
-      process.exit(2)
+      return finish(2, 'STALE')
     }
     if (err instanceof GuardedEditError) {
       // `BLOCKED` is the third exit-2 class, distinct from `STALE` on purpose:
       // STALE means re-read and retry; BLOCKED means the edit itself is illegal
       // and retrying unchanged refuses identically.
       console.error(`BLOCKED ${tool}: ${err.message}`)
-      process.exit(2)
+      return finish(2, err.errorClass)
     }
     console.error(`${tool}: could not run — ${(err as Error)?.message ?? err}`)
     if (process.env.TRDD_DEBUG) console.error((err as Error)?.stack ?? '')
-    process.exit(2)
+    return finish(2, classOfError(err))
   }
 }
 
@@ -1085,13 +1096,13 @@ export async function runPillarEdit(
   const rec = opts.path === undefined ? findRecord(root, kind, id as string) : null
   if (opts.path === undefined && !rec) {
     console.error(`${tool}: no ${kind.label} record ${JSON.stringify(id)} under ${root}`)
-    return process.exit(1)
+    return finish(1, 'NOT-FOUND')
   }
   // TRDD-7UVVT1Q8: never write to a language-fenced file; its record was cut from the raw text. Exit 2 before any read
   // of the edit, so the bytes stay unchanged.
   if (rec && isFenceRefusal(rec.parseError)) {
     console.error(`${tool}: ${rec.parseError}`)
-    return process.exit(2)
+    return finish(2, 'RULE')
   }
   const filePath = rec ? rec.filePath : documentAtPath(root, kind, opts.path as string)
 
@@ -1191,11 +1202,11 @@ export async function runPillarTierFlip(
   opts: { userAuthority?: boolean; porcelain?: boolean },
 ): Promise<never> {
   const target: 'golden' | 'silver' = verb === 'promote' ? 'golden' : 'silver'
-  const refuse = (msg: string): never => {
+  const refuse = (msg: string, errorClass: ErrorClass = 'RULE'): never => {
     console.error(`${tool}: ${msg}`)
-    return process.exit(2)
+    return finish(2, errorClass)
   }
-  if (kind.name !== 'prrd') return refuse(`${verb} applies only to PRRD rules`)
+  if (kind.name !== 'prrd') return refuse(`${verb} applies only to PRRD rules`, 'USAGE')
   if (!opts.userAuthority) {
     return refuse(
       `${verb} touches a GOLDEN rule, and golden rules come from the USER — re-run with \`--user\` if you are the USER, or if the USER asked you to make this change; ` +
@@ -1204,7 +1215,7 @@ export async function runPillarTierFlip(
   }
   if (!number) throw new UsageError(`${verb} needs a rule number — \`${toolCommand(tool)} ${verb} <number>\``)
   const rec = findRecord(root, kind, number)
-  if (!rec) return refuse(`no ${kind.label} rule ${JSON.stringify(number)} under ${root}`)
+  if (!rec) return refuse(`no ${kind.label} rule ${JSON.stringify(number)} under ${root}`, 'NOT-FOUND')
   if (isFenceRefusal(rec.parseError)) return refuse(String(rec.parseError))
   if ((target === 'golden') === rec.id.startsWith('G')) {
     return refuse(`${rec.id} is already ${target.toUpperCase()} — nothing was changed`)
@@ -1228,6 +1239,7 @@ export async function runPillarTierFlip(
       if (!m || `${m[1]}${m[2]}` !== rec.id) {
         throw new GuardedEditError(
           `${rec.id} is no longer declared on line ${at + 1} — the file changed since it was read; re-run \`${toolCommand(tool)} ${verb} ${number}\`. Nothing was changed.`,
+          'STALE',
         )
       }
       // The plan moves ONE line. A rule that continues on later lines would be split from them, so it is refused, not moved in part.
@@ -1661,6 +1673,9 @@ ${C.b(t)} — query and EDIT the ${kind.label} corpus (offline; no server)
   ${C.c(`${cmd} show <id>`)}            one record with all its lines, and where it lives${kind.name === 'prrd' ? ' (a rule number alone, 58, is accepted)' : ''}
   ${kind.name === "spec" || kind.name === "prrd" ? `${C.c(`${cmd} show --path <file>`)}   numbered source lines of the whole document, prose included (each line as number TAB text; no record ID needed)\n  ` : ""}${C.c(`${cmd} <pattern>`)}            ranked search over id and text, all lines of a record included
 
+  ${C.c('--error-class')}         on any verb: a refusal ends with one more line on stderr, error-class: <CLASS>,
+      where CLASS is ${ERROR_CLASSES.join(', ')}. The same with
+      THREEP_ERROR_CLASS=1. No match and findings (exit 1) are answers and print no class.
   ${C.c('--porcelain')}           machine-readable: one record per line, TAB-separated
       fields, in this order (additive-only contract): path (absolute) · id ·
       line (empty when per-document) · zone. No prose on stdout; a capped
