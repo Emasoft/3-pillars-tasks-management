@@ -2,7 +2,7 @@
   "schema": 2,
   "plugin": "3-pillars-tasks-management",
   "bundles": {
-    "*": ["bin/lib/card-graph.mjs", "bin/lib/prrdgrep.mjs", "bin/lib/specgrep.mjs", "bin/lib/trddgrep.mjs"]
+    "*": ["bin/lib/card-graph.mjs", "bin/lib/kanbangrep.mjs", "bin/lib/prrdgrep.mjs", "bin/lib/specgrep.mjs", "bin/lib/trddgrep.mjs"]
   },
   "rebuildSkill": "rebuild-binaries",
   "deps": null,

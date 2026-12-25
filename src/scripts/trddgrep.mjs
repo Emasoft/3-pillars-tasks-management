@@ -2176,7 +2176,7 @@ switch (cmd) {
     })
     const [setId, field, value] = st.positionals
     const noBump = st.switches.has('--no-bump')
-    // TRDD-9WAVSETD: who asks for less approval than the TRDD does must be the user, and say why; the header guard refuses it otherwise.
+    // TRDD-9WAVSETD: to ask for less approval than the TRDD does takes an order of the user. It is claimed here, not proven, and logged.
     const { '--approver': orderedBy, '--reason': order } = st.values
     if (orderedBy !== undefined || order !== undefined) {
       const wrong =
@@ -2189,7 +2189,7 @@ switch (cmd) {
         finish(2, 'USAGE')
       }
       if (orderedBy !== 'user') {
-        console.error(`trddgrep: refusing the set — only the user lowers min-approval-requirement: --approver user, not ${JSON.stringify(orderedBy)}`)
+        console.error(`trddgrep: refusing the set — lowering min-approval-requirement takes an order of the user: --approver user, not ${JSON.stringify(orderedBy)}`)
         finish(2, 'RULE')
       }
     }
@@ -2617,6 +2617,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  forbidden — they bypass the lock, the staleness guard and the field gate, and every')}
   ${C.d('  malformed card in this corpus was hand-written. If a verb you need is MISSING, FILE')}
   ${C.d('  that as a TRDD; do not work around it. The sibling tools are prrdgrep and specgrep.')}
+  ${C.d('  kanbangrep lists and exports the TRDDs of this project or, with --all, of every project.')}
 
   ${C.c(`${run}`)}                  the board
   ${C.c(`${run} next`)}             what is workable RIGHT NOW, ranked by what it frees
@@ -2689,8 +2690,8 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  --no-bump   a MECHANICAL repair — leaves `updated:` alone so the board order holds.')}
   ${C.d('  Inserts the field when absent, so the silent no-op a regex patch produces cannot')}
   ${C.d('  happen. Refuses `column` — that is half a transition; use move.')}
-  ${C.d('  Filling and raising min-approval-requirement is free. Only the user lowers it:')}
-  ${C.d('  --approver user --reason "<what the user said>", which goes into the Approval log.')}
+  ${C.d('  Filling and raising min-approval-requirement is free. Lowering it takes an order of the user:')}
+  ${C.d('  --approver user --reason "<what the user said>". That is a claim the tool cannot check; it goes into the Approval log.')}
   ${C.d("  In a git repo, a tracked card's title change renames the file with git mv, which")}
   ${C.d('  stages the rename; commit it by naming both paths, or unstage it with git restore')}
   ${C.d('  --staged. An untracked card is renamed without staging.')}

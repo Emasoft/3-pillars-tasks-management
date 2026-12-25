@@ -414,6 +414,9 @@ const CLI_PASSES: readonly string[] = [
   'prrdgrep',
   'specgrep env',
   'specgrep "set of rules"',
+  // The fourth tool has no verb that writes.
+  'kanbangrep --all --column dev',
+  'kanbangrep --format json > /tmp/kanban.json',
   'grep -rn "trddgrep set" src',
 ]
 

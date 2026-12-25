@@ -6,13 +6,14 @@ Each project decides whether to add it to its own rules.
 ## Find and read
 
 Run in the project or pass `--design-dir /path/to/project/design` before the command.
-Use `trddgrep help`, `prrdgrep help`, and `specgrep help` for the supported verbs.
+Use `trddgrep help`, `prrdgrep help`, `specgrep help` and `kanbangrep help` for the supported verbs.
 Run `--version` on the plugin copy to check its version; the ai-maestro launcher copy rejects `--version`.
 
 - `trddgrep` shows the board. `trddgrep next` finds ready work, and `trddgrep why <id>` shows blockers.
 - `trddgrep show <id> --porcelain` returns the path and metadata for the exact TRDD. To understand a TRDD, read the whole file through its final line with the approved reader, such as `tldr body`. For a frontmatter field, use `trddgrep show <id> --json`.
 - `prrdgrep <pattern>` searches rule text. `prrdgrep show <number>` reads a rule by its stable number.
 - `specgrep <pattern>` searches specs. Use `specgrep show <id>` for a specific record.
+- `kanbangrep` lists the TRDDs of one project, or with `--all` of every project of the machine, by column, and exports them (`--format json`, `xml`, `html` and others). It never writes: the TRDDs are the kanban, and to change one use `trddgrep`.
 - To read a whole PRRD, prose included, run `prrdgrep show --path design/requirements/PRRD.md`; each line prints as number TAB text.
 - To read a whole spec the same way, run `specgrep show --path <file>`.
 - The path is relative to the current directory, or absolute.

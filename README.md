@@ -4,13 +4,14 @@
 ![version](https://img.shields.io/badge/version-0.3.0-blue)
 <!--BADGES-END-->
 
-A Claude Code plugin with the offline tools of the 3-pillars design system. A project keeps its tasks, rules and specs as plain Markdown files in `design/`: TRDD cards, one PRRD rules file, and specs. The kanban board is a view over the cards: a card's column is its `column:` field. No server is needed.
+A Claude Code plugin with the offline tools of the 3-pillars design system. A project keeps its tasks, rules and specs as plain Markdown files in `design/`: TRDD cards, one PRRD rules file, and specs. The TRDDs are the kanban: a card's column is its `column:` field, and every board, page or export is only a view of the files. No server is needed.
 
 | Pillar | File | Tool |
 |---|---|---|
 | TRDD (task card) | `design/tasks/*.md`, `design/proposals/*.md` | `trddgrep` |
 | PRRD (project rules, golden and silver) | `design/requirements/PRRD.md` | `prrdgrep` |
 | Specs | `design/specs/`, subfolders included | `specgrep` |
+| The kanban of one project or of all, read from the TRDDs | the TRDD files | `kanbangrep` |
 
 ## Installation
 
@@ -40,7 +41,9 @@ trddgrep set <id> depends-on "[TRDD-<id>]" # what has to be completed first; blo
 trddgrep --key-phrase frontend-testing    # the cards filed under exactly that phrase
 prrdgrep add silver "Run lint before commit"   # CREATE a rule (next number, version .1)
 prrdgrep edit S2.1 --expect "old" --replace "new"   # MODIFY one existing rule (bumps its version)
-trddgrep help                             # also: prrdgrep help, specgrep help
+kanbangrep --all --column dev,testing     # the cards of every project of this machine in these columns
+kanbangrep --format html > board.html     # also json, ndjson, xml, md, tsv; it reads the cards and never writes one
+trddgrep help                             # also: prrdgrep help, specgrep help, kanbangrep help
 ```
 
 A card is PROJECT scope (tracked) by default. `trddgrep new --local ...` mints a LOCAL card: its name ends in `_localscope.md` and git ignores it.
@@ -62,6 +65,17 @@ If `command -v prrdgrep` selects a different installation, use the full path to 
 3-pillars shim in the plugin data folder's `bin/`. If that shim is unavailable, use
 `bin/prrdgrep` from the 3-pillars plugin directory for rule lookups. The 3-pillars
 CLI accepts `show 36` for the current version of rule 36; an older launcher may not.
+
+## The kanban of all projects
+
+`kanbangrep` answers questions about many cards at once and exports the kanban. It holds no information of its own: each call reads the TRDD files with the reader of `trddgrep`, prints what they say at that moment, and ends.
+
+- Without an option it reads the project of the current folder, with `--all` every project that the tools have seen on this machine, with `--design-dir` the folders you name.
+- `--column`, `--zone`, `--project`, `--assignee` and a search pattern narrow the answer. `--counts` prints how many cards each column holds.
+- `--format` is `text`, `json`, `ndjson`, `xml`, `html`, `md` or `tsv`. The first line of the `tsv` and the fields of the others have the names of the card's own header fields.
+- A card whose header cannot be read is in every answer, with the reason, and the exit code is then 3.
+
+For a view that follows the cards while they move, use the realtime kanban page.
 
 ## When the header of a card is damaged
 
@@ -109,7 +123,7 @@ Two forms count as damage too: a comment in the header with a blank line over it
 The `plugin-setup` mod does this at each session start. In an interactive session it runs after the session has started, so the prompt never waits for it. A session that is not interactive (`claude -p`, the SDK) waits for it before the first model request, as the SessionStart scripts of earlier versions made it wait, because such a session ends with its turn and would cut the setup short. Each item is a switch in `/pillars-switches`.
 
 - A check of the tool bundles in `bin/lib`, which runs nothing: the plugin ships them built, and users never compile. A bundle that is missing or empty is named, with the way to get it back: uninstall the plugin with `claude plugin uninstall 3-pillars-tasks-management --scope <scope> --keep-data`, then install it again with `claude plugin install 3-pillars-tasks-management --scope <scope>`, in the scope it is installed in (`claude plugin list` shows it). An update brings nothing back at the same version. After a change of `src/`, `/3-pillars-tasks-management:rebuild-binaries` rebuilds them.
-- Shims for `trddgrep`, `prrdgrep` and `specgrep` in the plugin data folder `bin/`.
+- Shims for `trddgrep`, `prrdgrep`, `specgrep` and `kanbangrep` in the plugin data folder `bin/`.
 - Three rules in the `rules/` folder of your Claude config dir: `prrd-design-rules.md`, `trdd-design-tasks.md`, `universal-kanban.md`, and the reference files they point at, in the plugin data folder.
 
 ## Uninstall

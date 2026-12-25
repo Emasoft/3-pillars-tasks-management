@@ -1,5 +1,5 @@
 /**
- * The `--version` line of trddgrep, prrdgrep and specgrep — a FROZEN machine contract (TRDD-E5TV4T47).
+ * The `--version` line of trddgrep, prrdgrep, specgrep and kanbangrep — a FROZEN machine contract (TRDD-E5TV4T47).
  *
  * The ai-maestro-janitor calls this plugin trddgrep by an explicit path and checks `--version` names this plugin
  * before trusting it, so the line is exactly `3-pillars-tasks-management <version>`, one line, exit 0.

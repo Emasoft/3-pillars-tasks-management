@@ -125,7 +125,7 @@ test("the shipped config selects the three executable launchers and opts out of 
     const st = fs.statSync(path.join(bin, name))
     return { name, isFile: st.isFile(), executable: (st.mode & 0o111) !== 0 }
   })
-  assert.deepEqual(L.shimTools(entries), ["prrdgrep", "specgrep", "trddgrep"])
+  assert.deepEqual(L.shimTools(entries), ["kanbangrep", "prrdgrep", "specgrep", "trddgrep"])
   assert.equal(CONFIG.shims.dir, "bin")
   assert.equal(CONFIG.shims.dataDirEnv, undefined)
 })

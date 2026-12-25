@@ -10,6 +10,7 @@ bin/*.mjs text eol=lf
 bin/trddgrep text eol=lf
 bin/prrdgrep text eol=lf
 bin/specgrep text eol=lf
+bin/kanbangrep text eol=lf
 src/** text eol=lf
 tsconfig.json text eol=lf
 scripts/build.mjs text eol=lf

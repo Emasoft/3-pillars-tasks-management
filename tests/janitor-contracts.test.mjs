@@ -64,8 +64,8 @@ afterEach(() => { if (T) fs.rmSync(T, { recursive: true, force: true }); T = und
   // a refusal. Derived from DD exactly as corpusProjectName derives it.
   const corpus = () => `main-agent@${path.basename(DD)}`
 
-test("--version: trddgrep, prrdgrep and specgrep print exactly the plugin name and version, exit 0, no corpus needed", () => {
-  for (const tool of ["trddgrep", "prrdgrep", "specgrep"]) {
+test("--version: all four tools print exactly the plugin name and version, exit 0, no corpus needed", () => {
+  for (const tool of ["trddgrep", "prrdgrep", "specgrep", "kanbangrep"]) {
     const r = run(tool, ["--version"])
     assert.equal(r.status, 0, `${tool}: ${r.stdout}${r.stderr}`)
     assert.equal(r.stdout, `3-pillars-tasks-management ${VERSION}\n`, tool)

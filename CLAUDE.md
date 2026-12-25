@@ -1,6 +1,6 @@
 # 3-pillars-tasks-management
 
-A Claude Code plugin: TRDD cards, the PRRD and specs, the CLIs `trddgrep`, `prrdgrep` and `specgrep`, and mods in `hooks/`. The README says what each part does. The cards of this project are in `design/`; read and change them only with the CLIs in `bin/`.
+A Claude Code plugin: TRDD cards, the PRRD and specs, the CLIs `trddgrep`, `prrdgrep`, `specgrep` and `kanbangrep` (which only reads: the TRDDs are the kanban), and mods in `hooks/`. The README says what each part does. The cards of this project are in `design/`; read and change them only with the CLIs in `bin/`.
 
 - `bin/lib/*.mjs` is built from `src/`: run `npm run build` after a change there and commit both.
 - `node --test tests/<file>.test.mjs` runs one test file. `npm run test:hooks` runs the tests of the mods.

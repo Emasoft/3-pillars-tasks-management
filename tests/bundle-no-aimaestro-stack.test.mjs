@@ -40,8 +40,8 @@ const FORBIDDEN = [
 ]
 /** Bare npm packages of the same stack, matched on their node_modules path rather than on `src/lib/`. */
 const FORBIDDEN_PACKAGES = ['argon2']
-/** The three CLI bundles this test requires the probe to produce (plus LIBRARY below). */
-const TOOLS = ['trddgrep', 'prrdgrep', 'specgrep']
+/** The CLI bundles this test requires the probe to produce (plus LIBRARY below). */
+const TOOLS = ['trddgrep', 'prrdgrep', 'specgrep', 'kanbangrep']
 
 test('no pillar bundle reaches the ai-maestro authority stack', () => {
   assert.ok(NODE, 'no Node 22-26 found: the built CLIs cannot run, this test must not be skipped')

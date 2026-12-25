@@ -1676,7 +1676,7 @@ ${C.b(t)} — query and EDIT the ${kind.label} corpus (offline; no server)
   tool. Hand edits (an editor, sed, a heredoc, a redirection) are forbidden — they
   bypass the document lock, the staleness guard and the pre-write field gate. If a
   verb you need is MISSING, FILE that as a TRDD; do not work around it. The sibling
-  tools are trddgrep, prrdgrep and specgrep.
+  tools are trddgrep, prrdgrep and specgrep. kanbangrep lists the TRDDs of all projects.
 
   ${C.c(`${cmd}`)}                      every ${kind.label} record, by its first line
   ${C.c(`${cmd} show <id>`)}            one record with all its lines, and where it lives${kind.name === 'prrd' ? ' (a rule number alone, 58, is accepted)' : ''}
