@@ -4,7 +4,7 @@ title: corrections of the closing notes of 2026-12-25 and what they left open
 column: backburner
 status: tasked
 created: 2026-12-26T01:56:37+0100
-updated: 2026-12-26T03:09:25+0100
+updated: 2026-12-26T03:29:16+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -35,7 +35,7 @@ Corrections of what the main agent wrote on 2026-12-25, when 39 TRDDs were close
 
 ## Acceptance
 
-- [x] new --derived works for both kinds and every spelling of the parent, held by a test, and the whole Node suite passes
+- [ ] new --derived works for both kinds and every spelling of the parent, held by a test, and the whole Node suite passes
 - [x] tests/documented-commands.test.mjs has run on the committed tree and passes
 - [x] the review of TRDD-7UVVT1Q8 is made and its result stands here
 - [x] a misspelled value of --rule, --min-severity, --task-type and --zone ends with the corrected command too
@@ -45,6 +45,8 @@ Corrections of what the main agent wrote on 2026-12-25, when 39 TRDDs were close
 
 - 2026-12-26, the review of TRDD-7UVVT1Q8, each point against the code of today: (1) tests/gray-matter-single-import.test.mjs forbids a second import; (2) package.json and the lock file name 4.0.3 exactly; (3) refuseLanguageFence strips unprintable characters before it names the language; (4) tests/frontmatter-no-exec.test.mjs, which passes; (5) and (6) tried: show --json gives 1, true, a date and 0x10 as text and keeps gh:x/y#3, TRDD-12 and other:TRDD-BBBB2222 as written; (7) line 60 of the help. All seven hold.
 - 2026-12-26: the whole Node suite ran on the tree with the corrected id form: 1,825 of 1,828 passed, tests/documented-commands.test.mjs with them. The three that failed were pins of what had changed on 2026-12-25 (stdin for a lone dash, the new lines of env, a column filter that a search honours); an empty stdin was accepted as a text and is refused now.
+- 2026-12-26: box 1 was ticked too early and is open again: the one whole run gave 1,825 of 1,828, and after the corrections only the five files concerned ran. It is ticked when a whole run on the committed tree is green.
+- 2026-12-26: questions that a TRDD left to the USER and that the main agent answered on 2026-12-26 in the USER's place, on the order of 2026-12-25 to decide all issues on verified facts: TRDD-R3QPDBAM (may the main session close a TRDD about its own breach of a USER ruling alone: answered yes; does the answer about MEMORY.md stand: yes), TRDD-QDXML127 (a slip without effect needs no TRDD), TRDD-3ADY4QB5 (an archived parent keeps its finding), TRDD-JEYSRYVK (the nine values of task-type stay). The USER was told of them on 2026-12-26 and can change each; a change gets a new TRDD, because these are archived.
 
 ## Approval log
 
