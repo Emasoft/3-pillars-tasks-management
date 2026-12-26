@@ -524,6 +524,19 @@ function runsIn(text: string, nest = 0): string[] {
 
 const ANSI: Readonly<Record<string, string>> = { n: '\n', t: '\t', r: '\r', a: '', b: '', e: '', f: '', v: '' }
 const OPERATOR = /&>>|&>|<<<|<<-|<<|<>|<&|>>[|!]?|>[|!]|>&|<|>/y
+/**
+ * TRDD-X4DZSZ2E: zsh lets &> >& &>> >>& take ! or | (clobber), and has >>&, each one operator (zsh -n reads them). bash
+ * reads &>! as &> and a file named !, which it writes where it stands, and the others as errors.
+ */
+const ZSH_OPERATOR = /&>>[|!]?|&>[|!]?|<<<|<<-|<<|<>|<&|>>&[|!]?|>>[|!]?|>&[|!]?|>[|!]|<|>/y
+/** The redirection operator at `at` as the shell of the reading at work reads it; marks the text when bash and zsh differ. */
+function operatorAt(text: string, at: number): string | undefined {
+  OPERATOR.lastIndex = at
+  ZSH_OPERATOR.lastIndex = at
+  const [bash, zsh] = [OPERATOR.exec(text)?.[0], ZSH_OPERATOR.exec(text)?.[0]]
+  if (bash !== zsh) diverged = true
+  return dialect === 'zsh' ? zsh : bash
+}
 
 /** The simple commands of a shell text, in order, each as its words, with the subshells they stand in. */
 function stepsOf(text: string): Step[] {
@@ -717,8 +730,8 @@ function stepsOf(text: string): Step[] {
       // A number written against the operator is a descriptor, not a word.
       if (now.word?.every((piece) => piece.kind === 'text' && !piece.quoted && /^\d+$/.test(piece.text)) === true) now.word = undefined
       endWord()
-      OPERATOR.lastIndex = at
-      const op = OPERATOR.exec(text)?.[0] ?? char
+      // TRDD-X4DZSZ2E: where the operators of the two shells differ, readCommand reads the command as each shell reads it.
+      const op = operatorAt(text, at) ?? char
       at += op.length
       if ((op === '>&' || op === '<&') && /[0-9-]/.test(text[at] ?? '')) {
         while (/[0-9-]/.test(text[at] ?? '')) at += 1
@@ -735,6 +748,13 @@ function stepsOf(text: string): Step[] {
       at += twice || (char === '|' && text[at + 1] === '&') ? 2 : 1
     } else if (char === '(') {
       const last = now.word?.[now.word.length - 1]
+      // TRDD-X4DZSZ2E: a word that starts with =( is zsh's process substitution through a file: its commands run, as in <( ).
+      if (now.word?.length === 1 && last?.kind === 'text' && !last.quoted && last.text === '=') {
+        const end = ended(closing(text, at + 1, '(', ')'))
+        add('run', text.slice(at + 1, end), false)
+        at = end + 1
+        continue
+      }
       if (last?.kind === 'text' && !last.quoted && last.text.endsWith('=')) {
         // An array: x=(a b). Its words are named, and what it stands for is not read. A comment may stand in it, a
         // here-document may not (TRDD-BIZ604LV).
@@ -876,7 +896,8 @@ const set = (names: string): ReadonlySet<string> => new Set(names.split(' '))
 const table = <T>(rows: Record<string, T>): ReadonlyMap<string, T> => new Map(Object.entries(rows))
 
 const RESERVED = set('if then elif else while until do ! { } time coproc fi done esac')
-const WRITING_OPS = set('> >> >| >! >>| >>! &> &>> >& <>')
+// TRDD-X4DZSZ2E: zsh's &>! &>| >&! >&| &>>! &>>| >>& >>&! >>&| write too (zsh -n reads each).
+const WRITING_OPS = set('> >> >| >! >>| >>! &> &>> >& <> &>! &>| >&! >&| &>>! &>>| >>& >>&! >>&|')
 const SHELLS = set('sh bash zsh dash ksh fish')
 const INTERPRETERS = set('python pypy node nodejs bun deno tsx ts-node ruby perl php lua osascript rscript swift awk gawk mawk nawk')
 /** Writes every path given to it. */

@@ -347,6 +347,25 @@ describe('readCommand', () => {
     expect(unclosed.map((command) => readCommand(command).unsure)).toEqual([true, true])
   })
 
+  // TRDD-X4DZSZ2E: zsh-only forms that zsh runs and the reader missed. =( ) as a word writes its output to a file, like
+  // <( ); &> >& and >>& take ! or | to clobber, and >>& appends both outputs. zsh wrote the file in every row; the
+  // controls were seen before.
+  test('zsh =( ) substitutions and its clobbering redirections are read', () => {
+    const D = '/work/proj/design/tasks/a.md'
+    const rows = [`cat =(echo x > ${D})`, `cat =(echo x > ${D}) > /dev/null`, ...['&>!', '&>|', '>&!', '>&|', '&>>!', '&>>|', '>>&!', '>>&|', '>>&'].map((op) => `echo x ${op} ${D}`)]
+    const controls = [`echo x >! ${D}`, `echo x >>| ${D}`, `x=(a b)\necho x > ${D}`]
+    expect([...rows, ...controls].filter((command) => !readCommand(command).writes.some((write) => folded(absolute(write.path, FACTS)) === D))).toEqual([])
+  })
+
+  // TRDD-X4DZSZ2E: bash reads &>! >&! &>>! as &> >& &>> and a file named !, which it writes in the folder it stands in
+  // (bash 5.3 wrote it there, zsh did not); the reader reads both shells. bash rejects a word that starts with =( as a
+  // syntax error (bash -n), so reading it as a substitution only reads more.
+  test("bash's reading of zsh's clobbering redirections is kept", () => {
+    const bang = `/work/proj/design/tasks/!`
+    const rows = ['&>!', '>&!', '&>>!'].map((op) => `cd /work/proj/design/tasks; echo x ${op} /tmp/a`)
+    expect(rows.filter((command) => !readCommand(command).writes.some((write) => folded(absolute(write.path, FACTS)) === bang))).toEqual([])
+  })
+
   test('a here-document is still text inside a command substitution and after arithmetic', () => {
     const text = [
       `git commit -m "$(cat <<'EOF'\nfix: $((1<<2)) and touch design/tasks/a.md )\nEOF\n)"`,
