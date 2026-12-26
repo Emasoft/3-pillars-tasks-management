@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# The launcher of the realtime kanban page under a name that stays: the plugin writes a shim for every tool of this folder into its data
+# folder, whose path does not change with an update (TRDD-DNFV62OL). A program that shows the page, such as the button in Herdr, calls that one.
+set -u
+src="${BASH_SOURCE[0]}"
+while [ -L "$src" ]; do
+	d="$(cd -P "$(dirname "$src")" && pwd)"
+	src="$(readlink "$src")"
+	case "$src" in /*) ;; *) src="$d/$src" ;; esac
+done
+exec "$BASH" "$(cd -P "$(dirname "$src")/.." && pwd)/scripts/realtime-kanban/open.sh" "$@"

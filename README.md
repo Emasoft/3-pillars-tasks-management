@@ -103,6 +103,7 @@ Two forms count as damage too: a comment in the header with a blank line over it
 - Only running sessions count. When the last session of a project closes, its cards leave the page. A project without a `design/` folder is not shown. The global cards belong to no session and are always there, under the name Global.
 - Everything stays on this machine. A small helper on `127.0.0.1` watches the card folders and feeds the page. Only the skill starts it, and it stops 10 minutes after the page is closed.
 - There is one helper and one page on the whole machine, however many sessions run the skill, also at the same moment and with different `CLAUDE_CONFIG_DIR`. While the page is open, the skill starts nothing and opens nothing. If the helper is killed, the next call brings the open page back instead of opening a second one.
+- A program can show the page itself: `realtime-kanban --json` prints one line of JSON with the address, and `realtime-kanban --stop --json --id <id>` ends the helper once that page is closed. The Herdr mod `kanban-view` does so: a button there shows the page over the whole window, and its exit button ends page and helper.
 
 ## Mods
 
@@ -123,7 +124,7 @@ Two forms count as damage too: a comment in the header with a blank line over it
 The `plugin-setup` mod does this at each session start. In an interactive session it runs after the session has started, so the prompt never waits for it. A session that is not interactive (`claude -p`, the SDK) waits for it before the first model request, as the SessionStart scripts of earlier versions made it wait, because such a session ends with its turn and would cut the setup short. Each item is a switch in `/pillars-switches`.
 
 - A check of the tool bundles in `bin/lib`, which runs nothing: the plugin ships them built, and users never compile. A bundle that is missing or empty is named, with the way to get it back: uninstall the plugin with `claude plugin uninstall 3-pillars-tasks-management --scope <scope> --keep-data`, then install it again with `claude plugin install 3-pillars-tasks-management --scope <scope>`, in the scope it is installed in (`claude plugin list` shows it). An update brings nothing back at the same version. After a change of `src/`, `/3-pillars-tasks-management:rebuild-binaries` rebuilds them.
-- Shims for `trddgrep`, `prrdgrep`, `specgrep` and `kanbangrep` in the plugin data folder `bin/`.
+- Shims for `trddgrep`, `prrdgrep`, `specgrep`, `kanbangrep` and `realtime-kanban` in the plugin data folder `bin/`, whose path stays the same after an update.
 - That `bin/` folder at the front of `PATH` for the session (a shell profile may still put folders before it), so that a bare `trddgrep`, `prrdgrep`, `specgrep` or `kanbangrep` in a Bash call runs the tools of this plugin and not another copy on the machine. It does nothing on Windows, when a tool has no shim of this copy there, or in a session of the AI Maestro harness (`AIM_AGENT_NAME` set), whose own launcher keeps answering there.
 - Three rules in the `rules/` folder of your Claude config dir: `prrd-design-rules.md`, `trdd-design-tasks.md`, `universal-kanban.md`, and the reference files they point at, in the plugin data folder.
 
