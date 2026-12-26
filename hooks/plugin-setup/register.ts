@@ -248,8 +248,8 @@ export async function runPath($: EngineInterface, ctx: SetupContext, enabled: bo
   // WHY before any read: a function that is switched off makes no call at all.
   if (!enabled) return report('off')
   try {
-    // WHY only AIM_AGENT_NAME: it marks a session of the AI Maestro harness. AID_AUTH, set there too, is a credential and
-    // is never read. WHY literal names: the host answers $.env.get and $.env.set only for a name the module spells out.
+    // WHY only AIM_AGENT_NAME: it marks a session of the AI Maestro harness; the other variable the harness sets, AID_AUTH,
+    // is secret and stays unread. WHY literal names: the host answers only for a name that the module spells out.
     const harness = (await $.env.get('AIM_AGENT_NAME')) !== undefined
     const path = (await $.env.get('PATH')) ?? ''
     const d = pathDecision({ os: ctx.os, data: ctx.data, shims: shims.outcome !== 'off', done: shims.done ?? null, harness, path })

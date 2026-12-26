@@ -224,6 +224,66 @@ describe('readCommand', () => {
     expect(placesOf(readCommand(`fastedit create /tmp/copy/design/requirements-drafts/a.md <<'EOF'\nx\nEOF`).writes.map((write) => write.path))).toEqual(['corpus'])
   })
 
+  // TRDD-BIZ604LV: shell arithmetic is no here-document. Each row ends with a write into a design folder that the reader
+  // must still see after the arithmetic; before the fix the operator was read as a here-document and the rest of the
+  // command as its text. Each spelling was read by bash 5.3 (declare -f of a function that holds it, so nothing ran) and
+  // runs the write; names and values are made up. The controls were already seen before the fix.
+  test('a write after shell arithmetic is still seen, wherever the arithmetic stands', () => {
+    const D = '/work/proj/design/tasks/a.md'
+    const rows = [
+      `x=$((1<<2))\necho x > ${D}`,
+      `x=$((1<<y))\necho x > ${D}`,
+      `(( x<<2 ))\necho x > ${D}`,
+      `echo "$((1<<2))"\necho x > ${D}`,
+      `echo \${a[1<<2]}\necho x > ${D}`,
+      `echo "\${a[$((1<<2))]}"\necho x > ${D}`,
+      `a[1<<2]=x\necho x > ${D}`,
+      `b=1 a[1<<y]=x\necho x > ${D}`,
+      `echo $(echo $((1<<2)))\necho x > ${D}`,
+      `echo $(echo "$((1<<2))")\necho x > ${D}`,
+      `echo $( (( x<<2 )); echo y )\necho x > ${D}`,
+      `echo $(echo \${a[1<<2]})\necho x > ${D}`,
+      `echo $(a[1<<2]=x; echo y)\necho x > ${D}`,
+      `x=$[1<<2]\necho x > ${D}`,
+      `[[ $((1<<2)) -eq 4 ]]\necho x > ${D}`,
+      `x=($((1<<2)) b)\necho x > ${D}`,
+      `cat <(echo $((1<<2)))\necho x > ${D}`,
+      // Expansions that run commands inside arithmetic, and $(( whose brackets do not close as a pair: a substitution.
+      `echo $(( $(touch ${D}) + 1 ))`,
+      `echo $(( \`touch ${D}\` ))`,
+      `echo $((touch ${D}) )`,
+      `echo $((touch ${D}) && true)`,
+      // A function substitution of bash 5.3 runs its commands.
+      `echo \${ touch ${D}; }`,
+      `echo \${| touch ${D}; }`,
+      // A here-document ends at its delimiter line also when the lines end in CR LF, and when the delimiter holds a $.
+      `cat <<EOF\r\nx\r\nEOF\r\necho x > ${D}\r\n`,
+      `cat <<$E\nx\n$E\necho x > ${D}`,
+      // A comment that holds a quote, in the words of an array and in a substitution.
+      `x=(a # it's\nb)\necho x > ${D}\necho "'"`,
+      `echo "$(echo a # it's\n)"\necho x > ${D}\necho "'"`,
+    ]
+    const controls = [
+      `x=$((y<<=2))\necho x > ${D}`,
+      `(( x <<= y )); echo x > ${D}`,
+      `if (( 1<<n )); then echo x > ${D}; fi`,
+      `if a[i<<=1]=x; then echo x > ${D}; fi`,
+      `let "x<<=2"\necho x > ${D}`,
+      `cat <<EOF\n$((1<<2))\n$(touch ${D})\nEOF`,
+    ]
+    expect([...rows, ...controls].filter((command) => !readCommand(command).writes.some((write) => folded(absolute(write.path, FACTS)) === D))).toEqual([])
+  })
+
+  test('a here-document is still text inside a command substitution and after arithmetic', () => {
+    const text = [
+      `git commit -m "$(cat <<'EOF'\nfix: $((1<<2)) and touch design/tasks/a.md )\nEOF\n)"`,
+      `git commit -m "$(cat <<EOF\nshift $((n<<1)) > design/tasks/a.md\nEOF\n)"`,
+      `x=$((1<<2)); cat > /tmp/a.md <<'EOF'\ntouch design/tasks/a.md\nEOF`,
+      `(( n <<= 1 )); cat > /tmp/a.md <<'EOF'\necho x > design/tasks/a.md\nEOF`,
+    ]
+    expect(text.filter((command) => readCommand(command).writes.some((write) => /\/design\//.test(write.path)))).toEqual([])
+  })
+
   test('a link made and written through in one command is followed', () => {
     expect(writesOf('ln -s ../../design l && touch l/a.md')).toContain('/work/design/a.md')
     expect(writesOf('ln -s /x/design l && touch l/a.md')).toContain('/x/design/a.md')
