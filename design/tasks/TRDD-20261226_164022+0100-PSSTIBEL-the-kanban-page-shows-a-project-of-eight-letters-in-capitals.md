@@ -1,10 +1,10 @@
 ---
 trdd-id: PSSTIBEL
 title: the kanban page shows a project of eight letters in capitals as if it were a TRDD id
-column: backburner
+column: dev
 status: tasked
 created: 2026-12-26T16:40:22+0100
-updated: 2026-12-26T16:46:30+0100
+updated: 2026-12-26T16:47:32+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -34,3 +34,4 @@ blockersOf in scripts/realtime-kanban/projects.mjs reads any eight letters as an
 ## Approval log
 
 - 2026-12-26T16:40:22+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-26T16:47:32+0100 — column → dev by main-agent@3-pillars-tasks-management. small, taken while the release waits for GitHub. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch (--allow-skip).

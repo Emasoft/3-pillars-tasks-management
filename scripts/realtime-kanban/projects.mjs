@@ -75,7 +75,7 @@ function fieldsOf(lines) {
   return fields
 }
 
-const LISTED = new Set(['trdd-id', 'title', 'column', 'task-type', 'created', 'updated', 'blocked-by'])
+const LISTED = new Set(['trdd-id', 'title', 'column', 'task-type', 'created', 'updated', 'blocked-by', 'depends-on'])
 
 /** The fields the board shows, or 'open' or null as fenceOf says. The first value of a key wins, as on the board. */
 export function headerOf(text) {
@@ -88,8 +88,12 @@ export function headerOf(text) {
   return fields
 }
 
-/** The refs of blocked-by: the id of a card, or the text as written for an issue, a decision or another project's card. */
-export function blockersOf(value) {
+/**
+ * The refs of blocked-by: the id of a card, or the text as written for an issue, a decision, another project's card or a whole project.
+ * A header with `depends-on` is `strict`: there a project may have a name of eight letters, so only capitals or a prefix make an id
+ * (3P-FLD-201). An older header cannot tell the two apart, and an id is assumed.
+ */
+export function blockersOf(value, strict = false) {
   const inner = scalarOf(value ?? '').replace(/^\[|\]$/g, '')
   // An old `decision:` is free text and may hold commas of its own: there only a comma before the next ref parts two of them. Without
   // one every comma does, because `depends-on` names whole projects too, and a project name has no form of its own.
@@ -99,7 +103,8 @@ export function blockersOf(value) {
   const refs = inner.split(parts)
   return refs.map((ref) => {
     const text = textOf(scalarOf(ref)).trim()
-    return /^(?:TRDD-|#)?([A-Za-z0-9]{8})$/i.exec(text)?.[1].toUpperCase() ?? text
+    const [, prefix, id] = /^(TRDD-|#)?([A-Za-z0-9]{8})$/i.exec(text) ?? []
+    return id && (prefix || !strict || id === id.toUpperCase()) ? id.toUpperCase() : text
   }).filter(Boolean).slice(0, MAX_BLOCKERS)
 }
 
@@ -155,7 +160,7 @@ function cardOf(project, scope, name, header, mtimeMs) {
     // A damaged card is in no column: the one it names may be a line of its text. It is shown, because a card that vanishes looks deleted.
     column: header.damaged ? '' : header.column ?? '', title: header.title ?? '', taskType: header['task-type'] ?? '',
     created: dateOf(header.created) || dateOfName(name), updated: dateOf(header.updated), changed: Math.round(mtimeMs),
-    blockers: blockersOf(header['blocked-by']), project, ...(header.damaged ? { damaged: header.damaged } : {}),
+    blockers: blockersOf(header['blocked-by'], 'depends-on' in header), project, ...(header.damaged ? { damaged: header.damaged } : {}),
   }
 }
 
