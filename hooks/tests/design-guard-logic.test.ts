@@ -336,7 +336,7 @@ describe('readCommand', () => {
     const twins = [
       `echo "$(echo a; echo case x in y)" ; echo x > ${D} ; echo "a)"`,
       `echo "$(printf %s case in x)" ; echo x > ${D} ; echo "a)"`,
-      `echo "$(echo xcase in y)" ; echo x > ${D} ; echo "a)"`,
+      `echo "$(echo staircase in y)" ; echo x > ${D} ; echo "a)"`,
       `echo "$(case x in x) echo esac;; esac)" ; echo x > ${D} ; echo "a)"`,
       `echo "$(case x in x) : ;; esac; echo in y)" ; echo x > ${D} ; echo "a)"`,
       `echo "$(echo 'case' in x)" ; echo x > ${D} ; echo "a)"`,
@@ -364,6 +364,30 @@ describe('readCommand', () => {
     const bang = `/work/proj/design/tasks/!`
     const rows = ['&>!', '>&!', '&>>!'].map((op) => `cd /work/proj/design/tasks; echo x ${op} /tmp/a`)
     expect(rows.filter((command) => !readCommand(command).writes.some((write) => folded(absolute(write.path, FACTS)) === bang))).toEqual([])
+  })
+
+  // TRDD-X4DZSZ2E: a substitution in an assignment or an array runs its commands: zsh's x==( ) and x=(=( )) (zsh wrote the
+  // file), and <( ) or >( ) as an element of an array (bash and zsh wrote it). The controls were seen before.
+  test('a substitution in an assignment or in the words of an array is read', () => {
+    const D = '/work/proj/design/tasks/a.md'
+    const rows = [
+      `x==(echo x > ${D})`,
+      `x+==(echo x > ${D})`,
+      `x=(=(echo x > ${D}))`,
+      `typeset x==(echo x > ${D})`,
+      `local x==(echo x > ${D})`,
+      `export x==(echo x > ${D})`,
+      `x[1]==(echo x > ${D})`,
+      `x=(a =(echo x > ${D}))`,
+      `x=(a b =(echo x > ${D}) c)`,
+      `x=(a 'b)' =(echo x > ${D}))`,
+      `x=(<(echo x > ${D}))`,
+      `x=(a <(echo x > ${D}))`,
+      `x=(>(echo x > ${D}))`,
+      `x=(a<(echo x > ${D}))`,
+    ]
+    const controls = [`x=(a b)\necho x > ${D}`, `x==(echo y)\necho x > ${D}`]
+    expect([...rows, ...controls].filter((command) => !readCommand(command).writes.some((write) => folded(absolute(write.path, FACTS)) === D))).toEqual([])
   })
 
   test('a here-document is still text inside a command substitution and after arithmetic', () => {
