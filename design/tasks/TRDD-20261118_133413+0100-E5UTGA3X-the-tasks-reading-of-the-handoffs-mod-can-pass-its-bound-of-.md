@@ -4,7 +4,7 @@ title: The tasks reading of the handoffs mod can pass its bound of 2 s on this b
 column: backburner
 status: tasked
 created: 2026-11-18T13:34:13+0100
-updated: 2026-12-26T22:23:22+0100
+updated: 2026-12-26T23:27:09+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -52,3 +52,4 @@ Measured by the probe recorded on TRDD-XHHL29MP (section "Probes owed after incr
 ## Notes
 
 2026-12-26, taken over from TRDD-XHHL29MP and TRDD-VLYRJJ78: two boards of this machine hold 561 files in design/tasks, more than the 500 that the reading takes; the handoff then says that its list is partial. The git grep filter measured on TRDD-XHHL29MP (22 to 39 ms against 247 to 296 ms) finds the cards in work past that cap too.
+2026-12-26, decided by the main agent: the filter is taken, because it is about ten times faster in the probe and is the only way that finds a card in work past the cap. One git grep --no-index as a prefilter, then the head read of its hits alone; when git is absent, fails or its answer is cut, the bounded reading of today with its line that the list is partial. For the mods-expert-developer agent after TRDD-SIADVR8L, tests first, together with the comment of TRDD-IQZ5MOOG and TRDD-J29UO1OT.
