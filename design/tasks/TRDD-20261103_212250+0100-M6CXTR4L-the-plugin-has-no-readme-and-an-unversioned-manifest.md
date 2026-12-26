@@ -4,7 +4,7 @@ title: the plugin has no README and an unversioned manifest
 column: todo
 status: tasked
 created: 2026-11-03T21:22:50+0100
-updated: 2026-12-09T08:30:55+0100
+updated: 2026-12-26T21:28:38+0100
 current-owner: user
 created-by: user
 task-type: docs
@@ -65,3 +65,4 @@ No README.md; .claude-plugin/plugin.json and package.json say 0.1.0 with no rele
 
 2026-12-03 - main-agent@3-pillars-tasks-management: README.md exists and both manifests read 0.2.4. The release-step box is met by scripts/publish.py: [11/15] bumps plugin.json (and pyproject or __version__ vars), and the node bump (TRDD-P3A58658) bumps package.json + package-lock.json and rebuilds bin/lib so the baked version cannot disagree; the marketplace registration is checked at [9/15]. The tag and release are publish.py's own [14/15] and [15/15]. Dry run 4 on 67c391c: exit 0, would tag v0.3.0. The box stays open until the real publish runs (needs the USER's word).
 2026-12-09 main agent: the README install-steps box is moot — gh repo view Emasoft/3-pillars-tasks-management reports visibility PUBLIC (isPrivate false), so the install steps need no private-repo sentence. Ticked. The release-step box stays open until the real publish, which needs the USER's word.
+2026-12-26: the README has the installation, four tools, the scopes, and the release step raises the versions together; missing is one line on the index file, project_scope_index_3ps.db in the design folder.
