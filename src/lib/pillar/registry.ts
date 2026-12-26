@@ -6,8 +6,9 @@
  * warning, never a failed command.
  *
  * WRITE DISCIPLINE (supervisor rulings over the 'last-seen' wording of 3P-CPY-05 and over DD12's write-verb marking):
- *  - a corpus is APPENDED the first time a non-env verb sees it, only when it passes the corpus test (DD2/DD3) and its
- *    realpath is outside realpath(os.tmpdir()) and realpath('/tmp'); there is NO last-seen field;
+ *  - a corpus is APPENDED the first time a non-env verb sees it, only when it passes the corpus test (DD2/DD3), its
+ *    realpath is outside realpath(os.tmpdir()) and realpath('/tmp'), and it is in no *_dev folder below a Git work tree;
+ *    there is NO last-seen field;
  *  - ONLY `index-verify` marks a vanished corpus `missing` or clears the mark; it is never dropped, and the one
  *    warning is printed at the transition into missing. Every other verb, env included, writes nothing else.
  *
@@ -59,10 +60,24 @@ function underTempRoot(key: string): boolean {
   })
 }
 
+/** Is the corpus inside a `*_dev` folder below a Git work tree? WHY (TRDD-44VKC4GW): those are the gitignored scratch
+ *  folders where agents put probe corpora, and every verb run on one registered it for good. Exported for the readers of the
+ *  list, which holds the entries of older versions until `index-verify --prune` (TRDD-16S4BFQT). A work tree that only has
+ *  such a name itself does not count: the `.git` must be above the `*_dev` folder. */
+export function inScratchDevFolder(key: string): boolean {
+  let devBelow = false
+  for (let dir = key; ; dir = path.dirname(dir)) {
+    if (devBelow && fs.existsSync(path.join(dir, '.git'))) return true
+    if (path.basename(dir).endsWith('_dev')) devBelow = true
+    if (dir === path.dirname(dir)) return false
+  }
+}
+
 /**
  * Called once per invocation of every verb except env and help, after the corpus at `designDir` is known to exist.
  * Throws only what updateJson throws (lock timeout, unwritable dir, corrupt file); the caller turns that into one warning.
- *  'first-sight' - append this corpus when it is new, passes the corpus test (DD2/DD3) and lies outside the temp roots.
+ *  'first-sight' - append this corpus when it is new, passes the corpus test (DD2/DD3) and lies outside the temp roots and
+ *                  the scratch *_dev folders.
  *                  Writes nothing otherwise: no missing mark, no clear, no output about vanished corpora.
  *  'verify'      - (index-verify only) first-sight, then mark vanished corpora `missing` and clear the mark of one whose root
  *                  returned. Returns ONE warning per corpus marked in this call (the transition into missing), so a
@@ -77,7 +92,7 @@ export async function observeCorpus(
   const key = corpusIdentity(designDir)
   const cur = await readRegistry(home)
   if (!cur.ok) throw new Error(`${registryPath(home)} does not parse (${cur.error}); not touching it`)
-  const append = !(key in cur.corpora) && isCorpusRoot(designDir) && !underTempRoot(key)
+  const append = !(key in cur.corpora) && isCorpusRoot(designDir) && !underTempRoot(key) && !inScratchDevFolder(key)
   const flips = (corpora: Record<string, RegistryEntry>) =>
     mode === 'verify' ? Object.entries(corpora).filter(([k, e]) => fs.existsSync(k) === Boolean(e.missing)) : []
   if (!append && flips(cur.corpora).length === 0) return []
@@ -113,8 +128,8 @@ export function registrySummary(corpora: Record<string, RegistryEntry>): { total
  * host). This is the one deletion path, and it is opt-in behind `index-verify --prune` so no verb drops an entry
  * behind the operator's back.
  *
- * Deletes an entry when its `missing` mark is set AND its path is still absent, or when it lives under a temp root
- * (a fixture or scratch copy is never a host corpus, marked or not - the same rule observeCorpus appends by).
+ * Deletes an entry when its `missing` mark is set AND its path is still absent, or when it lives under a temp root or in a
+ * scratch *_dev folder (a fixture or scratch copy is never a host corpus, marked or not - the rule observeCorpus appends by).
  * Clears the `missing` mark of an entry whose path exists again rather than deleting a corpus that came back.
  * Returns the pruned keys, sorted, so the caller can report a count.
  */
@@ -122,7 +137,7 @@ export async function pruneMissingFromRegistry(home: string = os.homedir()): Pro
   const cur = await readRegistry(home)
   if (!cur.ok) throw new Error(`${registryPath(home)} does not parse (${cur.error}); not touching it`)
   const pruned: string[] = []
-  const doomed = (k: string, e: RegistryEntry) => underTempRoot(k) || (Boolean(e.missing) && !fs.existsSync(k))
+  const doomed = (k: string, e: RegistryEntry) => underTempRoot(k) || inScratchDevFolder(k) || (Boolean(e.missing) && !fs.existsSync(k))
   const clearable = (k: string, e: RegistryEntry) => Boolean(e.missing) && fs.existsSync(k)
   // Nothing to drop and nothing to clear: return BEFORE updateJson, so a prune on a clean or absent registry
   // writes nothing at all (updateJson would otherwise create the file, lock and backup included, for no change).

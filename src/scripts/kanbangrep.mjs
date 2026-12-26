@@ -18,7 +18,7 @@ const { TRDD_ZONES, assertDesignDir } = await import('../lib/trdd-store.ts')
 const { VALID_COLUMNS } = await import('../lib/trdd-vocabulary.ts')
 const { findDesignRoot } = await import('../lib/pillar/design-root.ts')
 const { groupRefusal } = await import('../lib/pillar/group-folders.ts')
-const { readRegistry, registryPath } = await import('../lib/pillar/registry.ts')
+const { inScratchDevFolder, readRegistry, registryPath } = await import('../lib/pillar/registry.ts')
 const { toolCommand } = await import('../lib/pillar/self-name.ts')
 const { correctFrom, valueOf } = await import('../lib/pillar/correction.ts')
 const { versionLine } = await import('../lib/pillar/plugin-version.ts')
@@ -115,7 +115,8 @@ try {
   if (given.all) {
     const registry = await readRegistry()
     if (!registry.ok) throw new Error(`cannot read ${registryPath()}: ${registry.error}`)
-    folders = Object.values(registry.corpora).map((entry) => entry.path)
+    // Not the scratch copies that older versions registered: each of their cards would stand here twice (TRDD-16S4BFQT).
+    folders = Object.values(registry.corpora).map((entry) => entry.path).filter((dir) => !inScratchDevFolder(dir))
   } else {
     folders = (given['design-dir'] ?? [findDesignRoot().designDir]).map((dir) => path.resolve(dir))
     for (const dir of folders) {

@@ -388,11 +388,31 @@ export const PRRD_DOCUMENT_NAME = 'PRRD.md'
  * The canonical tier headings of the PRRD anatomy (prrd-design-rules reference, "File anatomy"), GOLDEN
  * before SILVER. WHY exported (TRDD-H4MWHRP0): `init` writes them and `add` creates a missing one; a
  * heading `init` wrote that `add` then failed to recognise would put the first rule in a duplicate section.
+ * WHY this wording (TRDD-IAS6HK53): it says what the shipped PRRD rule says. "Immutable to any agent" was wrong,
+ * because an agent changes a golden rule when the USER asks.
  */
 export const PRRD_TIER_HEADING = {
+  golden: "## 🥇 GOLDEN — orders of the USER, changed only on the USER's order",
+  silver: '## 🥈 SILVER — safeguards derived by the main agent, which may revise them',
+} as const
+
+/** The headings `init` wrote before TRDD-IAS6HK53. Every PRRD made until then carries them, so every reader accepts them. */
+export const PRRD_EARLIER_TIER_HEADING = {
   golden: '## 🥇 GOLDEN — set by the USER (immutable to any agent)',
   silver: '## 🥈 SILVER — revisable without USER approval',
 } as const
+
+/**
+ * The tier a PRRD line opens, or null. WHY one predicate (TRDD-N5I3BT2M): `add` placed a rule under any `## ` heading
+ * that names GOLDEN or SILVER while lint knew only the two constants, so a hand-written heading gave `add` a section and
+ * lint none. The first of the two words names the tier, so a SILVER heading may mention golden rules. The caller skips
+ * the lines of a fenced code block (fencedLineMask): a quoted heading is text.
+ */
+export function prrdTierOfHeading(line: string): 'golden' | 'silver' | null {
+  if (!/^##\s/.test(line)) return null
+  const word = /GOLDEN|SILVER/i.exec(line)?.[0].toUpperCase()
+  return word === 'GOLDEN' ? 'golden' : word === 'SILVER' ? 'silver' : null
+}
 
 export const PRRD_KIND: PillarKind = {
   name: 'prrd',

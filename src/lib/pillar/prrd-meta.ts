@@ -81,6 +81,30 @@ function isRealCalendarDate(iso: string): boolean {
 }
 
 /**
+ * The value a clock stamp of `updated` writes on a rule line that reads `prevLine`: `now`, or the line's `created` when that
+ * is later than `now`.
+ * WHY (TRDD-4V38JD1B): a `created` typed by hand or named with `add --meta` may lie ahead of the clock. `updated` may not be
+ * earlier than `created` and `created` is write-once, so the clock stamp made every version raise and every `set` that stamps
+ * refused until that time. lint reports such a `created`. WHY the line as it WAS: a `created` that this same write brings in is not
+ * covered, so a mistyped future date is still refused.
+ */
+export function updatedStampFor(prevLine: string, now: string): string {
+  const created = splitMeta(prevLine)?.entries.find((e) => e.key === 'created')?.value
+  const createdAt = instantOf(created)
+  const nowAt = instantOf(now)
+  return created !== undefined && createdAt !== undefined && nowAt !== undefined && createdAt > nowAt ? created : now
+}
+
+/** What lint says about a `created` stamp later than the clock (TRDD-4V38JD1B), or null. WHY not part of metaViolations:
+ *  the pre-write gate calls that one, and this finding must not refuse a write. */
+export function futureCreatedViolation(line: string, nowMs: number = Date.now()): string | null {
+  const created = splitMeta(line)?.entries.find((e) => e.key === 'created')?.value
+  const createdAt = instantOf(created)
+  if (createdAt === undefined || createdAt <= nowMs) return null
+  return `metadata key "created" is later than now: it is ${JSON.stringify(created)} — it is write-once, so this finding stays until that time`
+}
+
+/**
  * The instant a metadata date names, in ms since the epoch; undefined when the value is not a well-formed, real date.
  * WHY not a string compare: the offset is part of the value (`+0100`), so two strings order differently from the instants they
  * name. WHY +HHMM becomes +HH:MM first: `Date.parse` does not read the colon-less offset the grammar writes (TRDD-7XT3GB1Y).

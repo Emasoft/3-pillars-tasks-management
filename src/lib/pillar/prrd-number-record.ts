@@ -58,7 +58,7 @@ export function readNumberRecord(lines: readonly string[]): { index: number; val
 
 /**
  * The highest rule number a PRRD declares, fenced lines included (TRDD-8ATC3ZGW). One helper for the count that `add` numbers past,
- * `edit` and `init --upgrade` raise the record to, and the coming lint (TRDD-YYIJ5MIF) reports against, so the three cannot disagree on
+ * `edit` and `init --upgrade` raise the record to, and lint (TRDD-YYIJ5MIF) reports against, so the three cannot disagree on
  * a fenced line. The declaration grammar is the kind's own (`declarationRe`, `idFromMatch`); a line the grammar does not match counts for nothing.
  */
 export function highestDeclaredNumber(lines: readonly string[], declarationRe: RegExp, idFromMatch: (m: RegExpExecArray) => string): number {

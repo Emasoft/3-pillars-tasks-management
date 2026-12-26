@@ -41,11 +41,11 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import type { CorpusScope, PillarKind } from './kinds'
-import { corpusRootFor, DESIGN_DIRNAME, PRRD_DECLARATION_RE, PRRD_DOCUMENT_NAME, PRRD_META_SOURCE_KEY, PRRD_RULE_DASH, PRRD_TIER_HEADING, TRDD_KIND } from './kinds'
+import { corpusRootFor, DESIGN_DIRNAME, PRRD_DECLARATION_RE, PRRD_DOCUMENT_NAME, PRRD_META_SOURCE_KEY, PRRD_RULE_DASH, PRRD_TIER_HEADING, prrdTierOfHeading, TRDD_KIND } from './kinds'
 import { findDesignRoot, type DesignRootRule } from './design-root'
 import { userDesignRoot } from './user-design-root'
 import { initPrrdScope, isoLocalNow, PRRD_UPDATED_KEY, PRRD_VERSION_KEY, PrrdNoFrontmatterError, upgradePrrd } from './prrd-init'
-import { formatMetaBlock, MetaSetError, metaViolations, newRuleMeta, parseMetaArg, ruleData, setMetaKey, splitMeta, type MetaEntry } from './prrd-meta'
+import { formatMetaBlock, MetaSetError, metaViolations, newRuleMeta, parseMetaArg, ruleData, setMetaKey, splitMeta, updatedStampFor, type MetaEntry } from './prrd-meta'
 import { assertCorpusRoot, findRecord, linkedFolders, recordSpanEnd, recordsOf, walkDocuments, walkRecords, type PillarRecord } from './store'
 import { isFenceRefusal, refuseLanguageFence } from '../gray-matter-nocache'
 import { askForErrorClass, classOfError, ERROR_CLASSES, finish, type ErrorClass } from './finish'
@@ -328,19 +328,17 @@ export { fencedLineMask }
  * file. The index is into `lines` as read, before any line the caller removes.
  */
 function tierInsertion(lines: readonly string[], tier: 'golden' | 'silver', newLine: string): { index: number; lines: string[] } {
-  const wanted = tier === 'golden' ? /GOLDEN/i : /SILVER/i
   const fenced = fencedLineMask(lines)
   // A heading or `---` inside a fenced code block (a quoted PRRD anatomy, an example) is
   // text, not structure: it must neither be taken as the tier's heading nor end its section.
-  const isTierHeading = (i: number, re: RegExp) => !fenced[i] && /^##\s/.test(lines[i]) && re.test(lines[i])
   const blankBefore = (at: number) => (at > 0 && lines[at - 1].trim() !== '' ? [''] : [])
   const place = (index: number, block: string[]) => ({ index, lines: block })
-  const findHeading = (re: RegExp) => lines.findIndex((_, i) => isTierHeading(i, re))
-  const headingIdx = findHeading(wanted)
+  const findHeading = (of: 'golden' | 'silver') => lines.findIndex((l, i) => !fenced[i] && prrdTierOfHeading(l) === of)
+  const headingIdx = findHeading(tier)
   if (headingIdx < 0) {
     // No heading for this tier: create it. GOLDEN goes before an existing SILVER heading
     // (the anatomy's order); otherwise the new section is appended at end-of-file.
-    const silverIdx = tier === 'golden' ? findHeading(/SILVER/i) : -1
+    const silverIdx = tier === 'golden' ? findHeading('silver') : -1
     if (silverIdx >= 0) return place(silverIdx, [...blankBefore(silverIdx), PRRD_TIER_HEADING.golden, '', newLine, ''])
     return place(lines.length, [...blankBefore(lines.length), PRRD_TIER_HEADING[tier], '', newLine])
   }
@@ -953,7 +951,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
           newLine = setMetaKey(rec.text, setKey, setValue)
           // D1: any change of the block moves `updated`, unless --no-bump or the key IS `updated` (the caller named its value).
           // `created` is never touched here (D4).
-          if (!noBump && setKey !== 'updated' && newLine !== rec.text) newLine = setMetaKey(newLine, 'updated', iso)
+          if (!noBump && setKey !== 'updated' && newLine !== rec.text) newLine = setMetaKey(newLine, 'updated', updatedStampFor(rec.text, iso))
         } catch (e) {
           if (e instanceof MetaSetError) throw new UsageError(e.message)
           throw e
@@ -1554,7 +1552,7 @@ function updatedStampEdits(kind: PillarKind, lines: readonly string[], edits: re
     const wasUpdated = splitMeta(before)?.entries.find((m) => m.key === 'updated')
     const nowUpdated = splitMeta(after)?.entries.find((m) => m.key === 'updated')
     if (!wasUpdated || !nowUpdated || nowUpdated.value !== wasUpdated.value) continue
-    stamps.push({ line: e.line, expect: after, replace: setMetaKey(after, 'updated', iso), fold: true })
+    stamps.push({ line: e.line, expect: after, replace: setMetaKey(after, 'updated', updatedStampFor(before, iso)), fold: true })
   }
   return stamps
 }
@@ -1787,8 +1785,9 @@ ${kind.name === 'prrd' ? `
       (created, updated, implemented, converted-to-trdd, need-specs, specs-written, any other
       lowercase kebab-case key). Replaces the value, appends the key, or creates the block. The
       rule text, its id and its version do not change. Unless --no-bump (or the key is updated) it
-      also sets updated to the local time now; created is never invented and never changed once
-      present. A golden rule needs --user. Same lock, same staleness guard and same gate as edit.
+      also sets updated to the local time now, or to created when that is later; created is never
+      invented and never changed once present. A golden rule needs --user. Same lock, same
+      staleness guard and same gate as edit.
   ${C.c(`${cmd} promote <number> [--user] [--porcelain]`)}
   ${C.c(`${cmd} demote <number> [--user] [--porcelain]`)}
       Move ONE rule to the other tier: promote makes a SILVER rule GOLDEN, demote makes a GOLDEN rule SILVER. The letter
@@ -1818,7 +1817,9 @@ ${kind.name === 'prrd' ? `
 ` : ''}
 
   ${C.c(`${cmd} lint`)}                 grammar + uniqueness over the whole corpus
-      (alias: validate) — the same predicates the edit gate enforces pre-write.
+      (alias: validate) — the same predicates the edit gate enforces pre-write.${kind.name === 'prrd' ? `
+      Two findings refuse no write: a created later than now, and a highest-rule-number
+      below the highest declared number (init --upgrade raises it).` : ''}
       0 clean · 1 findings · 2 could not run (an EMPTY corpus is a 2, not a clean).
 
   ${C.c(`${cmd} env`)}                  which corpus this is, and why

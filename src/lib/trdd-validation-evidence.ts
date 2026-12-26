@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 import { basename } from "node:path"
 import { parseFrontmatter } from "./gray-matter-nocache"
 import { lintPillarLines } from "./pillar/edit-guard"
-import { PRRD_DECLARATION_RE, PRRD_DOCUMENT_NAME, PRRD_KIND, PRRD_TIER_HEADING, trddIdFromFilename } from "./pillar/kinds"
+import { PRRD_DECLARATION_RE, PRRD_DOCUMENT_NAME, PRRD_EARLIER_TIER_HEADING, PRRD_KIND, PRRD_TIER_HEADING, trddIdFromFilename } from "./pillar/kinds"
 import { ruleData } from "./pillar/prrd-meta"
 
 export const MAX_VALIDATION_SNAPSHOT_BYTES = 64 * 1024
@@ -72,7 +72,9 @@ export function parsePrrdValidationSnapshot(bytes: Uint8Array): PrrdValidationSn
   let fence: { marker: string; width: number } | null = null
   for (const original of parsed.content.split(/\r?\n/)) {
     const line = original.trimEnd()
-    const heading = line === PRRD_TIER_HEADING.golden ? "golden" : line === PRRD_TIER_HEADING.silver ? "silver" : null
+    // TRDD-IAS6HK53: the headings of both wordings, and only those; a hand-written heading stays no tier here.
+    const written = [PRRD_TIER_HEADING, PRRD_EARLIER_TIER_HEADING]
+    const heading = written.some((h) => line === h.golden) ? "golden" : written.some((h) => line === h.silver) ? "silver" : null
     const declaration = PRRD_DECLARATION_RE.test(line)
     const fenceLine = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
     if (fence) {

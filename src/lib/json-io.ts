@@ -27,6 +27,7 @@
 import { existsSync } from 'fs'
 import { readFile, rename, mkdir, rm, open, readdir, unlink, stat, utimes } from 'fs/promises'
 import { AsyncLocalStorage } from 'async_hooks'
+import { randomBytes } from 'crypto'
 import { join, basename, dirname } from 'path'
 
 /**
@@ -77,8 +78,8 @@ export class UnreadableTargetError extends Error {
   }
 }
 
-// Module-local counter for atomic-write tmp filenames. Combined with process.pid this is unique per
-// write within a single process.
+// Module-local counter for backup filenames. Combined with process.pid this is unique per
+// backup within a single process.
 let _atomicWriteCounter = 0
 
 /** TEST-ONLY. Pins the counter so a backup-pruning fixture can STRADDLE a digit-width boundary
@@ -220,11 +221,29 @@ export async function withJsonLock<T>(
   }
 }
 
-/** Write `raw` to `path` durably: fsync the tmp BEFORE the rename, so a crash cannot leave a
- *  renamed-but-empty file (rename is atomic w.r.t. readers; it is NOT a durability barrier). */
-async function fsyncWrite(path: string, raw: string): Promise<void> {
-  const fh = await open(path, 'w', 0o600)
-  try { await fh.writeFile(raw, 'utf-8'); await fh.sync() } finally { await fh.close() }
+/** Write `raw` durably into a NEW temp file beside `target` and return its name: fsync BEFORE the caller's rename, so a
+ *  crash cannot leave a renamed-but-empty file (rename is atomic w.r.t. readers; it is NOT a durability barrier).
+ *  WHY a random name opened with 'wx' (TRDD-SN2U1GIM): a predictable pid-stamped name opened with 'w' truncates what is
+ *  already there, and two writers that reach one name would rename each other's bytes onto the target. Only EEXIST is
+ *  retried, and a failed write removes only the file this call created. */
+async function writeTemp(target: string, raw: string): Promise<string> {
+  for (;;) {
+    const tmp = `${target}.tmp-${randomBytes(8).toString('hex')}`
+    let fh: Awaited<ReturnType<typeof open>>
+    try {
+      fh = await open(tmp, 'wx', 0o600)
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err
+      continue
+    }
+    try {
+      try { await fh.writeFile(raw, 'utf-8'); await fh.sync() } finally { await fh.close() }
+    } catch (err) {
+      await unlink(tmp).catch(() => { /* best effort */ })
+      throw err
+    }
+    return tmp
+  }
 }
 
 /** Parse bytes we ALREADY hold into a settings object, or refuse. Separate from `readJson` because
@@ -254,9 +273,11 @@ async function keepBackup(path: string, raw: string): Promise<string | null> {
   // Zero-padded so a directory listing shows one process's backups in write order. Pruning does NOT rely on the name.
   const backup = `${path}.aim-bak-${stamp}-${process.pid}-${String(++_atomicWriteCounter).padStart(6, '0')}`
   try {
-    const tmp = `${backup}.tmp`
-    await fsyncWrite(tmp, raw)
-    await rename(tmp, backup)
+    const tmp = await writeTemp(backup, raw)
+    await rename(tmp, backup).catch(async (err) => {
+      await unlink(tmp).catch(() => { /* best effort */ })
+      throw err
+    })
     // Prune to the newest BACKUP_KEEP. Order: the stamp first (chronological across seconds, and it survives a copy or
     // restore that resets mtimes); then mtime, which can order only the backups that share one second (two processes
     // in the same second, where the name's unpadded pid sorts "10" before "9"); then the name as a last tie-break.
@@ -264,7 +285,7 @@ async function keepBackup(path: string, raw: string): Promise<string | null> {
     const aged: Array<{ file: string; stamp: string; mtimeMs: number }> = []
     for (const file of (await readdir(dir)).filter(f => f.startsWith(prefix))) {
       try {
-        aged.push({ file, stamp: file.slice(prefix.length).replace(/-\d+-\d+(\.tmp)?$/, ''), mtimeMs: (await stat(join(dir, file))).mtimeMs })
+        aged.push({ file, stamp: file.slice(prefix.length).replace(/-\d+-\d+(\.tmp(-[0-9a-f]+)?)?$/, ''), mtimeMs: (await stat(join(dir, file))).mtimeMs })
       } catch { /* raced with another pruner */ }
     }
     aged.sort((a, b) =>
@@ -458,9 +479,9 @@ export async function updateJson(
 
       const backupPath = rawBefore !== null ? await keepBackup(path, rawBefore) : null
 
-      const tmp = `${path}.tmp.${process.pid}.${++_atomicWriteCounter}`
+      let tmp: string | null = null
       try {
-        await fsyncWrite(tmp, serialized)
+        tmp = await writeTemp(path, serialized)
 
         // STALENESS GATE — the last look before committing. We hold the lock, so a PARTICIPATING
         // writer cannot be here; this catches the ones that never took it (the `claude` CLI).
@@ -479,7 +500,7 @@ export async function updateJson(
 
         await rename(tmp, path) // COMMIT (atomic for readers)
       } catch (err) {
-        await rm(tmp, { force: true }).catch(() => { /* best effort */ })
+        if (tmp !== null) await rm(tmp, { force: true }).catch(() => { /* best effort */ })
         throw err
       }
 

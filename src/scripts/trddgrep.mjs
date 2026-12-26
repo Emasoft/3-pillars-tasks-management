@@ -1775,7 +1775,7 @@ switch (cmd) {
       finish(2, 'USAGE')
     }
     // --prune (#40, TRDD-CY4QWRLD): drop the registry entries that can never be a host corpus again (a `missing`
-    // entry whose root is still gone, and any temp-root entry), and clear a mark whose corpus returned. It runs
+    // entry whose root is still gone, and any entry of a temp root or a scratch *_dev folder), and clear a mark whose corpus returned. It runs
     // BEFORE the sweep below reads the registry, so the sweep sees the pruned list; it runs whether or not --all
     // is given, because the registry is host-wide either way. The registry is a cache, so a failure is one warning.
     if (prune) {
@@ -2851,7 +2851,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('             HAZARD: other processes with the index open can corrupt the rebuilt index (a connection held on the')}
   ${C.d('             old index can unlink the rebuilt index -wal and -shm by path when it closes). Stop every other process that has this index open, then run the command again.')}
   ${C.d('  --all      the index files of this corpus, the USER corpus and every non-missing registry corpus, detect-only')}
-  ${C.d('  --prune    deletes registry entries whose corpus is gone (and any temp-root entry), and clears a mark whose corpus returned')}
+  ${C.d('  --prune    deletes registry entries whose corpus is gone (and any of a temp root or a scratch *_dev folder), and clears a mark whose corpus returned')}
 
   ${C.d('Exit: 0 clean · 1 findings · 2 THE CHECK COULD NOT RUN. 2 outranks 1 — grep\'s own')}
   ${C.d(`precedence. So never write \`${run} validate || …\`: that collapses "found`)}

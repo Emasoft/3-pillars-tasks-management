@@ -93,6 +93,18 @@ test('text, md and html name every card, in the column order of the kanban page,
   assert.match(kanban('--format', 'md').out, /a & b \\<script\\>.* \\\| /)
 })
 
+test('--all leaves out a scratch copy that an older version registered, so that no card stands there twice (TRDD-16S4BFQT)', () => {
+  const copy = path.join(T, 'alpha', 'reports_dev', 'agent', 'copy', 'design')
+  card(copy, 'tasks', 'AAAA1111', 'todo', 'the old state')
+  fs.mkdirSync(path.join(T, 'alpha', '.git'))
+  const list = path.join(HOME, '.claude', '3-pillars', 'corpora.json')
+  const registry = JSON.parse(fs.readFileSync(list, 'utf8'))
+  registry.corpora[copy] = { path: copy, scope: 'project', firstSeen: '2026-11-19T12:00:00Z' }
+  fs.writeFileSync(list, JSON.stringify(registry))
+  assert.equal(ids('--all'), 'AAAA1111 AAAA2222 AAAA3333 AAAA4444 BBBB1111')
+  assert.equal(ids('--design-dir', copy), 'AAAA1111', 'a copy that is named is read')
+})
+
 test('--all reads every registered project once, and a folder that is gone is said and no failure', () => {
   const { code, err } = kanban('--all')
   assert.equal(code, 0, err)

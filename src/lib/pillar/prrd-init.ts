@@ -462,8 +462,8 @@ class UpToDate extends Error {}
  * move the highest number between the decision and the write. WHY N is the highest number declared ANYWHERE in the
  * file, counted by highestDeclaredNumber (the one count `add` and `edit` use, fenced lines included): the pre-write gate's uniqueness check
  * counts a fenced declaration, so a record lower than one would let `add` mint a number the gate then refuses.
- * WHY a record BELOW N is raised (TRDD-8ATC3ZGW): a record lower than a declared number is a claim the file contradicts, and the lint of
- * TRDD-YYIJ5MIF (the coming lint) will report it, with this verb as its repair. A record at or above N is kept: a record above N is legal,
+ * WHY a record BELOW N is raised (TRDD-8ATC3ZGW): a record lower than a declared number is a claim the file contradicts, and lint
+ * reports it (TRDD-YYIJ5MIF), with this verb as its repair. A record at or above N is kept: a record above N is legal,
  * because a deleted rule's number stays retired, so the upgrade must not lower it.
  * WHY one write: when a block is inserted, the record's raise is a derived edit of that same locked write; when
  * nothing else is missing the record line is replaced in place (removeIndex drops the old line in the same write), so no peer can see the

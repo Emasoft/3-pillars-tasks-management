@@ -199,3 +199,28 @@ test('box 16 (keepBackup): pruning orders by stamp, then mtime within one second
     fs.rmSync(dir, { recursive: true, force: true })
   }
 })
+
+test('TRDD-SN2U1GIM: updateJson and its backup never write into a file already at a predictable temp name', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sn2u1gim-'))
+  try {
+    const file = path.join(dir, 'settings.json')
+    fs.writeFileSync(file, '{"a":0}')
+    const mod = bundle('src/lib/json-io.ts', path.join(dir, 'mod'), false)
+    // The child plants foreign files at the legacy names, which hold its own pid; a fixed clock makes the backup name knowable.
+    const out = runChild(`const fs = await import('node:fs')
+const Real = Date
+globalThis.Date = class extends Real { constructor(...a) { super(...(a.length ? a : [Real.UTC(2026, 0, 1)])) } }
+const m = await import(${JSON.stringify(mod)})
+const file = ${JSON.stringify(file)}
+const planted = [file + '.tmp.' + process.pid + '.1', file + '.tmp.' + process.pid + '.2', file + '.aim-bak-2026-01-01_000000-' + process.pid + '-000001.tmp']
+for (const p of planted) fs.writeFileSync(p, 'foreign')
+const r = await m.updateJson(file, (d) => { d.a = 1 })
+console.log(JSON.stringify({ backup: fs.readFileSync(r.backupPath, 'utf8'), planted: planted.map((p) => fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null), temps: fs.readdirSync(${JSON.stringify(dir)}).filter((f) => f.includes('.tmp')).length }))`)
+    assert.deepEqual(out.planted, ['foreign', 'foreign', 'foreign'], 'a foreign file at a predictable temp name was written into or renamed away')
+    assert.equal(out.temps, 3, 'the write left a temp of its own behind')
+    assert.equal(out.backup, '{"a":0}')
+    assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).a, 1)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
