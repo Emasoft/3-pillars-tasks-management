@@ -4,7 +4,7 @@ title: SessionStart installer and uninstall for the 3-pillars rules
 column: todo
 status: tasked
 created: 2026-11-04T12:50:19+0100
-updated: 2026-12-26T22:09:51+0100
+updated: 2026-12-26T23:12:34+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -74,7 +74,7 @@ Rejected, no change: the outside model's suggestion that a missing rules/known-j
 - Deferred: a static shim that reads installed_plugins.json at run time, which would follow updates and downgrades without a SessionStart; the frozen path stays the same, so it can replace the internals later.
 - Shim errors reach the USER message every session while they persist: a broken frozen path is worth repeating.
 - [x] Launcher: anchor the cache-layout match on the LAST /plugins/cache/ segment (##*/plugins/cache/ for the root part and %/plugins/cache/* for the prefix), so a CLAUDE_CONFIG_DIR under a path containing /plugins/cache/ still derives. An installed launcher prints NOTHING about any inherited CLAUDE_PLUGIN_DATA (the earlier "note only a 3-pillars-tasks-management-* value" is dropped: a data-dir name cannot tell this plugin in marketplace "kanban-mkt" from a sibling plugin, and stderr carries the exit-3 omitted-card names consumers parse).
-- [x] At the user-scope install: verify ~/.claude/plugins/data/ holds exactly 3-pillars-tasks-management-emasoft-plugins (the name the launcher derives) and that trddgrep through the shim loads its index; record the observed names.
+- [ ] At the user-scope install: verify ~/.claude/plugins/data/ holds exactly 3-pillars-tasks-management-emasoft-plugins (the name the launcher derives) and that trddgrep through the shim loads its index; record the observed names.
 - [ ] Known limitation (README too): a USER who deliberately installs an older version keeps the shim on the newer cache dir until Claude Code removes it; fixed only by the deferred installed_plugins.json shim.
 - Note (not a task): 69c96b7's message says "three review rounds"; rounds 1-2 were reviewed before the commit and round 3 after it. c16d702's "Lint shows no finding on this card" refers to a lint run before those boxes were added.
 - [x] the D7 takeover into ~/.claude/rules-reference/ (when it lands) sits behind PRESENT and the installPath self-check
@@ -101,3 +101,4 @@ Boxes 72 (user-scope install verification), 73 (README known limitation, TRDD-M6
 ## Notes
 
 2026-12-26, open boxes measured. Launcher: anchored on the last plugins/cache segment, prints nothing about an inherited data folder; tests/launcher-entry.test.mjs holds both (the case with an outer plugins/cache, and the test of the ignored variable). Install: the data folder is 3-pillars-tasks-management-emasoft-plugins as the launcher derives it; beside it lies 3-pillars-tasks-management-inline, which Claude Code makes for sessions started with --plugin-dir, so exactly one was too strict a word; trddgrep env through the installed shim names the index of this project and the bundle of 0.5.0. Takeover of the three user files: void, the list is empty (R5) and the presence check is gone (29a7301). The README line on an older version is being written with other README work.
+2026-12-26, correction: the box on the user-scope install was ticked and is open again. The plugin is installed for this project alone (local scope), so what the box asks for has not taken place; what was seen there is in the note above.
