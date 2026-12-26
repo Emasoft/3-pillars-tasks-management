@@ -5,8 +5,8 @@
  */
 import fs from 'node:fs'
 import { listTrddFiles, parseTrddFile, TRDD_ZONES } from '../trdd-store'
-import { normalizePriority, normalizeTrddRef, refList } from '../trdd-graph'
-import { VALID_COLUMNS } from '../trdd-vocabulary'
+import { normalizePriority, normalizeTrddRef } from '../trdd-graph'
+import { VALID_COLUMNS, refValues, splitFlowList } from '../trdd-vocabulary'
 import { scopeOfDesignDir, type TrddZone } from './kinds'
 import { corpusProjectNames } from './prrd-init'
 import { groupRefusal } from './group-folders'
@@ -54,12 +54,19 @@ const FIELDS = ['project', 'scope', 'zone', 'column', 'id', 'title', 'priority',
 
 const textOf = (value: unknown): string => (value instanceof Date ? value.toISOString() : value === null || value === undefined || typeof value === 'object' ? '' : String(value).trim())
 
+/**
+ * The ids of TRDDs of this project, and every other reference as it is written: a TRDD of another project, a whole project, an issue or a
+ * decision. WHY not refList: it cuts all of them to eight characters, so `other-project:TRDD-ZZZZ0009` was exported as `OTHER-PR`.
+ */
+const refsOf = (raw: readonly string[]): string[] => raw.map((ref) => (/^TRDD-/i.test(ref) || /^[A-Z0-9]{8}$/.test(ref) ? normalizeTrddRef(ref) : ref))
+
 type Trdd = NonNullable<ReturnType<typeof parseTrddFile>>
 
 function cardOf(trdd: Trdd, project: string, scope: string): ExportCard {
   const { filePath: file, zone } = trdd
   const fm = trdd.frontmatter ?? {}
-  const parent = refList(fm['parent-trdd'])[0]
+  const dependsOn = fm['depends-on']
+  const parent = refsOf(refValues(fm['parent-trdd']))[0]
   return {
     project,
     scope: scope === 'project' && scopeOfDesignDir(file) === 'local' ? 'local' : scope,
@@ -73,8 +80,8 @@ function cardOf(trdd: Trdd, project: string, scope: string): ExportCard {
     created: textOf(fm.created),
     updated: textOf(fm.updated),
     'parent-trdd': parent ?? '',
-    'depends-on': refList(fm['depends-on']),
-    'blocked-by': refList(fm['blocked-by']),
+    'depends-on': refsOf(typeof dependsOn === 'string' ? splitFlowList(dependsOn) : refValues(dependsOn)),
+    'blocked-by': refsOf(refValues(fm['blocked-by'])),
     path: file,
     damaged: trdd.parseError ? trdd.parseError.split('\n')[0] : '',
   }
@@ -141,7 +148,9 @@ export function byColumn(cards: readonly ExportCard[]): [string, ExportCard[]][]
   const lanes = new Map<string, ExportCard[]>()
   for (const card of cards) {
     const column = card.damaged ? 'damaged' : card.column
-    lanes.set(column, [...(lanes.get(column) ?? []), card])
+    const lane = lanes.get(column)
+    if (lane) lane.push(card)
+    else lanes.set(column, [card])
   }
   const place = (column: string): number => (BOARD.includes(column) ? BOARD.indexOf(column) : BOARD.length)
   return [...lanes].sort(([a], [b]) => place(a) - place(b) || a.localeCompare(b))
