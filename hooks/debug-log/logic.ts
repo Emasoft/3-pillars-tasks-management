@@ -1,5 +1,6 @@
-// The debug log of the integrated mods (TRDD-RWD5PW76, PRRD G14.1: "Every mod can switch on a debug log that tracks
-// errors, warnings and similar events, with secrets redacted."). Pure decisions only; ./register.ts writes the file.
+// The debug log of the integrated mods (TRDD-RWD5PW76, PRRD G59.1: "Every mod can switch on a debug log that tracks
+// errors, warnings and similar events.", and PRRD G60.1: "The debug log is redacted from secrets."). Pure decisions
+// only; ./register.ts writes the file.
 //
 // The log holds only the lines the mods raise themselves (their errors and warnings, the lines they already send to
 // $.ui.log), each passed through maskForLog. The mods never put a hook payload, a prompt, a tool input, an environment

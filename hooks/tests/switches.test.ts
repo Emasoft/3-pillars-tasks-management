@@ -1,4 +1,4 @@
-// Tests of the switch registry (TRDD-5IK59SQ2, PRRD G13.1): the pure rules, the switches tool, the /pillars-switches pane,
+// Tests of the switch registry (TRDD-5IK59SQ2, PRRD G58.1): the pure rules, the switches tool, the /pillars-switches pane,
 // and that a function switched off runs nothing, shown by the calls it makes, with the same act switched on as the
 // control. The fixtures are the functions the requirements-drafts mod defines when the plugin loads.
 import { describe, expect, test } from 'claude-code/testing'

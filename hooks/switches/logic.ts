@@ -1,7 +1,8 @@
-// The function switches of the integrated mods (TRDD-5IK59SQ2, PRRD G13.1: "Every mod function can be switched on and
-// off, so the user or the agent activates only the functions it needs."). Pure decisions only: ./register.ts keeps the
-// registry the mods define their functions in, reads and writes the store, and draws the /pillars-switches pane and
-// answers the switches tool, which share every decision below (one state, one validation, PRRD G9.2).
+// The function switches of the integrated mods (TRDD-5IK59SQ2, PRRD G58.1: "Every function of a mod can be switched on
+// and off by the user or by the agent."). Pure decisions only: ./register.ts keeps the registry the mods define their
+// functions in, reads and writes the store, and draws the /pillars-switches pane and answers the switches tool, which
+// share every decision below (one state, one validation, as rule G9.2 of the PRRD of the mods-expert-developer
+// repository asks; this PRRD has no such rule, TRDD-LE2XG0CA).
 //
 // Each switch is one store key (a set changes only its own key, so sessions that switch different functions never
 // overwrite each other) holding a signed envelope { v, at, sig }: v the value, at when it was written (ms), and sig the
@@ -264,7 +265,7 @@ export function functionLabel(index: number, listed: Listed, room: number): stri
 }
 
 export const TOOL_DESCRIPTION =
-  'Lists the functions of the integrated mods of 3-pillars-tasks-management and switches one on or off (PRRD G13.1). ' +
+  'Lists the functions of the integrated mods of 3-pillars-tasks-management and switches one on or off (PRRD G58.1). ' +
   'With no input: every function, its id and whether it is on. With switch (an id from the list) alone: that function. ' +
   'With switch and on: turns it on (true) or off (false); the person sees a toast. ' +
   'A tool turned on joins the tool list when the next session starts; a function turned off refuses from the next call.'

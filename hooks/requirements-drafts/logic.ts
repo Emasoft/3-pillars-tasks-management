@@ -1251,13 +1251,20 @@ export type DraftsFolderFacts = { root: string; realRoot: string; realHome: stri
 export type DraftsFolder = { base: string; realBase: string; dir: string } | { refuse: string }
 
 /**
- * The folder a draft of this session is saved to, or why there is none (TRDD-4CMN5E0B, design
- * answer 1). In a repository the base is the root of the repository, also for a session started in
- * a subfolder and for a linked worktree. In a repository whose root is the home folder, and outside
- * a repository, the base is the root of the session. A base that is empty, the home folder or a
- * filesystem root is no project: the save is refused, each case with its own reason.
+ * Which folder is the project of a session, or why it has none (TRDD-4CMN5E0B, design answer 1): `none` names the case,
+ * and each caller words its own reason. WHY one exported rule (TRDD-QSX4Y1PJ): the drafts folder and the handoffs folder
+ * (../handoffs/logic.ts) both follow it, and two copies could drift apart.
  */
-export function draftsFolder(facts: DraftsFolderFacts): DraftsFolder {
+export type ProjectBase = { base: string; realBase: string } | { none: NoProject }
+/** Why a session has no project: an empty base, the home folder, or a filesystem root. */
+export type NoProject = 'empty' | 'home' | 'top'
+
+/**
+ * In a repository the base is the root of the repository, also for a session started in a subfolder and for a linked
+ * worktree. In a repository whose root is the home folder, and outside a repository, the base is the root of the
+ * session. A base that is empty, the home folder or a filesystem root is no project.
+ */
+export function projectBase(facts: DraftsFolderFacts): ProjectBase {
   let base = facts.root
   let realBase = facts.realRoot
   // A repository whose root is the home folder holds dotfiles, not a project, so there the folder of
@@ -1270,26 +1277,40 @@ export function draftsFolder(facts: DraftsFolderFacts): DraftsFolder {
   // An empty base names no folder: the path built from it would be relative, and the write would
   // land wherever the engine runs. Asked before the root rule, which has no answer for an empty text
   // either, so that this case gets its own reason.
-  if (base === '') {
-    return { refuse: 'Not saved: this session has no project folder, so there is no design folder to save to.' }
-  }
-  // The home folder is no project (default U7 of the card): a draft there would make ~/design. By
+  if (base === '') return { none: 'empty' }
+  // The home folder is no project (default U7 of the card): a file there would make ~/design. By
   // real path, for the reason given above: a session started in a link to the home folder is in it.
-  if (realBase === facts.realHome) {
-    return { refuse: 'Not saved: this session runs in the home folder, which is no project, so there is no design folder to save to.' }
-  }
+  if (realBase === facts.realHome) return { none: 'home' }
   // A filesystem root ("/", "C:\\") is no project. parentPath answers undefined exactly where a path
   // has no folder above it. The real path is asked because a link can lead to the root. The spelling
   // is asked because the folder is built from it: a drive name alone ("C:") or a name with no
   // separator has no parent either, and a folder built from one would not be under the base.
-  if (parentPath(base) === undefined || parentPath(realBase) === undefined) {
-    return { refuse: 'Not saved: this session runs at the top of the filesystem, which is no project, so there is no design folder to save to.' }
-  }
-  // Exactly one separator between the base and the folder: a base that already ends with one gets
-  // none added, or the path would hold an empty component.
+  if (parentPath(base) === undefined || parentPath(realBase) === undefined) return { none: 'top' }
+  return { base, realBase }
+}
+
+/**
+ * The folder `name` under a project base (projectBase), with exactly one separator between them: a base that already
+ * ends with one gets none added, or the path would hold an empty component.
+ */
+export function folderUnder(base: string, name: string): string {
   const last = base.charAt(base.length - 1)
   const joint = last === '/' || last === '\\' ? '' : '/'
-  return { base, realBase, dir: `${base}${joint}${DRAFTS_FOLDER}` }
+  return `${base}${joint}${name}`
+}
+
+/** The toast of a save in a session with no project, by the case projectBase names. */
+const NO_PROJECT_TOAST: Readonly<Record<NoProject, string>> = {
+  empty: 'Not saved: this session has no project folder, so there is no design folder to save to.',
+  home: 'Not saved: this session runs in the home folder, which is no project, so there is no design folder to save to.',
+  top: 'Not saved: this session runs at the top of the filesystem, which is no project, so there is no design folder to save to.',
+}
+
+/** The folder a draft of this session is saved to (projectBase), or the toast that says why there is none. */
+export function draftsFolder(facts: DraftsFolderFacts): DraftsFolder {
+  const project = projectBase(facts)
+  if ('none' in project) return { refuse: NO_PROJECT_TOAST[project.none] }
+  return { base: project.base, realBase: project.realBase, dir: folderUnder(project.base, DRAFTS_FOLDER) }
 }
 
 // Every $.store key of the first-save notice starts with this.

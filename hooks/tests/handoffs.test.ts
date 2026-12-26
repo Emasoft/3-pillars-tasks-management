@@ -76,6 +76,8 @@ type World = {
   unresolved: Set<string>
   /** When set, $.session.id is refused with this reason. */
   sessionDeny: string | undefined
+  /** How many times $.session.id was asked, refused or not. */
+  sessionReads: number
   refuseWrite: (path: string) => string | undefined
   refuseStoreGet: (key: string) => string | undefined
   /** How long, on the engine's clock, one read of a file of the tasks folder takes. */
@@ -119,6 +121,7 @@ function world(on: any, store: Record<string, unknown> = {}, engine = true): Wor
     statDeny: undefined,
     unresolved: new Set(),
     sessionDeny: undefined,
+    sessionReads: 0,
     refuseWrite: () => undefined,
     refuseStoreGet: () => undefined,
     readCostMs: 0,
@@ -145,7 +148,10 @@ function world(on: any, store: Record<string, unknown> = {}, engine = true): Wor
   on('tool.register', ($: any, e: any) => ({ value: { tool: `mcp__${PLUGIN}__${e.name}` } }))
   on('command.register', ($: any, e: any) => ({ value: { command: e.name } }))
   on('env.get', ($: any, e: any) => ({ value: w.env[e.name] }))
-  on('session.id', () => (w.sessionDeny === undefined ? { value: w.session } : { deny: w.sessionDeny }))
+  on('session.id', () => {
+    w.sessionReads += 1
+    return w.sessionDeny === undefined ? { value: w.session } : { deny: w.sessionDeny }
+  })
   on('session.root', () => ({ value: w.root }))
   on('session.repo', () => ({ value: w.repoRoot === null ? null : { root: w.repoRoot, remote: null, internal: false, name: null } }))
   const under = (folder: string): string[] => [...w.files.keys(), ...w.links].filter((file) => file.startsWith(`${folder}/`))
@@ -326,10 +332,11 @@ describe('handoffs: the save before a compaction', () => {
     expect(w.toasts).toEqual([])
   })
 
-  test('with the switch handoffs.save off the compaction is passed on, and nothing is listed, read, asked of git or written', SLOW, async ($, on) => {
+  test('with the switch handoffs.save off the compaction is passed on, and nothing is listed, read, asked of git or written, nor the session id read', SLOW, async ($, on) => {
     const w = world(on, { [keyFor(SAVE)]: await signed(SAVE, false, 5_000) })
     board(w)
     await start($)
+    const reads = w.sessionReads
     const out = await compact($, 'manual')
     expect(out).toEqual(ENGINE_ANSWER)
     expect(w.compactions.length).toBe(1)
@@ -337,6 +344,8 @@ describe('handoffs: the save before a compaction', () => {
     expect(w.reads).toEqual([])
     expect(w.processCalls).toEqual([])
     expect(handoffs(w)).toEqual([])
+    // TRDD-J29UO1OT: off, the mod reads no session id either.
+    expect(w.sessionReads - reads).toBe(0)
   })
 
   test("a subagent's own compaction gets no handoff and is passed on", SLOW, async ($, on) => {
@@ -672,8 +681,25 @@ describe('handoffs: a save that failed', () => {
     expect(handoffs(w)).toEqual([])
     const lines = handoffLines(w)
     expect(lines.length).toBe(1)
-    expect(lines[0]!.startsWith('handoffs: the hook failed before it passed the compaction on, and the compaction goes on: ')).toBe(true)
+    // No handoff of this compaction is in the memory of the mod, so the person gets the line (TRDD-EQ4X0XL3).
+    expect(lines[0]!.startsWith('handoffs: the hook failed before it passed the compaction on, so the handoff of this compaction may be missing, and the compaction goes on: ')).toBe(true)
+    expect(w.logSinks[w.logs.indexOf(lines[0]!)]).not.toBe('debug')
     expect(lines[0]).not.toContain(GITHUB)
+  })
+
+  // TRDD-M8KUORHJ. The double fault: a person's own /compact whose handoff cannot be written, the one case the hook skips,
+  // and then the line of that failure throws (its switch cannot be read), so the hook fails before it answers. The
+  // catch handler passes the compaction on: a mod that fails never holds a person's /compact back (the decision named in
+  // the comment of the catch handler), and the compaction goes on without a handoff.
+  test("a person's own /compact goes on without a handoff when the mod fails after its save failed", SLOW, async ($, on) => {
+    const w = world(on, { [keyFor(DEBUG)]: await signed(DEBUG, true, 5_000) })
+    board(w)
+    await start($)
+    w.refuseWrite = (file) => (file.startsWith(`${DIR}/`) ? 'the disk is full' : undefined)
+    w.refuseStoreGet = (key) => (key === keyFor(DEBUG) ? 'the store is locked' : undefined)
+    expect(await compact($, 'manual')).toEqual(ENGINE_ANSWER)
+    expect(w.compactions.length).toBe(1)
+    expect(handoffs(w)).toEqual([])
   })
 
   test('a throw inside the hook passes the compaction on also when its failure line cannot be raised: no switch can be read', SLOW, async ($, on) => {
@@ -686,21 +712,23 @@ describe('handoffs: a save that failed', () => {
     expect(handoffs(w)).toEqual([])
   })
 
-  // TRDD-TH0E6PR9. Since the pending mark is cleared, the branch of a failed save reads the session id before it
-  // passes the compaction on. A session id that cannot be read fails the save and then that read too: the hook
-  // throws before next(e), and its catch handler passes the compaction on. Two lines for one dispatch.
-  test('a session id that cannot be read does not stop a compaction that is not a person\'s own: no handoff, the compaction passed on once, the failed save and the failed hook each on a line', SLOW, async ($, on) => {
+  // TRDD-TH0E6PR9, TRDD-LJCSHLPO. The branch of a failed save passes the compaction on by the rule of a dispatch with no
+  // save, which needs the session id. A session id that cannot be read fails the save, and that branch keeps the
+  // failed read of the save: it asks no second time, the hook does not go through its catch handler, and the dispatch
+  // raises one line.
+  test('a session id that cannot be read does not stop a compaction that is not a person\'s own: no handoff, the compaction passed on once, one line, and the id asked once', SLOW, async ($, on) => {
     const w = world(on, { [keyFor(DEBUG)]: await signed(DEBUG, true, 5_000) })
     board(w)
     await start($)
     w.sessionDeny = 'the session has no id'
+    const reads = w.sessionReads
     expect(await compact($, 'auto')).toEqual(ENGINE_ANSWER)
+    expect(w.sessionReads - reads).toBe(1)
     expect(w.compactions.length).toBe(1)
     expect(w.writes.filter((write) => write.path.startsWith(DIR))).toEqual([])
     const lines = handoffLines(w)
-    expect(lines.length).toBe(2)
+    expect(lines.length).toBe(1)
     expect(lines[0]!.startsWith('handoffs: the handoff could not be saved, the compaction goes on (trigger auto): ')).toBe(true)
-    expect(lines[1]!.startsWith('handoffs: the hook failed before it passed the compaction on, and the compaction goes on: ')).toBe(true)
   })
 
   test('a compaction that fails beneath the hook fails as it would without the mod: the handoff is saved, nothing is refused, and no failure of the hook is logged', SLOW, async ($, on) => {
@@ -981,6 +1009,43 @@ describe('handoffs: a compaction that was refused further down and comes back', 
     expect(handoffLines(w).filter((line) => line.startsWith('handoffs: the hook failed before it passed the compaction on')).length).toBe(1)
   })
 
+  // TRDD-5AXZ03WK. The catch handler could not finish: its own line read a switch from the store that failed the hook,
+  // or the session id could not be read. It now passes the compaction on all the same, by its own rule. Here the debug
+  // switch can never be read: the save's own line throws after the save, and so does the line of the catch handler. The
+  // handler still marks that save pending when the compaction is refused, so it comes back into the same file.
+  test('a catch handler whose line cannot be raised still passes the compaction on by its own rule: a refused save comes back into the same file', SLOW, async ($, on) => {
+    const w = world(on, { [keyFor(DEBUG)]: await signed(DEBUG, true, 5_000) })
+    w.engineAnswer = REFUSED
+    await start($)
+    w.refuseStoreGet = (key) => (key === keyFor(DEBUG) ? 'the store is locked' : undefined)
+    expect(await compact($, 'auto', 11)).toEqual(REFUSED)
+    const file = handoffs(w)[0]!
+    await w.clock.advance(2_000)
+    w.engineAnswer = ENGINE_ANSWER
+    w.refuseStoreGet = () => undefined
+    expect(await compact($, 'auto', 13)).toEqual(ENGINE_ANSWER)
+    expect(handoffs(w)).toEqual([file])
+    expect(saves(w)).toEqual([file, file])
+  })
+
+  // A session that is not known has every pending mark cleared, so the next compaction of the session gets a file of
+  // its own.
+  test('a catch handler that cannot read the session id still ends the pending compaction: the next compaction gets its own file', SLOW, async ($, on) => {
+    const w = world(on)
+    await pendingThenPassedOn(
+      w,
+      $,
+      async () => {
+        w.refuseStoreGet = (key) => (key === keyFor(SAVE) ? 'the store is locked' : undefined)
+        w.sessionDeny = 'the session has no id'
+      },
+      () => {
+        w.refuseStoreGet = () => undefined
+        w.sessionDeny = undefined
+      },
+    )
+  })
+
   test('a dispatch passed on while handoffs.save is off ends the pending compaction: with the switch on again, the next compaction gets its own file', SLOW, async ($, on) => {
     const w = world(on)
     await pendingThenPassedOn(
@@ -1066,6 +1131,33 @@ describe('handoffs: a compaction that was refused further down and comes back', 
     expect(handoffs(w)).toEqual([file])
     expect(saves(w)).toEqual([file, file])
   })
+
+  // TRDD-SY0JLBZ3. Dispatch 1 saves its handoff, then the read of the debug switch for its own line is refused: the
+  // hook throws after the save, and its catch handler passes the compaction on, which is refused further down. The
+  // save of that compaction must be marked pending, so dispatch 2, the same compaction coming back with more messages,
+  // updates the first file and writes no second one.
+  test('a save written before the hook threw is marked pending when the compaction is then refused: it comes back into the same file', SLOW, async ($, on) => {
+    const w = world(on, { [keyFor(DEBUG)]: await signed(DEBUG, true, 5_000) })
+    w.engineAnswer = REFUSED
+    await start($)
+    let refuseOnce = true
+    w.refuseStoreGet = (key) => {
+      if (key !== keyFor(DEBUG) || !refuseOnce) return undefined
+      refuseOnce = false
+      return 'the store is locked'
+    }
+    expect(await compact($, 'auto', 11)).toEqual(REFUSED)
+    expect(refuseOnce).toBe(false)
+    const file = handoffs(w)[0]!
+    expect(file).toMatch(nameOf(await key12(w.session, 11, 'h-11')))
+    for (let i = 0; i < 20; i++) await w.clock.settle()
+    await w.clock.advance(2_000)
+    w.engineAnswer = ENGINE_ANSWER
+    expect(await compact($, 'auto', 13)).toEqual(ENGINE_ANSWER)
+    expect(handoffs(w)).toEqual([file])
+    expect(saves(w)).toEqual([file, file])
+    expect(updatedLine(w.files.get(file)!)).toMatch(/^updated: "\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{4}"$/)
+  })
 })
 
 // TRDD-WU4BZ4F6. The real paths of the save, as the drafts mod has them tested: realPathOf (../real-path.ts) follows
@@ -1102,7 +1194,7 @@ describe('handoffs: real paths', () => {
     expect(w.writes[0]!.text).toContain('\n## Last commits (0)\n\nNot read: this project is no git repository.\n')
   })
 
-  test("a stat that is refused fails the save loudly: a person's /compact is skipped with the reason, any other goes on with the failure on a debug line, and nothing is written", SLOW, async ($, on) => {
+  test("a stat that is refused fails the save loudly: a person's /compact is skipped with the reason, any other goes on with the failure on a line for the person, and nothing is written", SLOW, async ($, on) => {
     const w = world(on, { [keyFor(DEBUG)]: await signed(DEBUG, true, 5_000) })
     w.statDeny = 'a hook refused fs.stat'
     await start($)
@@ -1158,18 +1250,32 @@ describe('handoffs: the debug log', () => {
     }
   })
 
-  test('with handoffs.debug-log off, its default, no line is raised and no file is written, whatever happened', SLOW, async ($, on) => {
+  test('with handoffs.debug-log off, its default, no debug line is raised and no file is written, whatever happened', SLOW, async ($, on) => {
     const w = world(on)
     board(w)
     w.git = { deny: 'git: command not found' }
     await start($)
     await compact($, 'manual')
     await compact($, 'auto', 4, { agentId: 'agent-7' })
-    w.refuseWrite = (file) => (file.startsWith(`${DIR}/`) ? 'the disk is full' : undefined)
-    await compact($, 'auto', 6)
     for (let i = 0; i < 20; i++) await w.clock.settle()
     expect(handoffLines(w)).toEqual([])
     expect(dataWrites(w)).toEqual([])
+  })
+
+  // TRDD-EQ4X0XL3: a handoff that could not be saved before a compaction is told to the person in one line, whoever
+  // started the compaction: a person's own /compact is skipped with the reason, any other trigger goes on with this line.
+  test('with the default switches a save that fails on trigger auto gives the person one masked line, and no file is written', SLOW, async ($, on) => {
+    const w = world(on)
+    board(w)
+    await start($)
+    w.refuseWrite = (file) => (file.startsWith(`${DIR}/`) ? `the disk is full at ${HOME}/proj` : undefined)
+    expect(await compact($, 'auto', 6)).toEqual(ENGINE_ANSWER)
+    for (let i = 0; i < 20; i++) await w.clock.settle()
+    const lines = handoffLines(w)
+    expect(lines).toEqual([`handoffs: the handoff could not be saved, the compaction goes on (trigger auto): ${PLUGIN}: $.fs.write: the disk is full at ~/proj`])
+    expect(w.logSinks[w.logs.indexOf(lines[0]!)]).not.toBe('debug')
+    expect(dataWrites(w)).toEqual([])
+    expect(handoffs(w)).toEqual([])
   })
 })
 
@@ -1205,6 +1311,8 @@ describe('handoffs: the bounded reading of the tasks folder', () => {
         ...[names[6], names[7], names[8], names[9]].map((name) => `- TRDD-${name!.slice(26, 34)}: design/tasks/${name}`),
         '',
         'This list is partial: 6 TRDD files of design/tasks were not read (at most 500 files, 2000 ms and the first 4096 bytes of each are read), so a TRDD in work can be missing from it.',
+        '',
+        `The files are read newest first, and the oldest one read is design/tasks/${names[6]}: a TRDD in work in an older file is not listed.`,
       ],
       TWO_LISTED,
     )
@@ -1223,6 +1331,8 @@ describe('handoffs: the bounded reading of the tasks folder', () => {
     const text = w.files.get(handoffs(w)[0]!)!
     expect(text).toContain('## TRDDs in work (500)')
     expect(text).toContain('\nThis list is partial: 1 TRDD file of design/tasks was not read (at most 500 files, 2000 ms and the first 4096 bytes of each are read), so a TRDD in work can be missing from it.\n')
+    // TRDD-VLYRJJ78: the oldest file read is named, so the reader knows which TRDDs the list cannot hold.
+    expect(text).toContain(`\nThe files are read newest first, and the oldest one read is design/tasks/${names[1]}: a TRDD in work in an older file is not listed.\n`)
     expect(text).not.toContain(`design/tasks/${names[0]}`)
   })
 

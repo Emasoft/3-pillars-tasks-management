@@ -1,8 +1,9 @@
-// The switch registry of the integrated mods (TRDD-5IK59SQ2, PRRD G13.1, G9.2): every mod defines its functions here
-// with defineSwitches when it loads, and reads each one with isOn at the moment of use. The /pillars-switches pane, the
-// mods' own on/off commands and the switches tool all write through setSwitch, so the person and the agent share one
-// state and one validation; the pane lists whatever the registry holds, so a mod integrated later appears without a
-// change here (orchestrator addendum, 2026-11-04). Decisions are in ./logic.ts.
+// The switch registry of the integrated mods (TRDD-5IK59SQ2, PRRD G58.1, and rule G9.2 of the PRRD of the
+// mods-expert-developer repository, TRDD-LE2XG0CA): every mod defines its functions here with defineSwitches when it
+// loads, and reads each one with isOn at the moment of use. The /pillars-switches pane, the mods' own on/off commands
+// and the switches tool all write through setSwitch, so the person and the agent share one state and one validation;
+// the pane lists whatever the registry holds, so a mod integrated later appears without a change here (orchestrator
+// addendum, 2026-11-04). Decisions are in ./logic.ts.
 import type { EngineInterface, On } from 'claude-code'
 
 import {
@@ -234,10 +235,10 @@ async function migrateLegacy($: EngineInterface): Promise<void> {
 
 /**
  * Called first by hooks/index.ts at session.start, so every mod after it reads migrated switches. The tool is deferred:
- * only its name is in the prompt until the model searches for it (PRRD G9.2 asks for typed agent tools; the cost of an
- * always-loaded schema is not). The tool and the command register first, so a failed migration or a refused toast
- * cannot leave the person and the agent without a way to switch; a switch reads an older release's key by itself
- * (stateOf) while the migration has not run.
+ * only its name is in the prompt until the model searches for it (rule G9.2 of the PRRD of the mods-expert-developer
+ * repository asks for typed agent tools; the cost of an always-loaded schema is not). The tool and the command register
+ * first, so a failed migration or a refused toast cannot leave the person and the agent without a way to switch; a
+ * switch reads an older release's key by itself (stateOf) while the migration has not run.
  */
 export async function startSwitches($: EngineInterface): Promise<void> {
   // Literal names here and in the matchers below, so claude plugin validate can pair each with its hook.

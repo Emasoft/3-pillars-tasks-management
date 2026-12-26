@@ -30,6 +30,8 @@ export type World = {
   /** A command or a write this returns a reason for is refused with that reason. */
   refuseCommand: (name: string) => string | undefined
   refuseWrite: (path: string) => string | undefined
+  /** A $.fs.stat this returns a reason for is refused with that reason, as when a hook refuses the call (TRDD-DDSZ9ZTP). */
+  refuseStat: (path: string) => string | undefined
   /** How long, on the clock, a read under the plugin's data folder waits before it answers; 0 answers at once. */
   readsWait: number
   session: string
@@ -55,6 +57,7 @@ export function world(on: any, store: Record<string, unknown> = {}): World {
     files: new Map(),
     refuseCommand: () => undefined,
     refuseWrite: () => undefined,
+    refuseStat: () => undefined,
     readsWait: 0,
     session: 'sess-1',
     env: { HOME },
@@ -91,10 +94,14 @@ export function world(on: any, store: Record<string, unknown> = {}): World {
     return w.envRefused === undefined ? { value: w.env[e.name] } : { deny: w.envRefused }
   })
   answer('fs.exists', (e) => w.files.has(e.path))
-  // Every save resolves the home folder, the session root and the repository root (TRDD-4CMN5E0B): here each is itself.
-  answer('fs.stat', (e) => {
+  // Every save resolves the home folder, the session root and the repository root (TRDD-4CMN5E0B): here each is itself,
+  // unless refuseStat refuses the path, so these tests can see the debug log of a save whose stat is refused.
+  on('fs.stat', ($: any, e: any) => {
+    w.calls.push('fs.stat')
+    const refused = w.refuseStat(e.path)
+    if (refused !== undefined) return { deny: refused }
     const stat = { kind: 'dir', size: 0, mtimeMs: 0, isLink: false }
-    return e.resolve ? { ...stat, realPath: e.path } : stat
+    return { value: e.resolve ? { ...stat, realPath: e.path } : stat }
   })
   // A read under the plugin's data folder takes the file as it is when the read starts and answers readsWait later on
   // the clock, so a test can raise a second event, and let it read, while the first is still reading its log file.

@@ -1,7 +1,7 @@
-// The debug log of the integrated mods (TRDD-RWD5PW76, PRRD G14.1). Each mod sends the lines it raises (its errors and
-// warnings) through logEvent instead of $.ui.log: the line is masked, goes where the mod sent it before, and, while
-// the mod's debug-log switch is on, is added to the mod's own file in this plugin's data folder (B5), never in the
-// project or the working folder. Decisions are in ./logic.ts.
+// The debug log of the integrated mods (TRDD-RWD5PW76, PRRD G59.1, G60.1). Each mod sends the lines it raises (its
+// errors and warnings) through logEvent instead of $.ui.log: the line is masked, goes where the mod sent it before,
+// and, while the mod's debug-log switch is on, is added to the mod's own file in this plugin's data folder (B5), never
+// in the project or the working folder. Decisions are in ./logic.ts.
 import type { EngineInterface } from 'claude-code'
 
 import { configFolder, homeFolder } from '../mod-manager/files'

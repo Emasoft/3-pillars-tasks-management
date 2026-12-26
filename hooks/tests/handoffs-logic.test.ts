@@ -12,6 +12,7 @@ import {
   TASKS_HEAD_BYTES,
   TASKS_MAX_FILES,
   TASKS_MAX_MS,
+  afterCaughtDispatch,
   afterUnsavedDispatch,
   alreadySaved,
   branchIsUnborn,
@@ -37,7 +38,7 @@ import {
   unsavedAnswer,
   wantsHandoff,
 } from '../handoffs/logic'
-import { draftsFolder, redact, type DraftsFolderFacts } from '../requirements-drafts/logic'
+import { redact } from '../requirements-drafts/logic'
 
 const GITHUB = ['ghp', '_', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'].join('')
 const EMAIL = ['alice.smith+ci', '@', 'example.co.uk'].join('')
@@ -79,39 +80,6 @@ describe('handoffs folder', () => {
   test('a base that ends with a separator gets no second one', () => {
     expect(handoffsFolder({ root: '/work/proj/', realRoot: '/work/proj', realHome, ...noRepo }))
       .toEqual({ base: '/work/proj/', realBase: '/work/proj', dir: '/work/proj/design/handoffs' })
-  })
-  test('the project rule is the one of the drafts folder: same base, and no project in the same cases', () => {
-    const cases: DraftsFolderFacts[] = [
-      { root: '/work/proj/sub', realRoot: '/work/proj/sub', repoRoot: '/work/proj', realRepoRoot: '/work/proj', realHome },
-      { root: '/work/proj-wt', realRoot: '/work/proj-wt', repoRoot: '/work/proj', realRepoRoot: '/work/proj', realHome },
-      { root: '/home/me/notes', realRoot: '/home/me/notes', repoRoot: '/home/me', realRepoRoot: '/home/me', realHome },
-      { root: '/home/me/notes', realRoot: '/home/me/notes', repoRoot: '/links/home', realRepoRoot: '/home/me', realHome },
-      { root: '/work/loose', realRoot: '/work/loose', realHome, ...noRepo },
-      { root: '/home/me', realRoot: '/home/me', realHome, ...noRepo },
-      { root: '/links/home', realRoot: '/home/me', realHome, ...noRepo },
-      { root: '/home/me', realRoot: '/home/me', repoRoot: '/home/me', realRepoRoot: '/home/me', realHome },
-      { root: '/home/me', realRoot: '/vol/projects/me', realHome: '/vol/users/me', ...noRepo },
-      { root: '/', realRoot: '/', realHome, ...noRepo },
-      { root: '/srv/app', realRoot: '/srv/app', repoRoot: '/', realRepoRoot: '/', realHome },
-      { root: '/mnt/all', realRoot: '/', realHome, ...noRepo },
-      { root: 'proj', realRoot: '/work/proj', realHome, ...noRepo },
-      { root: '', realRoot: '', realHome, ...noRepo },
-      { root: 'C:\\', realRoot: 'C:\\', realHome: 'C:\\Users\\username', ...noRepo },
-      { root: 'C:', realRoot: 'C:\\work', realHome: 'C:\\Users\\username', ...noRepo },
-      { root: 'C:\\work\\proj', realRoot: 'C:\\work\\proj', realHome: 'C:\\Users\\username', ...noRepo },
-      { root: '/work/proj/', realRoot: '/work/proj', realHome, ...noRepo },
-    ]
-    let projects = 0
-    for (const facts of cases) {
-      const handoffs = handoffsFolder(facts)
-      const drafts = draftsFolder(facts)
-      expect('none' in handoffs).toBe('refuse' in drafts)
-      if ('none' in handoffs || 'refuse' in drafts) continue
-      projects += 1
-      expect({ base: handoffs.base, realBase: handoffs.realBase }).toEqual({ base: drafts.base, realBase: drafts.realBase })
-    }
-    // The table holds both kinds, so neither half of the comparison is empty.
-    expect(projects).toBe(8)
   })
 })
 
@@ -449,6 +417,12 @@ describe('a handoff whose list is partial or whose commits were not read', () =>
     expect(text).toContain(`## TRDDs in work (1)\n\n- TRDD-0AL0B4Z0: design/tasks/TRDD-20261118_104038+0100-0AL0B4Z0-a-mod.md\n\n${PARTIAL_7}\n\n## Last commits (1)\n`)
     expect(handoffIsComplete(text)).toBe(true)
   })
+  // TRDD-VLYRJJ78: when the reading stopped short of the oldest TRDD file, the handoff names the oldest file read.
+  test('a list cut by a cap names the oldest file read, after the partial line', () => {
+    const text = renderHandoff({ ...facts, tasksUnread: 7, oldestRead: 'TRDD-20261103_090000+0100-49Y8BPHD-old.md' }).text
+    expect(text).toContain(`\n${PARTIAL_7}\n\nThe files are read newest first, and the oldest one read is design/tasks/TRDD-20261103_090000+0100-49Y8BPHD-old.md: a TRDD in work in an older file is not listed.\n\n## Last commits (1)\n`)
+    expect(handoffIsComplete(text)).toBe(true)
+  })
   test('one file not read is said in the singular', () => {
     expect(renderHandoff({ ...facts, tasksUnread: 1 }).text)
       .toContain('\nThis list is partial: 1 TRDD file of design/tasks was not read (at most 500 files, 2000 ms and the first 4096 bytes of each are read), so a TRDD in work can be missing from it.\n')
@@ -486,6 +460,9 @@ describe('the debug-log lines of increment 2', () => {
       .toBe('handoffs: the last commits could not be read, so the handoff is written without them: git exited with 128: fatal: not a git repository')
     expect(handoffLogLine({ kind: 'hook-failed', reason: 'the store is locked' }, HOME))
       .toBe('handoffs: the hook failed before it passed the compaction on, and the compaction goes on: the store is locked')
+    // TRDD-EQ4X0XL3: when no handoff of the compaction is known to be saved, the line the person gets says so.
+    expect(handoffLogLine({ kind: 'hook-failed', reason: 'the store is locked', unsaved: true }, HOME))
+      .toBe('handoffs: the hook failed before it passed the compaction on, so the handoff of this compaction may be missing, and the compaction goes on: the store is locked')
     for (const kind of ['commits-unread', 'hook-failed'] as const) {
       const line = handoffLogLine({ kind, reason: `fatal: ${HOME}/proj/.git\nfor ${EMAIL} with ${GITHUB}` }, HOME)
       for (const secret of [GITHUB, EMAIL, HOME, 'alice']) expect(line).not.toContain(secret)
@@ -527,6 +504,19 @@ describe('a compaction that was refused and comes back', () => {
     // Once the mark is cleared the next compaction gets a file of its own; with the mark it would get that file.
     expect(handoffTarget(afterUnsavedDispatch(pending, false), 'k2')).toEqual({ kind: 'new' })
     expect(handoffTarget(afterUnsavedDispatch(pending, true), 'k2')).toEqual({ kind: 'update', name })
+  })
+  // TRDD-SY0JLBZ3: the catch handler knows the key of its own compaction, so a save of it written before the hook threw
+  // is marked pending when the compaction is refused further down, and it comes back as one file.
+  test('a dispatch passed on by the catch handler marks the save of its own compaction pending when it was refused, and clears it when it went through', () => {
+    const saved = { name, key: 'k1', refused: false }
+    expect(afterCaughtDispatch(saved, 'k1', true)).toEqual({ name, key: 'k1', refused: true })
+    expect(afterCaughtDispatch({ name, key: 'k1', refused: true }, 'k1', false)).toEqual({ name, key: 'k1', refused: false })
+    // The save of another compaction follows the rule of every dispatch with no save.
+    expect(afterCaughtDispatch(saved, 'k2', true)).toEqual({ name, key: 'k1', refused: false })
+    expect(afterCaughtDispatch({ name, key: 'k1', refused: true }, 'k2', false)).toEqual({ name, key: 'k1', refused: false })
+    expect(afterCaughtDispatch(undefined, 'k1', true)).toBe(undefined)
+    // Marked pending, the same compaction coming back with more messages is written into that file.
+    expect(handoffTarget(afterCaughtDispatch(saved, 'k1', true), 'k3')).toEqual({ kind: 'update', name })
   })
   test('a result is a refusal only when its skip is a string', () => {
     expect(compactionRefused({ skip: 'refused by a mod' })).toBe(true)

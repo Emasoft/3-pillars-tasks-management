@@ -1,5 +1,7 @@
-# Footprint plan of the requirements-drafts mod (TRDD-O5LUMKPW), compared with
-# `claude plugin validate` by the quickstart's plan-diff.sh. One entry per line: <kind>: <items>.
+# Footprint plan of the requirements-drafts mod (TRDD-O5LUMKPW). One entry per line: <kind>: <items>.
+# What compares it (TRDD-YLI825M0): nothing in this repository. plan-diff.sh, a script of the mods-tutorial-quickstart
+# skill of the mods-expert-developer plugin, compares a plan with what `claude plugin validate` prints, but no script,
+# test or check of this plugin runs it, so this plan can drift from the code unseen. Run that script by hand to compare.
 #
 # Observe: session.start (start: register commands), prompt.submit (record typed
 # text), classic.SessionStart (empty the list after /clear, /resume, /branch), command.run for the

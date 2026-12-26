@@ -124,6 +124,7 @@ The `plugin-setup` mod does this at each session start. In an interactive sessio
 
 - A check of the tool bundles in `bin/lib`, which runs nothing: the plugin ships them built, and users never compile. A bundle that is missing or empty is named, with the way to get it back: uninstall the plugin with `claude plugin uninstall 3-pillars-tasks-management --scope <scope> --keep-data`, then install it again with `claude plugin install 3-pillars-tasks-management --scope <scope>`, in the scope it is installed in (`claude plugin list` shows it). An update brings nothing back at the same version. After a change of `src/`, `/3-pillars-tasks-management:rebuild-binaries` rebuilds them.
 - Shims for `trddgrep`, `prrdgrep`, `specgrep` and `kanbangrep` in the plugin data folder `bin/`.
+- That `bin/` folder first on `PATH` for the session, so that a bare `trddgrep`, `prrdgrep`, `specgrep` or `kanbangrep` in a Bash call runs the tools of this plugin and not another copy on the machine. It does nothing on Windows, when a tool has no shim of this copy there, or in a session of the AI Maestro harness (`AIM_AGENT_NAME` set), whose own launcher keeps answering there.
 - Three rules in the `rules/` folder of your Claude config dir: `prrd-design-rules.md`, `trdd-design-tasks.md`, `universal-kanban.md`, and the reference files they point at, in the plugin data folder.
 
 ## Uninstall

@@ -83,8 +83,8 @@ const CONFIG = {
 
 type Run = { argv: string[]; cwd: string | undefined; env: Record<string, string> | undefined; timeoutMs: number | undefined }
 type Answer = { exitCode: number; stdout?: string; stderr?: string } | { deny: string }
-// The frame of every run here (./plugin-setup-world.ts answerSetupHost): the shims and the rules switched off, and the end.
-const FRAME = ['plugin-setup: shims: off', 'plugin-setup: rules: off', 'plugin-setup: done']
+// The frame of every run here (./plugin-setup-world.ts answerSetupHost): the shims, the rules and path switched off, and the end.
+const FRAME = ['plugin-setup: shims: off', 'plugin-setup: rules: off', 'plugin-setup: path: off', 'plugin-setup: done']
 type World = SetupHost & {
   os: 'posix' | 'win32'
   /** The plugin root, learned from the setup's first read of setup.config.json ($.plugin.root, the folder the kit runs in). */
@@ -187,8 +187,9 @@ function world(on: any): World {
     logs: [],
     said: [],
     frame: [],
-    // WHY the shims and the rules off: this file tests the bundles and deps; plugin-setup-rules-io.test.ts tests those two.
-    off: new Set(['plugin-setup.shims', 'plugin-setup.rules']),
+    // WHY the shims, the rules and path off: this file tests the bundles and deps; plugin-setup-rules-io.test.ts tests those
+    // three (path, TRDD-20HF9816, puts the folder of the shims on PATH).
+    off: new Set(['plugin-setup.shims', 'plugin-setup.rules', 'plugin-setup.path']),
     clock: mock.clock(on, { now: NOW }),
   }
   on('session.start', () => ({ cwd: '/work' }))
@@ -292,7 +293,7 @@ test('every bundle present and the extra dependencies current: the Node probe is
   expect(w.writes).toEqual([])
 })
 
-test('one run as hooks/index.ts logs it: bundles, shims, rules, deps in that order; the outcomes, the detail and the end to the debug log alone; the report lines to the transcript', SLOW, async ($, on) => {
+test('one run as hooks/index.ts logs it: bundles, shims, rules, path, deps in that order; the outcomes, the detail and the end to the debug log alone; the report lines to the transcript', SLOW, async ($, on) => {
   const w = world(on)
   w.rootFiles.delete('bin/lib/trddgrep.mjs')
   w.rootFiles.set('bin/lib/specgrep.mjs', '')
@@ -310,6 +311,7 @@ test('one run as hooks/index.ts logs it: bundles, shims, rules, deps in that ord
     },
     { text: 'plugin-setup: shims: off', to: 'debug' },
     { text: 'plugin-setup: rules: off', to: 'debug' },
+    { text: 'plugin-setup: path: off', to: 'debug' },
     { text: 'plugin-setup: deps: none', to: 'debug' },
     { text: 'plugin-setup: detail: the extra dependencies are up to date', to: 'debug' },
     { text: 'plugin-setup: done', to: 'debug' },
@@ -331,6 +333,7 @@ test('a line that names the home folder shows it as ~, and the home of another u
     { text: 'plugin-setup: detail: every bundle is present: bin/lib/card-graph.mjs, bin/lib/prrdgrep.mjs, bin/lib/specgrep.mjs, bin/lib/trddgrep.mjs', to: 'debug' },
     { text: 'plugin-setup: shims: off', to: 'debug' },
     { text: 'plugin-setup: rules: off', to: 'debug' },
+    { text: 'plugin-setup: path: off', to: 'debug' },
     { text: 'plugin-setup: deps: failed', to: 'debug' },
     { text: '3-pillars-tasks-management setup: `npm ci --omit=dev --silent` exited 1; better-sqlite3 not installed, and the next session tries again', to: 'transcript' },
     { text: 'plugin-setup: detail: npm ERR! log in ~/.npm/_logs/debug-0.log; config /home/<user>/.npmrc', to: 'debug' },
@@ -369,6 +372,7 @@ test('a session that is not interactive (claude -p, the SDK) runs the setup insi
     TRDD_LINE,
     'plugin-setup: shims: off',
     'plugin-setup: rules: off',
+    'plugin-setup: path: off',
     'plugin-setup: deps: none',
     'plugin-setup: detail: the extra dependencies are up to date',
     'plugin-setup: done',

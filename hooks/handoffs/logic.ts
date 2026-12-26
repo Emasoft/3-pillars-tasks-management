@@ -9,7 +9,7 @@
 
 import { cleanMasked } from '../debug-log/logic'
 import { oneLine } from '../mod-manager/logic'
-import { draftId, parentPath, redact, type DraftsFolderFacts } from '../requirements-drafts/logic'
+import { draftId, folderUnder, projectBase, redact, type DraftsFolderFacts, type NoProject } from '../requirements-drafts/logic'
 
 /** Where a handoff goes under the base folder of its project (USER, 2026-11-18: "./design/handoffs/ . All handoffs must go there."). */
 export const HANDOFFS_FOLDER = 'design/handoffs'
@@ -77,35 +77,22 @@ export const TASKS_MAX_MS = 2_000
  */
 export type HandoffsFolder = { base: string; realBase: string; dir: string } | { none: string }
 
+/** Why a session has no project, by the case projectBase names, as the end of a sentence for the log line. */
+const NO_PROJECT_WHY: Readonly<Record<NoProject, string>> = {
+  empty: 'this session has no project folder',
+  home: 'this session runs in the home folder, which is no project',
+  top: 'this session runs at the top of the filesystem, which is no project',
+}
+
 /**
- * The folder a handoff of this session is saved to, or why there is none. The project rule is the one of draftsFolder
- * in ../requirements-drafts/logic.ts (TRDD-4CMN5E0B), written out here because that function answers the drafts
- * folder and its own toast texts: in a repository the base is the root of the repository, in a repository whose root
- * is the home folder and outside a repository it is the root of the session. A test holds the two rules together.
+ * The folder a handoff of this session is saved to, or why there is none. WHY projectBase of
+ * ../requirements-drafts/logic.ts (TRDD-QSX4Y1PJ): the project of a session is one rule for the drafts and the
+ * handoffs, kept in one place; only the folder under the base and the words of the reason are this mod's.
  */
 export function handoffsFolder(facts: DraftsFolderFacts): HandoffsFolder {
-  let base = facts.root
-  let realBase = facts.realRoot
-  // A repository whose root is the home folder holds dotfiles, not a project. Real paths are compared, never
-  // spellings: the home folder can be reached through a link, and by spelling it would pass and get ~/design.
-  if (facts.repoRoot !== null && facts.realRepoRoot !== facts.realHome) {
-    base = facts.repoRoot
-    realBase = facts.realRepoRoot
-  }
-  // An empty base names no folder: the path built from it would be relative, and the write would land wherever the
-  // engine runs.
-  if (base === '') return { none: 'this session has no project folder' }
-  // The home folder is no project: a handoff there would make ~/design. By real path, for the reason given above.
-  if (realBase === facts.realHome) return { none: 'this session runs in the home folder, which is no project' }
-  // A filesystem root is no project. The real path is asked because a link can lead to the root; the spelling is
-  // asked because the folder is built from it, and a drive name alone or a bare name has no parent either.
-  if (parentPath(base) === undefined || parentPath(realBase) === undefined) {
-    return { none: 'this session runs at the top of the filesystem, which is no project' }
-  }
-  // Exactly one separator between the base and the folder: a base that ends with one gets none added.
-  const last = base.charAt(base.length - 1)
-  const joint = last === '/' || last === '\\' ? '' : '/'
-  return { base, realBase, dir: `${base}${joint}${HANDOFFS_FOLDER}` }
+  const project = projectBase(facts)
+  if ('none' in project) return { none: NO_PROJECT_WHY[project.none] }
+  return { base: project.base, realBase: project.realBase, dir: folderUnder(project.base, HANDOFFS_FOLDER) }
 }
 
 /** What the decision reads of a session.compact event: `e.trigger` and `e.agentId` (absent for the main conversation). */
@@ -229,7 +216,7 @@ export function handoffTarget(last: SavedHandoff | undefined, key: string): Hand
  * What a session's last save becomes after one of its dispatches was PASSED ON WITH NO HANDOFF SAVED by that dispatch:
  * the save failed on a trigger that is not skipped, the switch handoffs.save was off, the session had no project
  * folder, or the hook failed before it passed the compaction on (passOnUnsaved in ./register.ts, TRDD-N1AFK0HX); on that
- * last path a save written before the throw is already in the memory and is left as it is.
+ * last path a save of this very compaction written before the throw follows afterCaughtDispatch (TRDD-SY0JLBZ3).
  * `refusedBelow` says whether that dispatch was then refused further down.
  * - Refused further down, or no pending mark: nothing changes. A refused compaction is still pending.
  * - It went through while the last save was marked pending: the mark is cleared (TRDD-TH0E6PR9). The pending
@@ -242,6 +229,18 @@ export function handoffTarget(last: SavedHandoff | undefined, key: string): Hand
 export function afterUnsavedDispatch(last: SavedHandoff | undefined, refusedBelow: boolean): SavedHandoff | undefined {
   if (last === undefined || !last.refused || refusedBelow) return last
   return { ...last, refused: false }
+}
+
+/**
+ * What a session's last save becomes after its catch handler passed on a dispatch of the compaction with `key`
+ * (TRDD-SY0JLBZ3). When the last save is the handoff of this very compaction (written by this dispatch before the hook
+ * threw, or by an earlier dispatch of it), it is marked pending when the compaction was refused further down, and the
+ * mark is cleared when it went through: the compaction then comes back into one file, not two. Any other last save
+ * follows afterUnsavedDispatch, as on every other path with no save.
+ */
+export function afterCaughtDispatch(last: SavedHandoff | undefined, key: string, refusedBelow: boolean): SavedHandoff | undefined {
+  if (last !== undefined && last.key === key) return { ...last, refused: refusedBelow }
+  return afterUnsavedDispatch(last, refusedBelow)
 }
 
 /**
@@ -409,6 +408,11 @@ export type HandoffFacts = {
    */
   tasksUnread?: number
   /**
+   * The name of the oldest TRDD file read, when the reading stopped before the oldest one (TASKS_MAX_FILES or
+   * TASKS_MAX_MS); absent when every TRDD file was reached (TRDD-VLYRJJ78).
+   */
+  oldestRead?: string
+  /**
    * The last commits; [] when the current branch has no commit yet (branchIsUnborn); undefined when the project is no
    * git repository and so none could be read; 'unread' when it is one and a git call failed, was missing or ran out of
    * time (GIT_TIMEOUT_MS).
@@ -444,6 +448,9 @@ export function renderHandoff(f: HandoffFacts): Handoff {
       '',
       `This list is partial: ${unread} TRDD ${unread === 1 ? 'file' : 'files'} of ${TASKS_FOLDER} ${unread === 1 ? 'was' : 'were'} not read (at most ${TASKS_MAX_FILES} files, ${TASKS_MAX_MS} ms and the first ${TASKS_HEAD_BYTES} bytes of each are read), so a TRDD in work can be missing from it.`,
     )
+    // WHY the oldest file read is named (TRDD-VLYRJJ78): the files are read newest first, so a TRDD in work that has
+    // stayed in work for long lies in an older file; named, the reader knows which TRDDs this list cannot hold.
+    if (f.oldestRead !== undefined) work.push('', `The files are read newest first, and the oldest one read is ${TASKS_FOLDER}/${f.oldestRead}: a TRDD in work in an older file is not listed.`)
   }
   let commits: string[]
   // 'unread' is asked first: it is a string, and its length must never be taken for a number of commits. The reason
@@ -508,10 +515,10 @@ export type HandoffOutcome =
   | { kind: 'no-project'; why: string }
   | { kind: 'unsaved'; trigger: string; reason: string; skipped: boolean }
   | { kind: 'commits-unread'; reason: string }
-  | { kind: 'hook-failed'; reason: string }
+  | { kind: 'hook-failed'; reason: string; unsaved?: boolean }
 
 /**
- * The debug-log line of one compaction, masked here and not only where it is written (PRRD G14.1: a log line is
+ * The debug-log line of one compaction, masked here and not only where it is written (PRRD G60.1: the debug log is
  * redacted from secrets): every secret shape, every e-mail address and the home folder, on one line, through
  * cleanMasked of the debug log. A reason can quote an error of Claude Code or of the file system, so what it carries
  * is masked, not known.
@@ -544,7 +551,8 @@ export function handoffLogLine(outcome: HandoffOutcome, home: string | undefined
       break
     case 'hook-failed':
       // No claim on the save: a hook that throws after its save (a debug line, TRDD-OJJB1BE8) raises this line too.
-      line = `the hook failed before it passed the compaction on, and the compaction goes on: ${outcome.reason}`
+      // unsaved: no handoff of this compaction is known to be saved, and the person reads this line (TRDD-EQ4X0XL3).
+      line = `the hook failed before it passed the compaction on, ${outcome.unsaved === true ? 'so the handoff of this compaction may be missing, ' : ''}and the compaction goes on: ${outcome.reason}`
       break
   }
   return cleanMasked(`handoffs: ${line}`, home)

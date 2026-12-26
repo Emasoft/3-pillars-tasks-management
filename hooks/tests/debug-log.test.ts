@@ -1,4 +1,4 @@
-// Tests of the debug log (TRDD-RWD5PW76, PRRD G14.1): the masking against real secret shapes, the data-folder name,
+// Tests of the debug log (TRDD-RWD5PW76, PRRD G59.1, G60.1): the masking against real secret shapes, the data-folder name,
 // the cap and the rotation, and, through the plugin as it loads, that an event a mod raises is masked wherever it goes,
 // is written to the mod's file only while its debug-log switch is on, and never in the project or the working folder.
 // The secrets are fake but have the real shapes; each is joined at run time so no scanner of this repository reads a
@@ -286,6 +286,25 @@ describe('an event a mod raises', () => {
     expectClean(raised(w, 'requirements-drafts').join('\n'))
     // The switches tool still answers after the failed write.
     expect(String((await agentSets($, DEBUG, false)).result)).toBe(`${DEBUG} is now off.`)
+  })
+
+  // TRDD-DDSZ9ZTP: a save resolves the home folder before it lists or writes anything (TRDD-4CMN5E0B), so a refused stat
+  // fails the save loudly; its debug line is held here, masked, beside the toast, and no draft is written.
+  test('a save whose stat is refused is written to the debug log, masked, and writes no draft', SLOW, async ($, on) => {
+    const w = world(on, { [`switch.${DEBUG}`]: await signed(DEBUG, true, 5_000) })
+    w.refuseStat = () => `a hook refused the look at ${HOME}/notes for ${EMAIL}`
+    const prefix = 'requirements-drafts: save failed:'
+    await start($)
+    await typed($, 'a requirement')
+    await run($, 'requirements-drafts-save')
+    await until(w, 'the file was written', () => w.files.has(LOG))
+    const [line] = raised(w, prefix)
+    expect(line).toContain('a hook refused the look at ~/notes')
+    const written = String(w.files.get(LOG))
+    expect(untimed(written)).toBe(`requirements-drafts ${line}\n`)
+    expectClean(written)
+    expect(w.toasts.filter((t) => t.startsWith('Not saved: ')).length).toBe(1)
+    expect(w.writes).toEqual([LOG])
   })
 
   test('two events raised together both reach the file, in the order they were raised', SLOW, async ($, on) => {

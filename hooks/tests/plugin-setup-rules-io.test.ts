@@ -57,8 +57,8 @@ const CONFIG = {
 }
 
 type Run = { kind: string; args: string[]; stdin: string | undefined; timeoutMs: number | undefined }
-// The frame of every run here (./plugin-setup-world.ts answerSetupHost): the bundles and deps switched off, and the end.
-const FRAME = ['plugin-setup: bundles: off', 'plugin-setup: deps: off', 'plugin-setup: done']
+// The frame of every run here (./plugin-setup-world.ts answerSetupHost): the bundles, path and deps switched off, and the end.
+const FRAME = ['plugin-setup: bundles: off', 'plugin-setup: path: off', 'plugin-setup: deps: off', 'plugin-setup: done']
 type World = SetupHost & {
   /** The plugin root, learned from the setup's first read of setup.config.json ($.plugin.root, the stage folder). */
   root: string
@@ -93,6 +93,11 @@ type World = SetupHost & {
   failing: Set<string>
   runs: Run[]
   fsWrites: string[]
+  /** The names $.env.get was asked for, in order, and every $.env.set as [name, value] (the path function, TRDD-20HF9816). */
+  envGets: string[]
+  envSets: [string, string | undefined][]
+  /** How $.env.set answers: made (and env changed), resolved with a deny of the engine, or rejected with a deny of a hook. */
+  envSet: 'made' | 'held' | 'rejected'
 }
 
 /** The script a run started, by a phrase of its text (the probe by its own text). */
@@ -208,18 +213,35 @@ function world(on: any): World {
     failing: new Set(),
     runs: [],
     fsWrites: [],
+    envGets: [],
+    envSets: [],
+    envSet: 'made',
     logs: [],
     said: [],
     frame: [],
-    // WHY the bundles and deps off: this file tests the shims and the rules; plugin-setup-io.test.ts tests those two.
-    off: new Set(['plugin-setup.bundles', 'plugin-setup.deps']),
+    // WHY the bundles and deps off: this file tests the shims and the rules; plugin-setup-io.test.ts tests those two. WHY
+    // path off: it would change PATH after every run here; the rows of the path function (TRDD-20HF9816) switch it on.
+    off: new Set(['plugin-setup.bundles', 'plugin-setup.deps', 'plugin-setup.path']),
     clock: mock.clock(on, { now: Date.UTC(2026, 10, 28, 12, 0, 0) }),
   }
   on('session.start', () => ({ cwd: '/work' }))
   on('session.machine', () => ({ value: { sysname: 'Darwin', release: '25.0.0', machine: 'arm64', packageManagers: [], runtimes: [] } }))
   on('session.cwd', () => ({ value: '/work' }))
   on('process.hookEnv', () => ('deny' in w.hookEnv ? { deny: w.hookEnv.deny } : { value: { ...w.hookEnv, CLAUDE_PLUGIN_ROOT: w.root } }))
-  on('env.get', ($: any, e: any) => ({ value: w.env[e.name] }))
+  on('env.get', ($: any, e: any) => {
+    w.envGets.push(String(e.name))
+    return { value: w.env[e.name] }
+  })
+  on('env.set', ($: any, e: any) => {
+    const name = String(e.name)
+    const value = e.value === undefined ? undefined : String(e.value)
+    w.envSets.push([name, value])
+    if (w.envSet === 'rejected') return { deny: `a hook refused ${name}` }
+    if (w.envSet === 'held') return { value: { deny: `the organization holds ${name}` } }
+    if (value === undefined) delete w.env[name]
+    else w.env[name] = value
+    return { value: {} }
+  })
   // The ui.log lines, the switches and the calls the other mods make at the start (./plugin-setup-world.ts).
   answerSetupHost(on, w, FRAME)
   on('fs.stat', ($: any, e: any) => {
@@ -334,6 +356,7 @@ test('one run as hooks/index.ts logs it: the bundles first and deps last, switch
     { text: `${PLUGIN} setup: installed or updated: kanban-full.md, kanban.md`, to: 'transcript' },
     { text: 'plugin-setup: detail: installed or updated: kanban-full.md, kanban.md', to: 'debug' },
     { text: 'plugin-setup: detail: 0 file(s) already current', to: 'debug' },
+    { text: 'plugin-setup: path: off', to: 'debug' },
     { text: 'plugin-setup: deps: off', to: 'debug' },
     { text: 'plugin-setup: done', to: 'debug' },
   ])
@@ -549,7 +572,7 @@ test('every function switched off makes no call at all, not even the read of the
   w.off.add('plugin-setup.shims')
   w.off.add('plugin-setup.rules')
   await fire($, w)
-  // WHY no outcome line: with all four switches off the run ends before it loads anything (hooks/plugin-setup/start.ts).
+  // WHY no outcome line: with all five switches off the run ends before it loads anything (hooks/plugin-setup/start.ts).
   expect(w.logs).toEqual(['plugin-setup: every function is switched off'])
   expect(w.frame).toEqual(['plugin-setup: done'])
   expect(w.said).toEqual([
@@ -878,4 +901,103 @@ test('a lock that cannot be freed is said in the detail of the last function, an
   expect(w.logs.at(-1)).toBe(seen(w, `detail: lock: could not free ${LOCK} (free: EACCES: permission denied)`))
   expect(w.logs).toContain(seen(w, 'rules: updated'))
   expect(w.files.get(RULE)).toBe(RULE_COPY)
+})
+
+// TRDD-20HF9816 (GitHub issue 53): the path function puts the folder the shims function wrote first on PATH, once, right
+// after the shims and the rules. Whatever keeps it from acting, a refusal of $.env.set included, is said in the debug log
+// alone and never fails the setup.
+
+/** A world with the path function switched on. */
+function pathWorld(on: any): World {
+  const w = world(on)
+  w.off.delete('plugin-setup.path')
+  return w
+}
+
+test('path: the shim folder goes first on PATH after the shims and the rules, and a second start writes nothing', SLOW, async ($, on) => {
+  const w = pathWorld(on)
+  await fire($, w)
+  expect(w.envSets).toEqual([['PATH', `${BIN}:${PATH}`]])
+  expect(w.said.slice(-4)).toEqual([
+    { text: 'plugin-setup: path: set', to: 'debug' },
+    { text: seen(w, `detail: ${BIN} is now the first entry of PATH`), to: 'debug' },
+    { text: 'plugin-setup: deps: off', to: 'debug' },
+    { text: 'plugin-setup: done', to: 'debug' },
+  ])
+  w.logs = []
+  await fire($, w)
+  expect(w.envSets).toEqual([['PATH', `${BIN}:${PATH}`]])
+  expect(w.logs).toEqual(seen(w, ['shims: none', 'rules: none', 'detail: 2 file(s) already current', 'path: none', `detail: ${BIN} is already the first entry of PATH`]))
+})
+
+test('path: a deny of $.env.set, held by the engine or refused by a hook, is a debug line, never a line for the person nor a failed setup', SLOW, async ($, on) => {
+  const w = pathWorld(on)
+  w.envSet = 'held'
+  await install($, w)
+  w.said = []
+  await fire($, w)
+  expect(w.said.filter((line) => line.text.startsWith('plugin-setup: path') || line.text.includes('PATH'))).toEqual([
+    { text: 'plugin-setup: path: refused', to: 'debug' },
+    { text: 'plugin-setup: detail: PATH was not set (the organization holds PATH)', to: 'debug' },
+  ])
+  expect(w.said.filter((line) => line.to !== 'debug')).toEqual([])
+  w.envSet = 'rejected'
+  w.said = []
+  await fire($, w)
+  expect(w.said.filter((line) => line.text.startsWith('plugin-setup: path') || line.text.includes('PATH'))).toEqual([
+    { text: 'plugin-setup: path: refused', to: 'debug' },
+    { text: `plugin-setup: detail: PATH was not set (${PLUGIN}: $.env.set: a hook refused PATH)`, to: 'debug' },
+  ])
+  expect(w.said.filter((line) => line.to !== 'debug')).toEqual([])
+  expect(w.env.PATH).toBe(PATH)
+})
+
+test('path: nothing in a session of the AI Maestro harness, and AID_AUTH is never read', SLOW, async ($, on) => {
+  const w = pathWorld(on)
+  w.env.AIM_AGENT_NAME = 'orchestrator'
+  w.env.AID_AUTH = 'a-credential'
+  await install($, w)
+  await fire($, w)
+  expect(w.envSets).toEqual([])
+  expect(w.logs.slice(-2)).toEqual(seen(w, ['path: skip', 'detail: AIM_AGENT_NAME is set: in a session of the AI Maestro harness its own launcher must keep answering the bare names']))
+  expect(w.envGets).toContain('AIM_AGENT_NAME')
+  expect(w.envGets).not.toContain('AID_AUTH')
+})
+
+test('path: nothing when the shims function left a tool without its shim, stopped, or is switched off', SLOW, async ($, on) => {
+  const w = pathWorld(on)
+  // A file of somebody else under the name of a tool: the shims function leaves it, so the bare name would run it.
+  w.files.set(`${BIN}/trddgrep`, '#!/bin/sh\necho mine\n')
+  await fire($, w)
+  expect(w.envSets).toEqual([])
+  expect(w.logs.slice(-2)).toEqual(seen(w, ['path: skip', `detail: the shims function left trddgrep without a shim of this copy in ${BIN}`]))
+  w.files.delete(`${BIN}/trddgrep`)
+  w.holder = 'c'.repeat(32)
+  w.logs = []
+  await fire($, w)
+  expect(w.envSets).toEqual([])
+  expect(w.logs.slice(-2)).toEqual(seen(w, ['path: skip', 'detail: the shims function stopped before it had checked the shim of every tool']))
+  w.holder = null
+  w.off.add('plugin-setup.shims')
+  w.logs = []
+  await fire($, w)
+  expect(w.envSets).toEqual([])
+  expect(w.logs.slice(-2)).toEqual(seen(w, ['path: skip', 'detail: the shims function is switched off']))
+})
+
+test('path: switched off, it makes no call at all; with every other function off too, the run ends before it loads anything', SLOW, async ($, on) => {
+  const w = world(on)
+  await fire($, w)
+  expect(w.envSets).toEqual([])
+  expect(w.envGets).not.toContain('AIM_AGENT_NAME')
+  w.off.delete('plugin-setup.path')
+  w.off.add('plugin-setup.shims')
+  w.off.add('plugin-setup.rules')
+  w.logs = []
+  w.runs = []
+  w.envGets = []
+  await fire($, w)
+  expect(w.logs).toEqual(['plugin-setup: every function is switched off but path, which needs the shims'])
+  expect(w.runs).toEqual([])
+  expect(w.envSets).toEqual([])
 })

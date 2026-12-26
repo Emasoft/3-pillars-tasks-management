@@ -47,6 +47,7 @@ import {
   parseRuleMarker,
   parseSemver,
   parseShim,
+  pathDecision,
   pathDirs,
   pathWith,
   platformOf,
@@ -878,5 +879,47 @@ describe('shims and rules together (increment 5c)', () => {
     expect(lookLine(CONFIG, 'bin/lib/trddgrep.mjs', 'EACCES', BUNDLES_STOPPED)).toBe(`${P}bin/lib/trddgrep.mjs could not be checked (EACCES), so the check of the bundles stopped there`)
     expect(recordReadLine(CONFIG, '/d/.rules-install-notices.json', 'EACCES')).toBe(`${P}the record of refusals /d/.rules-install-notices.json could not be read (EACCES), so every refusal was shown again and the record was not updated`)
     expect(recordWriteLine('/d/.rules-install-notices.json', 'EACCES')).toBe('the record of refusals /d/.rules-install-notices.json was not written (EACCES)')
+  })
+})
+
+// TRDD-20HF9816 (GitHub issue 53): the path function puts the shim folder first on PATH, so a bare trddgrep, prrdgrep or
+// specgrep runs this plugin's tools. One row for each case in which it does nothing, and the two in which it acts.
+describe('path (TRDD-20HF9816)', () => {
+  const BASE = { os: 'darwin', data: '/d', shims: true, done: { dir: '/d/bin', without: [] }, harness: false, path: '/usr/bin:/bin' }
+  test('the shim folder the shims function wrote goes first on PATH', () => {
+    expect(pathDecision(BASE)).toEqual({ action: 'set', path: '/d/bin:/usr/bin:/bin' })
+  })
+  test('nothing when PATH is empty or not set, since a PATH of the shim folder alone would leave out the bash the shims start with', () => {
+    expect(pathDecision({ ...BASE, path: '' })).toEqual({
+      action: 'none',
+      outcome: 'skip',
+      why: 'PATH is empty or not set, and a PATH of the shim folder alone would leave out bash, which the shims start with, and every other command',
+    })
+  })
+  test('nothing is written when the shim folder is already the first entry; an entry further on does not count as first', () => {
+    expect(pathDecision({ ...BASE, path: '/d/bin:/usr/bin' })).toEqual({ action: 'none', outcome: 'none', why: '/d/bin is already the first entry of PATH' })
+    expect(pathDecision({ ...BASE, path: '/usr/bin:/d/bin' })).toEqual({ action: 'set', path: '/d/bin:/usr/bin:/d/bin' })
+  })
+  test('nothing on win32, where the shims are bash files', () => {
+    expect(pathDecision({ ...BASE, os: 'win32', path: 'C:\\Windows' })).toEqual({ action: 'none', outcome: 'skip', why: 'the shims are bash files, which Windows does not run by their bare name' })
+  })
+  test('nothing when the data folder is not known', () => {
+    expect(pathDecision({ ...BASE, data: null, done: null })).toEqual({ action: 'none', outcome: 'skip', why: 'the plugin data folder is not known' })
+  })
+  test('nothing when the shims function is switched off', () => {
+    expect(pathDecision({ ...BASE, shims: false, done: null })).toEqual({ action: 'none', outcome: 'skip', why: 'the shims function is switched off' })
+  })
+  test('nothing when the shims function stopped before it had checked the shim of every tool', () => {
+    expect(pathDecision({ ...BASE, done: null })).toEqual({ action: 'none', outcome: 'skip', why: 'the shims function stopped before it had checked the shim of every tool' })
+  })
+  test('nothing when the shims function left a tool of this plugin without its shim in that folder', () => {
+    expect(pathDecision({ ...BASE, done: { dir: '/d/bin', without: ['prrdgrep', 'trddgrep'] } })).toEqual({
+      action: 'none',
+      outcome: 'skip',
+      why: 'the shims function left prrdgrep, trddgrep without a shim of this copy in /d/bin',
+    })
+  })
+  test('nothing in a session of the AI Maestro harness, whose own launcher must keep answering the bare names', () => {
+    expect(pathDecision({ ...BASE, harness: true })).toEqual({ action: 'none', outcome: 'skip', why: 'AIM_AGENT_NAME is set: in a session of the AI Maestro harness its own launcher must keep answering the bare names' })
   })
 })
