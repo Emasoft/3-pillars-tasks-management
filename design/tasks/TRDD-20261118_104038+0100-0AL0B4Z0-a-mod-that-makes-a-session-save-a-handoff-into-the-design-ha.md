@@ -4,7 +4,7 @@ title: A mod that makes a session save a handoff into the design handoffs folder
 column: todo
 status: tasked
 created: 2026-11-18T10:40:38+0100
-updated: 2026-12-09T06:20:43+0100
+updated: 2026-12-26T08:07:43+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -88,3 +88,7 @@ PLAN by the main session, 2026-11-18, not yet built. Increment 4 is ONE brief to
 
 Committed as 062b68a after the main session read the source and test diffs whole and ran the seven hooks test files one at a time (switches 33, debug-log 21, logic 50, converter-logic 38, handoffs-logic 67, handoffs 46, requirements-drafts 50; 0 fail), the type-check on the borrowed types of 2.1.327 (0 error lines) and ubs on the four files (0 critical). TRDD-N1AFK0HX, TRDD-OJJB1BE8, TRDD-WU4BZ4F6 and TRDD-2OTT9439 are complete; TRDD-RQBX73CD has its two test boxes ticked and waits for a run through `$.process.run` in the live probe of TRDD-XHHL29MP. The builder's mutants were cut before its last two edits (the hook-failed wording and the not-wanted branch), which were not run as mutants. The builder's open issues are TRDD-SY0JLBZ3, TRDD-5AXZ03WK, TRDD-J29UO1OT, TRDD-IQZ5MOOG and TRDD-TCMHUJ55. Next: the live probe of TRDD-XHHL29MP on this tree, then the mod stops for the USER (box 2 and live load).
 A correction to the archived TRDD-WU4BZ4F6, whose result says the main session did not run the mutant (an archived card cannot be edited): after the close, the main session ran the mutant "realPathOf returns the spelling" (`return path` as the first line of `realPathOf` in `hooks/real-path.ts`, copy `tests_dev/inc4-mut-M4-realpath-spelling-r2`) with the builder's runner, and `handoffs.test.ts` exited 1 with 42 pass and 4 fail, the four tests of "handoffs: real paths". `diff -r` of that copy against `hooks/` shows the one mutated line plus the builder's last two edits, which the copy predates. The other ten mutants are the builder's runs only.
+
+## Notes
+
+- 2026-12-26: TRDD-M8KUORHJ and TRDD-EQ4X0XL3 decided what happens when the mod fails: the compaction goes on, and the person gets one line.

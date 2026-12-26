@@ -1,10 +1,10 @@
 ---
 trdd-id: YY7YU7IW
 title: The metadata key source-draft is written in two places and no test ties them
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T11:06:50+0100
-updated: 2026-11-18T11:06:50+0100
+updated: 2026-12-26T08:05:52+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T11:06:50+0100
+implementation-commits: [7ff973b6]
 ---
 
 # The metadata key source-draft is written in two places and no test ties them
@@ -29,9 +30,14 @@ One test that reads both files and fails when the two key strings differ; the sa
 
 ## Acceptance
 
-- [ ] A test goes red when `SOURCE_DRAFT_KEY` and `PRRD_META_SOURCE_KEY` differ.
-- [ ] The two patterns are either shown to be restated and tied by a test, or shown not to be restated.
+- [x] A test goes red when `SOURCE_DRAFT_KEY` and `PRRD_META_SOURCE_KEY` differ.
+- [x] The two patterns are either shown to be restated and tied by a test, or shown not to be restated.
+
+## Notes
+
+- 2026-12-26: tests/converter-constants.test.mjs bundles both files and compares the key, the rule ids and the trailing group in braces. The one difference is on purpose and pinned: the converter takes at most 9 digits a part, since an id goes out as a name of at most 64 characters.
 
 ## Approval log
 
 - 2026-11-18T11:06:50+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-26T08:05:52+0100 — COMPLETE by main-agent@3-pillars-tasks-management. built and checked by a second agent in a copy, diff read by the main agent, all 699 tests of the mods pass. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).

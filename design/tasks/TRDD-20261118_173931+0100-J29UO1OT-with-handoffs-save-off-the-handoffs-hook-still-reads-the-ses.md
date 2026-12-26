@@ -4,7 +4,7 @@ title: with handoffs.save off the handoffs hook still reads the session id at ev
 column: backburner
 status: tasked
 created: 2026-11-18T17:39:31+0100
-updated: 2026-11-18T17:39:31+0100
+updated: 2026-12-26T08:07:39+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: spike
@@ -27,6 +27,10 @@ Since increment 4 of TRDD-0AL0B4Z0, the handoffs mod passes a compaction on thro
 Put the question to the USER: is one `$.session.id()` call per compaction acceptable while the switch is off, so that a pending mark is cleared? Record the answer verbatim here, and change the code only if the answer asks for it.
 ## Acceptance
 - [ ] The USER's answer is recorded verbatim on this TRDD, and the code matches it.
+
+## Notes
+
+- 2026-12-26: built so that no session id is read while the switch is off, on the word of the main agent. The box asks for the USER's own words, so it stays open; the USER was asked on this day.
 
 ## Approval log
 

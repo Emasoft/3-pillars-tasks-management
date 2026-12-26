@@ -1,10 +1,10 @@
 ---
 trdd-id: EQ4X0XL3
 title: A handoff save that fails on a compaction nobody typed leaves no trace while the debug log is off
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T12:54:33+0100
-updated: 2026-11-18T12:54:33+0100
+updated: 2026-12-26T08:07:22+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T12:54:33+0100
+implementation-commits: [7ff973b6]
 ---
 
 # A handoff save that fails on a compaction nobody typed leaves no trace while the debug log is off
@@ -30,9 +31,14 @@ From the report of the builder of TRDD-0AL0B4Z0 increment 2 (issue 2), read in t
 
 ## Acceptance
 
-- [ ] The decision is recorded, with who made it.
-- [ ] A test with the default switches shows what is raised when a save fails on trigger `auto`.
+- [x] The decision is recorded, with who made it.
+- [x] A test with the default switches shows what is raised when a save fails on trigger `auto`.
+
+## Notes
+
+- 2026-12-26: decided by the main agent: the person gets one masked line when a handoff could not be saved and the compaction goes on, whoever started it. The debug log stays a switch that is off unless asked for.
 
 ## Approval log
 
 - 2026-11-18T12:54:33+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-26T08:07:22+0100 — COMPLETE by main-agent@3-pillars-tasks-management. built and checked by a second agent in a copy, diff read by the main agent, all 699 tests of the mods pass. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).
