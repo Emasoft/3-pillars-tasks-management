@@ -10071,7 +10071,7 @@ try {
   if (output) console.log(output);
   if (damaged.length || broken.length) finish2(3, "PARTIAL");
   if (kanban.cards.length === 0) {
-    console.error(given.all && folders.length === 0 ? "kanbangrep: no project is known yet: one gets on the list when a tool of the 3 pillars runs in it, and never from a temporary folder" : "kanbangrep: no TRDD matches");
+    console.error(given.all && folders.length === 0 ? "kanbangrep: no project is known yet: trddgrep puts one on the list the first time it runs there, but never one in a temporary folder" : "kanbangrep: no TRDD matches");
     finish2(1, "ANSWER");
   }
 } catch (err) {

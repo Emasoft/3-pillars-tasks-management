@@ -141,7 +141,7 @@ try {
   if (kanban.cards.length === 0) {
     // An empty registry reads like an empty board unless it is named (TRDD-OKISKPC7).
     console.error(given.all && folders.length === 0
-      ? 'kanbangrep: no project is known yet: one gets on the list when a tool of the 3 pillars runs in it, and never from a temporary folder'
+      ? 'kanbangrep: no project is known yet: trddgrep puts one on the list the first time it runs there, but never one in a temporary folder'
       : 'kanbangrep: no TRDD matches')
     finish(1, 'ANSWER')
   }

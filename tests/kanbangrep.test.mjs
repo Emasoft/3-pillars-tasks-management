@@ -155,7 +155,7 @@ test('TRDD-OKISKPC7: with --all and no known project the answer says so, and is 
   for (const args of [[], ['--column', 'dev'], ['--counts']]) {
     const none = kanban('--all', ...args)
     assert.deepEqual([none.code, none.out], [1, ''], args.join(' '))
-    assert.match(none.err, /^kanbangrep: no project is known yet: .+\n$/)
+    assert.match(none.err, /^kanbangrep: no project is known yet: trddgrep puts one on the list .+\n$/)
   }
   assert.deepEqual(JSON.parse(kanban('--all', '--format', 'json').out).projects, [])
 })
