@@ -57,7 +57,7 @@ const FILES = {
   '/app.css': ['app.css', 'text/css; charset=utf-8'],
   ...Object.fromEntries(['app', 'glow', 'halo', 'logic', 'markdown', 'tips', 'viewer'].map((name) => [`/${name}.js`, [`${name}.js`, SCRIPT]])),
 }
-const TOKEN_ROUTES = new Set(['GET /health', 'POST /open', 'POST /report'])
+const TOKEN_ROUTES = new Set(['GET /health', 'POST /open', 'POST /stop', 'POST /report'])
 const HEADERS = {
   'x-content-type-options': 'nosniff',
   'cache-control': 'no-store',
@@ -73,6 +73,8 @@ const session = lastPage ?? randomBytes(32).toString('hex')
 let nonce = null // {id, value, until}: the address handed out last, and the caller that got it
 // Until then one page is on its way or may come back, so nobody else gets an address.
 let coming = 0
+// The caller whose page is on its way, null when it is one that was open and may come back.
+let comingFor = null
 const configs = new Set() // the config folders whose sessions are shown and where the mod finds the run file
 const instances = new Map() // id -> {id, seen: last report or 0, listed, place, key: project key, null while looked up}
 const ended = new Map() // id -> when it said bye; kept while it is in the list: it is closing, or switched the page off
@@ -164,6 +166,7 @@ const isText = (v, max) => typeof v === 'string' && v.length <= max
 const isConfig = (v) => isText(v, MAX_PATH) && path.isAbsolute(v) && !v.includes('\0')
 
 const isAsk = (r) => isText(r.id, MAX_ID) && r.id !== '' && isConfig(r.configDir)
+const isStop = (r) => r.id === undefined || isText(r.id, MAX_ID)
 const isReport = (r) => isText(r.instance, MAX_ID) && r.instance !== '' && typeof r.bye === 'boolean' && isText(r.projectDir, MAX_PATH) && [r.root, r.configDir].every(isConfig)
 
 function parse(text, isValid) {
@@ -300,6 +303,7 @@ function pageGone(res) {
   if (!pages.delete(res)) return
   if (!pages.size) {
     coming = Date.now() + RELOAD_MS
+    comingFor = null
     keepNote(removePageNote)
   }
   armIdle()
@@ -312,8 +316,18 @@ function grantPage(id) {
   if (Date.now() < coming) return { v: 1, page: 'coming' }
   nonce = { id, value: randomBytes(32).toString('hex'), until: Date.now() + NONCE_MS }
   coming = nonce.until
+  comingFor = id
   armIdle() // a page is about to open: do not exit under it
   return { v: 1, page: 'yours', nonce: nonce.value }
+}
+
+/**
+ * Whether the helper may end for a caller that has closed its page (TRDD-DNFV62OL): `stopped`, or why not. Never under a page, and never while the
+ * page of another caller is on its way. A page that has just gone may be reloading, but there is one page: it is the one of the caller.
+ */
+function mayStop(id) {
+  if (pages.size) return 'open'
+  return Date.now() < coming && comingFor !== null && comingFor !== id ? 'coming' : 'stopped'
 }
 
 // Only a card on the board can be read, by its key: no path comes from the page.
@@ -339,7 +353,17 @@ function handle(req, res) {
     if (!same(req.headers['x-kanban-token'], token)) return send(res, 401, 'Wrong token.\n')
     if (name === 'GET /health') return sendJson(res, { v: 1, pid: process.pid, pages: pages.size, instances: instanceList() })
     return readBody(req, res, (text) => {
-      const said = parse(text, name === 'POST /open' ? isAsk : isReport)
+      const said = parse(text, name === 'POST /open' ? isAsk : name === 'POST /stop' ? isStop : isReport)
+      if (said && name === 'POST /stop') {
+        const page = mayStop(said.id)
+        if (page === 'stopped') {
+          // No page of this helper comes back, so the next one has none to wait for.
+          keepNote(removePageNote)
+          server.close() // nobody gets an address of a helper that is ending
+          res.on('close', () => end('a caller that had closed the page ended it'))
+        }
+        return sendJson(res, { v: 1, page })
+      }
       if (said && name === 'POST /open') {
         adopt(said.configDir)
         return sendJson(res, grantPage(said.id))

@@ -16,6 +16,8 @@ import { SHIPPED, normalizeTrddRef, normalizePriority, orderRefs } from '../trdd
 import { keyPhrases } from '../trdd-key-phrases'
 export { parseFrontmatter } from '../gray-matter-nocache'
 export { registryPath } from './registry'
+// The kanban page leaves the folders of agent groups out by the same rule (TRDD-D0R82LRP).
+export { groupOf } from './group-folders'
 export { projectDesignDirForLocal } from './kinds'
 // The ranker `next` prints with (TRDD-8ZVBIW66, K94): re-exported, not copied, so the Node oracle ranks with the very function trddgrep runs.
 // Feed it `readyQueueFrom(readyQueueInput(cards), outside)`, exactly as the `next` case of scripts/trddgrep.mjs does.

@@ -17,7 +17,7 @@ import { fileURLToPath, pathToFileURL } from "node:url"
 
 const REPO = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 const ROOT = process.env.THREEP_LAUNCHER_ROOT || REPO
-const TOOLS = ["trddgrep", "prrdgrep", "specgrep"]
+const TOOLS = ["trddgrep", "prrdgrep", "specgrep", "kanbangrep"]
 const entryOf = (root, tool = "trddgrep") => path.join(root, "bin", `${tool}.mjs`)
 // A broken main guard would run main() on this import and end the test process through process.exit with the bundle's
 // status, which node --test reports as one passing file: the import is made to throw instead.
@@ -121,7 +121,7 @@ test("installShims on the real bin/ writes a shim for each bash launcher and non
   const data = tmp("shim-data")
   const res = installShims(ROOT, data, "0.1.0", parseSemver("0.1.0"))
   assert.deepEqual(res.filter((r) => r.action === "error"), [])
-  assert.deepEqual(fs.readdirSync(path.join(data, "bin")).sort(), ["prrdgrep", "specgrep", "trddgrep"])
+  assert.deepEqual(fs.readdirSync(path.join(data, "bin")).sort(), ["kanbangrep", "prrdgrep", "realtime-kanban", "specgrep", "trddgrep"])
 })
 
 test("the fixed Node candidates of the entry are those of scripts/find-node.sh and scripts/build_tools.py", () => {

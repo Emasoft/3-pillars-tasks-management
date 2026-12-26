@@ -18,8 +18,8 @@ const NODE = picked.stdout.trim()
 const BIN = { prrdgrep: process.env.PRRDGREP_BIN || path.join(ROOT, 'bin', 'lib', 'prrdgrep.mjs'), specgrep: path.join(ROOT, 'bin', 'lib', 'specgrep.mjs') }
 let T, DD
 
-const GOLDEN_H = '## 🥇 GOLDEN — set by the USER (immutable to any agent)'
-const SILVER_H = '## 🥈 SILVER — revisable without USER approval'
+const GOLDEN_H = "## 🥇 GOLDEN — orders of the USER, changed only on the USER's order"
+const SILVER_H = '## 🥈 SILVER — derived safeguards, revisable without USER approval'
 // TRDD-4ITW1FQL: every write stamps the file-level prrd-version and updated:, and refuses a PRRD without them, so the fixture carries both.
 const FM_UPD = '2020-01-01T00:00:00+0100'
 const FM = `---\nprrd-version: 0.1\nupdated: ${FM_UPD}\nproject: probe\n---\n\n# Project Requirements & Rules\n\n`
@@ -260,6 +260,30 @@ test('specgrep keeps its multi-line --replace append (the newline refusal is PRR
 const FM_REC = (rec) => `---\nprrd-version: 0.1\nupdated: ${FM_UPD}\nproject: probe\n${rec}---\n\n# Project Requirements & Rules\n\n`
 const THREE = (rec) => `${FM_REC(rec)}${SILVER_H}\n\n- **S1.1** — silver one\n- **S2.1** — silver two\n- **S3.1** — silver three\n`
 const lineNoOf = (prefix) => read().split('\n').findIndex((l) => l.startsWith(prefix)) + 1
+
+test('TRDD-YYIJ5MIF: lint reports a highest-rule-number below the highest declared number, and init --upgrade repairs it', () => {
+  put(THREE('highest-rule-number: 2\n'))
+  const r = prrd('lint')
+  assert.equal(r.status, 1, r.stdout + r.stderr)
+  assert.match(r.stdout, /highest-rule-number is 2, below the highest declared rule number 3 .*init --upgrade/)
+  assert.equal(prrd('init', '--scope', 'project', '--upgrade').status, 0)
+  assert.equal(prrd('lint').status, 0, prrd('lint').stdout)
+  put(THREE('highest-rule-number: x\n'))
+  const bad = prrd('lint')
+  assert.equal(bad.status, 1, bad.stdout + bad.stderr)
+  assert.match(bad.stdout, /highest-rule-number must be a non-negative integer/)
+})
+
+// The validation of a TRDD refuses a PRRD with a finding of lintPillarLines as malformed. These two findings leave every rule readable.
+test('TRDD-YYIJ5MIF, TRDD-4V38JD1B: a low record and a future created stamp do not make the PRRD malformed for the validation of a TRDD', () => {
+  const stamp = '2099-01-02T03:04:05+0100'
+  put(`${FM_REC('highest-rule-number: 1\n')}${GOLDEN_H}\n\n${SILVER_H}\n\n- **S2.1** — silver two {created:${stamp}, updated:${stamp}}\n`)
+  assert.equal(prrd('lint').stdout.match(/highest-rule-number is 1|is later than now/g)?.length, 2)
+  fs.mkdirSync(path.join(DD, 'tasks'), { recursive: true })
+  fs.writeFileSync(path.join(DD, 'tasks', 'TRDD-20260101_000000+0000-FIXT0001-probe.md'), '---\ntrdd-id: FIXT0001\ntitle: probe\ncolumn: todo\n---\n\n# probe\n\nText.\n')
+  const r = prrd('validate', 'FIXT0001')
+  assert.match(r.stdout, /silver: .*reason=unavailable-classifier/, r.stdout + r.stderr)
+})
 // Deletes a rule the way the card did: the whole line as --expect, an empty --replace that must be allowed explicitly.
 function deleteRule(id) {
   const line = read().split('\n').find((l) => l.startsWith(`- **${id}**`))

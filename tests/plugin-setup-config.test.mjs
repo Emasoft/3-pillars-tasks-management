@@ -119,13 +119,13 @@ test("semver is read and ordered as install-rules.mjs reads and orders it", () =
   for (const a of ok) for (const b of ok) assert.equal(L.cmpSemver(a, b), IR.cmpSemver(a, b), `${a} ${b}`)
 })
 
-test("the shipped config selects the three executable launchers and opts out of any shim DATA export", { skip: !posix && "needs POSIX file modes" }, () => {
+test("the shipped config selects the executable launchers of bin/ and opts out of any shim DATA export", { skip: !posix && "needs POSIX file modes" }, () => {
   const bin = path.join(ROOT, CONFIG.shims.from)
   const entries = fs.readdirSync(bin).map((name) => {
     const st = fs.statSync(path.join(bin, name))
     return { name, isFile: st.isFile(), executable: (st.mode & 0o111) !== 0 }
   })
-  assert.deepEqual(L.shimTools(entries), ["prrdgrep", "specgrep", "trddgrep"])
+  assert.deepEqual(L.shimTools(entries), ["kanbangrep", "prrdgrep", "realtime-kanban", "specgrep", "trddgrep"])
   assert.equal(CONFIG.shims.dir, "bin")
   assert.equal(CONFIG.shims.dataDirEnv, undefined)
 })

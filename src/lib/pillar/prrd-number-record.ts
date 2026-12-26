@@ -16,7 +16,9 @@ import type { LineEdit } from './edit'
 export const HIGHEST_RULE_NUMBER_KEY = 'highest-rule-number:'
 
 /** The record line exists but its value is not a non-negative integer. Never guessed around: the caller decides how to refuse. */
-export class NumberRecordError extends Error {}
+export class NumberRecordError extends Error {
+  readonly errorClass = 'RULE'
+}
 
 /** A document is split on \n only, so every line of a CRLF PRRD keeps its \r; a fence or key line may carry one. */
 const withoutCr = (l: string): string => (l.endsWith('\r') ? l.slice(0, -1) : l)
@@ -56,7 +58,7 @@ export function readNumberRecord(lines: readonly string[]): { index: number; val
 
 /**
  * The highest rule number a PRRD declares, fenced lines included (TRDD-8ATC3ZGW). One helper for the count that `add` numbers past,
- * `edit` and `init --upgrade` raise the record to, and the coming lint (TRDD-YYIJ5MIF) reports against, so the three cannot disagree on
+ * `edit` and `init --upgrade` raise the record to, and lint (TRDD-YYIJ5MIF) reports against, so the three cannot disagree on
  * a fenced line. The declaration grammar is the kind's own (`declarationRe`, `idFromMatch`); a line the grammar does not match counts for nothing.
  */
 export function highestDeclaredNumber(lines: readonly string[], declarationRe: RegExp, idFromMatch: (m: RegExpExecArray) => string): number {

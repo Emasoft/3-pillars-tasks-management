@@ -222,7 +222,7 @@ export function countDesignDividers(body: string): number {
 }
 
 import { SHIPPED, isArchivedUndelivered } from './trdd-vocabulary'
-import { headerTitle } from './gray-matter-nocache'
+import { headerTitle, withoutFile } from './gray-matter-nocache'
 import { finishedColumnsIn, restorableColumn } from './pillar/trdd-candidate'
 import { LOCAL_SCOPE_SUFFIX, isLocalScopeName, scopeOfDesignDir, type CorpusScope } from './pillar/kinds'
 import { IgnoreNotAchievedError, ensureLocalCardIgnored } from './pillar/prrd-init'
@@ -639,7 +639,7 @@ export function lintCorpus(designDir: string): DoctorReport {
       severity: 'error',
       id: c.id,
       filePath: c.filePath,
-      message: `frontmatter does not parse (${c.parseError}) — every field reads as ABSENT, so the board sees a card with no column and no title while the real ones sit in the file. Repair the YAML by hand: an autofix here would insert a SECOND copy of each missing field and do it again on every run`,
+      message: `frontmatter does not parse (${withoutFile(c.parseError, c.filePath)}) — every field reads as ABSENT, so the board sees a card with no column and no title while the real ones sit in the file. Repair the YAML by hand: an autofix here would insert a SECOND copy of each missing field and do it again on every run`,
       autofixable: false,
     })
   }
@@ -768,7 +768,7 @@ export function lintCorpus(designDir: string): DoctorReport {
     // USER ruling 2026-07-30: `status:` is NOT a retired duplicate of `column:` — it carries
     // a DIFFERENT aspect, and the pillar specs already use it that way (`status: normative`).
     // So this rule may never key on the FIELD NAME. It keyed on `fmHas('status')` and was
-    // marked autofixable, which made `trdd:fix` a deleter of a legitimate field the moment
+    // marked autofixable, which made `trddgrep fix` (TRDD-YRUHOPQ9) a deleter of a legitimate field the moment
     // one appeared — data loss from a tool, in the one place a tool must not guess.
     //
     // Key on the VALUE instead: a `status:` holding a COLUMN value is v1 residue (the v1
@@ -2846,7 +2846,7 @@ export function fixCorpus(
       // inversion, because a tool cites a rule's WORDS, not its VERSION (TRDD-R6R9XHZI).
       //
       // The damage was never a wrong timestamp: the board sorts on `updated:`, so a
-      // corpus-wide `yarn trdd:fix` reordered the view every human and agent reads into an
+      // corpus-wide repair (`fixCorpus` with no selector; `trddgrep fix` repairs one TRDD) reordered the view every human and agent reads into an
       // artefact of when someone last ran a formatter, with nothing saying so. Keeping every
       // `updated:` byte-identical across a mechanical run is also the only cheap proof,
       // afterwards, that the run WAS mechanical.

@@ -156,6 +156,49 @@ test('the gate binds only completion-claiming columns: work columns, superseded 
   moved(cli(['archive', 'CCCC0001', '--approver', 'user', '--as', 'cancelled']), 'archive --as cancelled')
 })
 
+// TRDD-F5O7QBYD: only the superseded column records superseded-by. Every other move dropped the value and exited 0.
+test('move refuses --superseded-by unless the target column is superseded, and writes nothing', () => {
+  for (const [via, col] of [['none', 'complete'], ['publish', 'complete'], ['none', 'testing'], ['none', 'cancelled']]) {
+    card(PARENT, { via })
+    refused(['move', PARENT, col, '--superseded-by', 'OOOO0001', '--approver', 'user'], ['--superseded-by applies only to a move to superseded'], `${via} -> ${col}`)
+  }
+  card(PARENT)
+  for (const as of [[], ['--as', 'cancelled'], ['--as', 'completed']]) {
+    refused(['archive', PARENT, ...as, '--superseded-by', 'OOOO0001', '--approver', 'user'], ['--superseded-by applies only to archive --as superseded'], `archive ${as.join(' ')}`)
+  }
+})
+// TRDD-TP2D0KV5: two sessions could read one column and both move the TRDD. The second move now says what it expected.
+test('move --expect-column refuses with class STALE and exit 2 when the TRDD stands elsewhere, on every route', () => {
+  fs.mkdirSync(path.join(DD, 'proposals'))
+  const routes = [
+    ['in-place', 'tasks', 'ai_review', 'testing', 'publish'],
+    ['archive', 'tasks', 'ai_review', 'complete', 'none'],
+    ['promote', 'proposals', 'proposal', 'planned', 'none'],
+    ['refuse', 'proposals', 'proposal', 'refused', 'none'],
+  ]
+  for (const [route, zone, column, target, via] of routes) {
+    const id = 'QQQQ0001'
+    card(id, { zone, column, via })
+    const before = fs.readFileSync(fileOf(id, zone), 'utf8')
+    const stale = cli(['--error-class', 'move', id, target, '--expect-column', 'todo', '--approver', 'user'])
+    assert.equal(stale.status, 2, `${route}: ${stale.stdout}${stale.stderr}`)
+    assert.match(stale.stderr, new RegExp(`^STALE trddgrep: ${id} is in column ${column}, not todo as expected`), route)
+    assert.match(stale.stderr, /^error-class: STALE$/m, route)
+    assert.equal(fs.readFileSync(fileOf(id, zone), 'utf8'), before, `${route}: a refused move wrote`)
+    moved(cli(['move', id, target, '--expect-column', column, '--approver', 'user']), route)
+    fs.rmSync(fileOf(id, where(id) ?? 'proposals'))
+  }
+  // A refusal that the CLI makes on its own read, before the store, must not answer for a stale expectation.
+  card('QQQQ0002', { zone: 'proposals', column: 'proposal' })
+  const early = cli(['move', 'QQQQ0002', 'dev', '--expect-column', 'todo'])
+  assert.match(early.stderr, /^STALE trddgrep: QQQQ0002 is in column proposal/, early.stderr)
+  // An old header may have only status:. The refusal then says that there is no column.
+  card(PARENT)
+  fs.writeFileSync(fileOf(PARENT), fs.readFileSync(fileOf(PARENT), 'utf8').replace(/^column: .*$/m, 'status: not-started'))
+  refused(['move', PARENT, 'testing', '--expect-column', 'todo'], [`${PARENT} is in no column, not todo as expected`], 'no column')
+  card(PARENT)
+  refused(['move', PARENT, 'testing', '--expect-column', 'nowhere'], ['is not a ratified column'], 'unknown expected column')
+})
 test('a dangling npt/eht ref does not block a move into a work column (human_review)', () => {
   card(PARENT, { eht: ['ZZZZ9999'], npt: ['YYYY9999'] })
   moved(cli(['move', PARENT, 'human_review', '--reason', 'walk']), 'human_review')
@@ -294,6 +337,22 @@ test('move from either design review back to design writes last-design-revision,
     card(PARENT, { column: from })
     moved(cli(['move', PARENT, to]), `${from} -> ${to}`)
     assert.equal(revision(), undefined, `${from} -> ${to}`)
+  }
+})
+
+// TRDD-0PT9YJC7: a card held in blocked or failed returns from the review it was taken out of, so that return is stamped too.
+test('a design review sends the card back to design through blocked or failed: last-design-revision is written', () => {
+  const field = (k) => fs.readFileSync(fileOf(PARENT), 'utf8').match(new RegExp(`^${k}: (.*)$`, 'm'))?.[1]
+  const move = (to, ...flags) => moved(cli(['move', PARENT, to, '--reason', 'probe', ...flags]), `-> ${to}`)
+  for (const from of ['design_ai_review', 'design_human_review', 'todo']) {
+    for (const held of ['blocked', 'failed']) {
+      card(PARENT, { column: from })
+      fs.writeFileSync(fileOf(PARENT), fs.readFileSync(fileOf(PARENT), 'utf8').replace('blocked-by: []', 'blocked-by: [decision:probe]'))
+      move(held)
+      assert.equal(field('last-design-revision'), undefined, `${from} -> ${held}`)
+      move('design', '--clear-blocker')
+      assert.equal(field('last-design-revision'), from === 'todo' ? undefined : field('updated'), `${from} -> ${held} -> design`)
+    }
   }
 })
 

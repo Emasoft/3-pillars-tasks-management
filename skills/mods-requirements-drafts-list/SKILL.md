@@ -9,7 +9,7 @@ allowed-tools: Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/mods-requirements-d
 
 ## Overview
 
-The requirements-drafts mod saves user messages as one Markdown file each in `<project>/design/requirements-drafts/`. The folder is part of the project and is git-tracked with it; the mod never stages or commits a draft. This skill lists the drafts of one project, newest first, through one stdlib Python script.
+The requirements-drafts mod saves user messages as one Markdown file each in `<project>/design/requirements-drafts/`. The folder is inside the project and is meant to be committed with it; nothing commits it by itself, and the mod never stages or commits a draft. This skill lists the drafts of one project, newest first, through one stdlib Python script.
 
 ## Prerequisites
 
@@ -34,11 +34,13 @@ A Markdown table `id | date | first line | path`, a count line, and a list of in
 
 - Exit code 2 with "folder not found": no draft was saved in this project yet; tell the user.
 - Exit code 2 with "is no project": the folder is the home folder or a filesystem root; run from a project or pass `--project PATH`.
+- Exit code 2 with "git not found on PATH" or "git did not answer": git is what finds the project; repair it, or pass `--project PATH`.
 - An empty table: drop `--since`.
 
 ## Known limits
 
 - A linked git worktree reads the drafts folder of the main working tree, which is where the mod saves; a drafts folder inside the linked worktree is not read.
+- A bare repository has no main working tree: from a linked worktree of one, the script reads the drafts folder of the working directory, which may not be the folder the mod saves in; pass `--project PATH` to name the project.
 - The home folder and a filesystem root are no project: there the script exits 2. A git repository at the home folder counts as no repository, so the project is then the working directory.
 - There is no list across projects: one run reads the folder of one project.
 - Drafts saved by older releases in `~/.claude/requirements-drafts/` are not read until they are moved into the folder of a project.

@@ -22,7 +22,7 @@ import path from 'path'
 import os from 'os'
 import { TRDD_ZONES, isoLocal, type TrddZone } from './trdd-store'
 import {
-  AUTHORITY_RANK, VALID_COLUMNS, expectedZone, statusForZone, parseTrddIdentity, TRDD_IDENTITY_FORMS, addsUnsafeText, findUnsafeText,
+  AUTHORITY_RANK, VALID_COLUMNS, expectedZone, statusForZone, parseTrddIdentity, TRDD_IDENTITY_FORMS, addsUnsafeText, bareId, findUnsafeText, writtenId,
 } from './trdd-vocabulary'
 import { LOCAL_SCOPE_SUFFIX, scopeOfDesignDir, trddSlugFromTitle } from './pillar/kinds'
 import { ensurePatternIgnored, LOCAL_SCOPE_FILE_IGNORE_PATTERN, type InitStep } from './pillar/prrd-init'
@@ -31,8 +31,9 @@ import { mainAgentProjectMismatch } from './trdd-identity'
 import { keyPhraseRefusal, keyPhrasesValue } from './trdd-key-phrases'
 import { readProjectId } from './trdd-project-id'
 import { columnLookup, dependencyProblem } from './trdd-dependency-lookup'
-import { DEPENDENCY_FORMS, dependencyEdits, dependencyList, dependencyValue, openDependencies } from './trdd-dependencies'
+import { DEPENDENCY_FORMS, dependencyEdits, dependencyList, dependencyValue, idList, openDependencies } from './trdd-dependencies'
 import { userDesignRoot } from './pillar/user-design-root'
+import { classedError } from './pillar/finish'
 import { parseFrontmatter } from './gray-matter-nocache'
 
 const ID_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789' // 8-char UPPERCASE base36 — the canonical id
@@ -88,7 +89,7 @@ const isoNow = () => isoLocal()
 
 export { readProjectId } from './trdd-project-id'
 
-const TASK_TYPES = new Set(['feature', 'bugfix', 'refactor', 'docs', 'infra', 'security', 'artifact', 'spike', 'audit'])
+export const TASK_TYPES: ReadonlySet<string> = new Set(['feature', 'bugfix', 'refactor', 'docs', 'infra', 'security', 'artifact', 'spike', 'audit'])
 
 export interface CreateTrddOpts {
   title: string
@@ -175,8 +176,10 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
   // owner ruling 2026-09-24): a session label, an OS login or a bare name is not an author.
   // The grammar is also the injection guard this line used to be — it admits no colon, no
   // whitespace and no control character, so no value can forge a second frontmatter line.
-  if (!parseTrddIdentity(author)) throw new Error(`author must be an identity — ${TRDD_IDENTITY_FORMS} (got "${author.slice(0, 40)}")`)
-  const idShape = /^[A-Za-z0-9]{8}$/
+  if (!parseTrddIdentity(author)) throw classedError('AUTHOR', `author must be an identity — ${TRDD_IDENTITY_FORMS} (got "${author.slice(0, 40)}")`)
+  // An id is written TRDD-ABCD1234 everywhere else, and lower case names the same TRDD (TRDD-DXKVPO0J).
+  opts = { ...opts, parent: opts.parent && bareId(opts.parent), npt: opts.npt?.map(bareId), eht: opts.eht?.map(bareId) }
+  const idShape = /^[A-Z0-9]{8}$/
   for (const [field, val] of [['parent', opts.parent ? [opts.parent] : []], ['npt', opts.npt ?? []], ['eht', opts.eht ?? []]] as const) {
     for (const v of val) {
       if (!idShape.test(v)) throw new Error(`${field} entries must be 8-char base36 TRDD ids (got "${String(v).slice(0, 40)}")`)
@@ -202,7 +205,7 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
   if (!Object.hasOwn(AUTHORITY_RANK, opts.authorAuthority)) throw new Error(`unknown author authority "${opts.authorAuthority}"; --authority expects a role: ${Object.keys(AUTHORITY_RANK).join(", ")}`)
   // Check attribution consistency only; a declared author does not authenticate the caller.
   if (author !== 'user' && (opts.authorAuthority === 'user' || opts.authorAuthority === 'maestro')) {
-    throw new Error('human mandate authority is incompatible with an agent author')
+    throw classedError('AUTHOR', 'human mandate authority is incompatible with an agent author')
   }
   const authorRank = AUTHORITY_RANK[opts.authorAuthority]
 
@@ -241,7 +244,7 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
     const candidate = mint()
     if (!idTaken(candidate, roots)) { id = candidate; break }
   }
-  if (!id) throw new Error('could not mint a collision-free id in 10 tries — check the RNG')
+  if (!id) throw classedError('FAILED', 'could not mint a collision-free id in 10 tries — check the RNG')
 
   const { iso, stamp } = isoNow()
   // The ONE slug derivation — shared with the rename path (`lib/trdd-store.ts`), so a card
@@ -319,7 +322,7 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
   // only the one case the CLI already refuses.
   const projectIdForCheck = projectId && 'id' in projectId ? projectId.id : null
   const authorMismatch = mainAgentProjectMismatch(author, projectIdForCheck)
-  if (authorMismatch) throw new Error(`author ${authorMismatch}`)
+  if (authorMismatch) throw classedError('AUTHOR', `author ${authorMismatch}`)
   if (scope !== 'project') {
     // A non-project card ALWAYS declares its scope. That is what makes the omission
     // below unambiguous: after derivation, an absent `scope:` can only mean project,
@@ -331,11 +334,11 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
   const assignee = (opts.assignee ?? (isMandate ? author : '')).trim()
   // Same grammar as the author (ai-maestro#168): `assignee:` carries owner rights.
   if (assignee && !parseTrddIdentity(assignee)) {
-    throw new Error(`assignee must be an identity — ${TRDD_IDENTITY_FORMS} (got "${assignee.slice(0, 40)}")`)
+    throw classedError('AUTHOR', `assignee must be an identity — ${TRDD_IDENTITY_FORMS} (got "${assignee.slice(0, 40)}")`)
   }
   if (assignee) {
     const assigneeMismatch = mainAgentProjectMismatch(assignee, projectIdForCheck)
-    if (assigneeMismatch) throw new Error(`assignee ${assigneeMismatch}`)
+    if (assigneeMismatch) throw classedError('AUTHOR', `assignee ${assigneeMismatch}`)
   }
   if (assignee) lines.push(`assignee: ${assignee}`)
   if (isMandate) {
@@ -348,14 +351,14 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
     lines.push(`depends-on: ${dependencyValue(deps)}`)
     for (const [key, value] of dependency.edits) if (key !== 'column') lines.push(`${key}: ${value}`)
   }
-  if (opts.parent) lines.push(`parent-trdd: ${opts.parent}`)
+  if (opts.parent) lines.push(`parent-trdd: ${writtenId(opts.parent)}`)
   // The other half of the platelet invariant — this card is listed in the PARENT's
   // npt:/eht: — is NOT done here: createTrdd only ever writes the file it mints,
   // never touches a second file. Confirmed by reading the whole function above: no
   // parent-file read/write exists anywhere in this module.
   if (opts.derivedKind) lines.push('derived: true', `derived-kind: ${opts.derivedKind}`)
-  if (opts.npt?.length) lines.push(`npt: [${opts.npt.join(', ')}]`)
-  if (opts.eht?.length) lines.push(`eht: [${opts.eht.join(', ')}]`)
+  if (opts.npt?.length) lines.push(`npt: ${idList(opts.npt)}`)
+  if (opts.eht?.length) lines.push(`eht: ${idList(opts.eht)}`)
   lines.push('---', '', `# ${title}`, '')
   const mandateLine = isMandate
     ? `- ${iso} — MANDATE issued by ${author} (min-approval-requirement: ${minApproval}). ` +

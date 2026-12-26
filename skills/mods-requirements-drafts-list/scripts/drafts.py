@@ -2,8 +2,9 @@
 """List or search requirements drafts saved by the requirements-drafts mod.
 
 Draft folder: <project>/design/requirements-drafts/ (override: env REQUIREMENTS_DRAFTS_DIR names the
-folder itself). The project is --project PATH, else the git main working tree, else the working
-directory; the home folder and a filesystem root are no project.
+folder itself). The project is --project PATH, else the git main working tree (a bare repository has
+none), else the working directory; the home folder and a filesystem root are no project. Exit status 2
+means the run could not be made.
 Each draft is `<YYYYMMDD_HHMMSS+zzzz>-<hash12>.md`: YAML frontmatter, the verbatim message,
 and a last line `<!-- requirements-drafts:end -->`. A file without that last line is still
 being written and is reported separately, never as a draft.
@@ -20,9 +21,12 @@ import sys
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
+from typing import NoReturn
 
 END_MARKER = "<!-- requirements-drafts:end -->"
 FIRST_LINE_WIDTH = 80
+# A git that hangs (a lock, a prompt, a network file system) would hang the skill with no message (TRDD-D1VBBJC3).
+GIT_TIMEOUT_S = 30
 # Under the project folder; the same text as DRAFTS_FOLDER in hooks/requirements-drafts/logic.ts (a test compares them).
 DRAFTS_FOLDER = "design/requirements-drafts"
 
@@ -35,26 +39,45 @@ class Draft:
     body: str
 
 
+def stop(reason: str) -> NoReturn:
+    """End a run that could not be made: one `error:` line and exit status 2."""
+    print(f"error: {reason}", file=sys.stderr)
+    sys.exit(2)
+
+
 def default_base(cwd: str | None = None) -> str:
     """The project folder when --project is not given: the git main working tree, else the working directory.
 
     The first `worktree <path>` line of `git worktree list --porcelain` names the main working tree, also
     from a subfolder and from a linked worktree: that is the repository root the mod saves under
     (draftsFolder in hooks/requirements-drafts/logic.ts). `git rev-parse --show-toplevel` would answer a
-    linked worktree's own folder, where the mod never writes.
+    linked worktree's own folder, where the mod never writes. A bare repository has no main working tree,
+    so there the working directory is the answer.
     `cwd` is the folder git is asked from and the fallback answer; None means the working directory.
     """
     # Resolved once and passed absolute: a bare "git" in the argv is bandit B607 (partial executable path).
-    # No git on PATH is an error, never a silent fallback to the working directory.
+    # No git on PATH, or a git that does not answer, is an error, never a silent fallback to the working directory
+    # (TRDD-4MAG5EIW, TRDD-D1VBBJC3).
     git = shutil.which("git")
     if git is None:
-        sys.exit("error: git not found on PATH")
-    result = subprocess.run(
-        [git, "worktree", "list", "--porcelain"], capture_output=True, text=True, check=False, cwd=cwd
-    )
-    first = result.stdout.split("\n", 1)[0]
+        stop("git not found on PATH")
+    try:
+        result = subprocess.run(
+            [git, "worktree", "list", "--porcelain"],
+            capture_output=True,
+            text=True,
+            check=False,
+            cwd=cwd,
+            timeout=GIT_TIMEOUT_S,
+        )
+    except subprocess.TimeoutExpired:
+        stop(f"git did not answer within {GIT_TIMEOUT_S} s")
+    # The first entry, which ends at the first empty line, is the main working tree.
+    entry = result.stdout.split("\n\n", 1)[0].split("\n")
+    first = entry[0]
     # Only a line that starts with `worktree ` names a folder: with any other first line, or none, git named no main tree.
-    if result.returncode == 0 and first.startswith("worktree "):
+    # An entry marked `bare` names the repository folder, which holds no project files (TRDD-VKULA5PF).
+    if result.returncode == 0 and first.startswith("worktree ") and "bare" not in entry:
         main_tree = first.removeprefix("worktree ")
         # A repository whose root is the home folder holds dotfiles, not a project, so there the working directory
         # stays the base. Real paths on both sides, never spellings: the home folder can be reached through a link.
@@ -196,7 +219,13 @@ def since_date(raw: str) -> str:
     The fixed shape is checked first because date.fromisoformat also accepts 20260105 and other forms.
     """
     digits = raw[:4] + raw[5:7] + raw[8:]
-    shaped = len(raw) == 10 and raw[4] == "-" and raw[7] == "-" and len(digits) == 8 and all(c in "0123456789" for c in digits)
+    shaped = (
+        len(raw) == 10
+        and raw[4] == "-"
+        and raw[7] == "-"
+        and len(digits) == 8
+        and all(c in "0123456789" for c in digits)
+    )
     if shaped:
         try:
             date.fromisoformat(raw)

@@ -1,6 +1,6 @@
 ---
 name: rebuild-binaries
-description: "Use when the user types /3-pillars-tasks-management:rebuild-binaries after a change to src/ of this plugin, or to rebuild, recompile or check the binaries in bin/ (trddgrep, prrdgrep, specgrep) for this platform. Builds bin/lib/<tool>.mjs from src/ with the plugin's Python build script, or checks that the shipped bundles match src/. Trigger with /3-pillars-tasks-management:rebuild-binaries, or with /3-pillars-tasks-management:rebuild-binaries check for the check alone. Manual only: Claude does not start it on its own."
+description: "Use when the user types /3-pillars-tasks-management:rebuild-binaries after a change to src/ of this plugin, or to rebuild, recompile or check the binaries in bin/ (trddgrep, prrdgrep, specgrep, kanbangrep) for this platform. Builds bin/lib/<tool>.mjs from src/ with the plugin's Python build script, or checks that the shipped bundles match src/. Trigger with /3-pillars-tasks-management:rebuild-binaries, or with /3-pillars-tasks-management:rebuild-binaries check for the check alone. Manual only: Claude does not start it on its own."
 allowed-tools: Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/build_tools.py"), Bash(python3 "${CLAUDE_PLUGIN_ROOT}/scripts/build_tools.py" --check)
 disable-model-invocation: true
 ---
@@ -9,7 +9,7 @@ disable-model-invocation: true
 
 ## Overview
 
-The plugin ships its tools prebuilt: `bin/trddgrep`, `bin/prrdgrep` and `bin/specgrep` run the bundles `bin/lib/<tool>.mjs`, so a normal install builds nothing, and neither does a session start: when a bundle is missing or empty, the `plugin-setup` mod names it, says to uninstall the plugin with `--keep-data` and install it again, and names this skill for somebody who changed `src/`. This skill rebuilds those bundles from the shipped `src/` for the current platform, for a user who changed `src/` or wants to recompile, or checks that the shipped bundles still match `src/`. Both run `scripts/build_tools.py`.
+The plugin ships its tools prebuilt: `bin/trddgrep`, `bin/prrdgrep`, `bin/specgrep` and `bin/kanbangrep` run the bundles `bin/lib/<tool>.mjs`, so a normal install builds nothing, and neither does a session start: when a bundle is missing or empty, the `plugin-setup` mod names it, says to uninstall the plugin with `--keep-data` and install it again, and names this skill for somebody who changed `src/`. This skill rebuilds those bundles from the shipped `src/` for the current platform, for a user who changed `src/` or wants to recompile, or checks that the shipped bundles still match `src/`. Both run `scripts/build_tools.py`.
 
 ## Prerequisites
 

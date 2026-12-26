@@ -1,7 +1,7 @@
 // The session around the plugin-setup I/O tests (plugin-setup-io.test.ts, plugin-setup-rules-io.test.ts), now that
 // hooks/index.ts runs the setup (TRDD-P0F9IGRW increment 5d). Each test file keeps its own world of files and commands;
 // this adds what every session start through index.ts needs: answers for the calls the plugin's other mods make at the
-// start (the store, the commands and tools they register), the setup's four switches in the store, the ui.log lines
+// start (the store, the commands and tools they register), the setup's switches in the store, the ui.log lines
 // split into the ones the tests assert and the frame each run adds, and a start that drives the mock clock until the
 // setup, started on a timer, has ended. Shared by the two files, so neither copies the other's answers.
 import { expect, type MockClock } from 'claude-code/testing'
@@ -19,7 +19,7 @@ export type Said = { text: string; to: string }
 export type SetupHost = {
   clock: MockClock
   env: Record<string, string | undefined>
-  /** The setup functions stored as switched off, by switch id (plugin-setup.bundles, .shims, .rules, .deps). */
+  /** The setup functions stored as switched off, by switch id (plugin-setup.bundles, .shims, .rules, .path, .deps). */
   off: Set<string>
   /** Every ui.log line of the session, in order, with its sink. */
   said: Said[]
@@ -106,6 +106,6 @@ export async function fire($: any, w: SetupHost): Promise<void> {
 export function seen<T extends string | readonly string[]>(w: SetupHost, lines: T): T {
   const home = w.env.HOME || w.env.USERPROFILE || undefined
   const one = (line: string): string =>
-    cleanMasked(line.replace(/^(bundles|shims|rules|deps): /, 'plugin-setup: $1: ').replace(/^detail: /, 'plugin-setup: detail: '), home)
+    cleanMasked(line.replace(/^(bundles|shims|rules|path|deps): /, 'plugin-setup: $1: ').replace(/^detail: /, 'plugin-setup: detail: '), home)
   return (typeof lines === 'string' ? one(lines) : lines.map(one)) as T
 }

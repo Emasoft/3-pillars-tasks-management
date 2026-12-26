@@ -1,7 +1,8 @@
 // C2 (TRDD-3Z8RW9PB): the host corpus registry at <home>/.claude/3-pillars/corpora.json (plan DD12 / 3P-CPY-05, supervisor rulings).
 // Runs the BUILT CLI (bin/lib/trddgrep.mjs) under a Node 22-26. No Node 22-26 => FAIL loudly, never skip.
-// FIXTURES LIVE OUTSIDE os.tmpdir(): the registry refuses corpora under the temp roots, so a fixture there would never register.
-import { test, beforeEach, afterEach } from 'node:test'
+// FIXTURES LIVE OUTSIDE os.tmpdir() AND OUTSIDE *_dev folders: the registry refuses corpora under the temp roots and in a
+// *_dev folder below a Git work tree (TRDD-44VKC4GW), so a fixture there would never register.
+import { test as nodeTest, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -11,7 +12,12 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const CLI = path.join(ROOT, 'bin', 'lib', 'trddgrep.mjs')
-const BASE = path.join(ROOT, 'tests_dev') // gitignored (*_dev/), inside the repo, outside every temp root
+const BASE = path.join(ROOT, 'build') // gitignored, inside the repo, in no *_dev folder
+// WHY (TRDD-T22R5QOK): the registry refuses a corpus under a temp root. When this checkout lies under one, a case that needs
+// a registered corpus cannot work, and is skipped with this reason.
+const underTemp = (dir) => [os.tmpdir(), '/tmp'].some((t) => fs.existsSync(t) && (dir + path.sep).startsWith(fs.realpathSync(t) + path.sep))
+const NO_REGISTRY = underTemp(path.join(fs.realpathSync(ROOT), 'build')) && `build/ of this checkout lies under a temp folder, where no corpus is registered: ${ROOT}`
+const test = (name, fn) => nodeTest(name, { skip: NO_REGISTRY }, fn)
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
 let T
@@ -87,6 +93,25 @@ test('a corpus under the temp root is never registered (fixtures and scratch cop
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true })
   }
+})
+
+test('TRDD-44VKC4GW: a corpus inside a *_dev folder below a Git work tree is never registered; the project corpus is', () => {
+  const repo = path.join(T, 'repo')
+  const probe = path.join(repo, 'reports_dev', 'agent', 'probe', 'design')
+  const real = path.join(repo, 'design')
+  putCard(probe, 'PPPP1111')
+  putCard(real, 'AAAA1111')
+  assert.equal(spawnSync('git', ['init', '-q', repo]).status, 0)
+  assert.equal(cli(['--design-dir', probe, 'board']).status, 0)
+  assert.equal(fs.existsSync(REG()), false, 'a scratch-only run writes no registry at all')
+  assert.equal(cli(['--design-dir', real, 'board']).status, 0)
+  assert.deepEqual(Object.keys(readReg().corpora), [real])
+  // TRDD-16S4BFQT: an entry that an older version wrote is dropped by --prune, although its folder exists.
+  const reg = readReg()
+  reg.corpora[probe] = { path: probe, scope: 'project', firstSeen: '2026-10-23T13:00:00.000Z' }
+  fs.writeFileSync(REG(), JSON.stringify(reg))
+  assert.match(cli(['--design-dir', real, 'index-verify', '--prune']).stdout, /pruned 1 registry entries \(1 still listed\)/)
+  assert.deepEqual(Object.keys(readReg().corpora), [real])
 })
 
 test('a write verb does NOT mark a vanished corpus missing; only index-verify does, with one warning at the transition', () => {

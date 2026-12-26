@@ -54,6 +54,31 @@ beforeEach(() => {
 // WHY the guard: when beforeEach fails (no Node 22-26) T is unset, and rmSync(undefined) would throw a TypeError that masks the real failure.
 afterEach(() => { if (T) fs.rmSync(T, { recursive: true, force: true }); T = undefined })
 
+// TRDD-MQP1HTX3: a first saved draft creates a design folder with no TRDD. next then claimed that every open card waits.
+test('a design folder that holds only a draft: next says that there is no TRDD, validate and lint exit 2', () => {
+  const drafts = path.join(T, 'drafts', 'design')
+  fs.mkdirSync(path.join(drafts, 'requirements-drafts'), { recursive: true })
+  fs.writeFileSync(path.join(drafts, 'requirements-drafts', 'idea.md'), '# a draft\n')
+  const run = (args) => spawnSync(NODE, [DIST, '--design-dir', drafts, ...args], { encoding: 'utf8', env: { ...process.env, HOME: T } })
+  const next = run(['next'])
+  assert.equal(next.status, 0, next.stdout + next.stderr)
+  assert.match(next.stdout, /there is no TRDD under /, next.stdout)
+  assert.doesNotMatch(next.stdout, /waits on another/, next.stdout)
+  for (const verb of ['validate', 'lint']) {
+    const r = run([verb])
+    assert.equal(r.status, 2, `${verb}: ${r.stdout}${r.stderr}`)
+    assert.match(r.stderr, /scanned 0 TRDDs under /, `${verb}: ${r.stderr}`)
+  }
+  // TRDDs that are there and wait on nothing: closed ones, then a proposal beside them.
+  const put = (zone, id, column) => {
+    fs.mkdirSync(path.join(drafts, zone), { recursive: true })
+    fs.writeFileSync(path.join(drafts, zone, `TRDD-20261226_120000+0100-${id}-probe.md`), `---\ntrdd-id: ${id}\ntitle: probe\ncolumn: ${column}\n---\n\n# probe\n`)
+  }
+  put('archived', 'CLSD0001', 'complete')
+  assert.match(run(['next', '--no-index']).stdout, /NOTHING IS READY — every TRDD is closed/)
+  put('proposals', 'PROP0001', 'proposal')
+  assert.match(run(['next', '--no-index']).stdout, /no open TRDD waits on another, and none of the 1 stands in a column that work is picked from/)
+})
 test('next --porcelain: one 6-field TAB line per workable card, no ESC byte, whole titles', () => {
   const r = cli(['next', '--porcelain'])
   assert.equal(r.status, 0, r.stdout + r.stderr)

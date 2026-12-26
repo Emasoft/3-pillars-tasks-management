@@ -4,7 +4,7 @@ title: the guarantor spec declares its clauses in a form specgrep does not index
 column: backburner
 status: tasked
 created: 2026-11-19T14:01:16+0100
-updated: 2026-12-23T07:10:47+0100
+updated: 2026-12-26T06:56:33+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -42,3 +42,4 @@ Rewrite each clause declaration of the spec into the form specgrep reads (the id
 ## Notes
 
 2026-11-19 — waits on TRDD-1GHIKENX: specgrep edit needs a record id, and this spec has none indexed, so the format fix cannot be written through the mandated tool.
+- 2026-12-26: counted: 51 clauses are declared in bold and none with the id in backticks. The wait on TRDD-1GHIKENX is over, since edit --path exists; the spec itself still waits for the USER (TRDD-BKF4CA49).

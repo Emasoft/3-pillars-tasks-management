@@ -160,7 +160,7 @@ test("a lone --version keeps its frozen one-line answer and gets no --no-index, 
 })
 
 test("no launcher prints an ABI warning or adds --no-index, whatever .node-abi stamp an older install left in DATA", () => {
-  for (const tool of ["trddgrep", "prrdgrep", "specgrep"]) {
+  for (const tool of ["trddgrep", "prrdgrep", "specgrep", "kanbangrep"]) {
     for (const stamp of [null, "1", String(Number(REAL_ABI) + 1)]) {
       const f = fakeNode(22)
       const r = launch(tool, f, mkData({ stamp }), ["--design-dir", mkDesign()])
@@ -310,7 +310,7 @@ test("installed launcher preserves its inherited plugin data and NODE_PATH witho
 })
 // WHY: the three launchers are one script whose tool is its own name; a fix applied to one copy only (as the DATA-dir
 // fixes could be) would leave prrdgrep or specgrep loading another plugin's modules.
-test("bin/trddgrep, bin/prrdgrep and bin/specgrep are byte-identical", () => {
+test("the launchers in bin/ are byte-identical", () => {
   const t = fs.readFileSync(path.join(ROOT, "bin", "trddgrep"))
-  for (const n of ["prrdgrep", "specgrep"]) assert.ok(fs.readFileSync(path.join(ROOT, "bin", n)).equals(t), `bin/${n} differs from bin/trddgrep`)
+  for (const n of ["prrdgrep", "specgrep", "kanbangrep"]) assert.ok(fs.readFileSync(path.join(ROOT, "bin", n)).equals(t), `bin/${n} differs from bin/trddgrep`)
 })

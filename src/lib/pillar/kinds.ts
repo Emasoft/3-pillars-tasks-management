@@ -27,6 +27,7 @@
 import os from 'os'
 import path from 'path'
 import { corpusIdentity } from '../corpus-identity'
+import { groupOf } from './group-folders'
 import { userDesignRoot } from './user-design-root'
 
 export type PillarName = 'trdd' | 'prrd' | 'spec'
@@ -92,6 +93,11 @@ export interface PillarKind {
    * same walk without a special case.
    */
   zones: readonly string[]
+  /**
+   * True when a zone is read with its subfolders (specs, TRDD-CQ13W3P2). TRDDs are not: their folder is their state, and only the zones
+   * themselves say one.
+   */
+  subfolders?: boolean
   /** Is this filename one of this pillar's documents? */
   isDocument(fileName: string): boolean
   source: RecordSource
@@ -296,10 +302,10 @@ export const SPEC_KIND: PillarKind = {
   name: 'spec',
   label: 'spec',
   corpusSubdir: 'specs',
-  // Flat today. `proposals/` and `archived/` exist but are EMPTY (verified with
-  // find(1) — an earlier glob-based count of mine said 65 and was meaningless).
-  // They are listed so a spec that lands there is not silently invisible.
   zones: ['', 'proposals', 'archived'],
+  // A spec in several parts stands in a folder of its own. Passed over without a word, it was in no list, no search and no lint, and could
+  // not be edited with the tool (TRDD-CQ13W3P2).
+  subfolders: true,
   isDocument: (n) => n.endsWith('.md') && n !== 'README.md',
   source: {
     mode: 'per-line',
@@ -314,7 +320,7 @@ export const SPEC_KIND: PillarKind = {
   // NOT widened alongside the declaration grammar, deliberately: the generic all-caps
   // dashed shape as a PROSE-WIDE citation matcher would claim `UTF-8`-class tokens and
   // flood the DAG lint with unresolvable "citations". Widening this is TRDD-IG1MMYFA's
-  // open tail — it needs its own before/after `yarn pillars:lint` diff, not a ride-along.
+  // open tail — it needs its own before/after `specgrep lint` diff, not a ride-along.
   citationRe: /\b([A-Z0-9]{2,4}-[A-Z]{2,8}-\d{2})\b/g,
 }
 
@@ -382,11 +388,31 @@ export const PRRD_DOCUMENT_NAME = 'PRRD.md'
  * The canonical tier headings of the PRRD anatomy (prrd-design-rules reference, "File anatomy"), GOLDEN
  * before SILVER. WHY exported (TRDD-H4MWHRP0): `init` writes them and `add` creates a missing one; a
  * heading `init` wrote that `add` then failed to recognise would put the first rule in a duplicate section.
+ * WHY this wording (TRDD-IAS6HK53): it says what the shipped PRRD rule says. "Immutable to any agent" was wrong,
+ * because an agent changes a golden rule when the USER asks.
  */
 export const PRRD_TIER_HEADING = {
+  golden: "## 🥇 GOLDEN — orders of the USER, changed only on the USER's order",
+  silver: '## 🥈 SILVER — derived safeguards, revisable without USER approval',
+} as const
+
+/** The headings `init` wrote before TRDD-IAS6HK53. Every PRRD made until then carries them, so every reader accepts them. */
+export const PRRD_EARLIER_TIER_HEADING = {
   golden: '## 🥇 GOLDEN — set by the USER (immutable to any agent)',
   silver: '## 🥈 SILVER — revisable without USER approval',
 } as const
+
+/**
+ * The tier a PRRD line opens, or null. WHY one predicate (TRDD-N5I3BT2M): `add` placed a rule under any `## ` heading
+ * that names GOLDEN or SILVER while lint knew only the two constants, so a hand-written heading gave `add` a section and
+ * lint none. The first of the two words names the tier, so a SILVER heading may mention golden rules. The caller skips
+ * the lines of a fenced code block (fencedLineMask): a quoted heading is text.
+ */
+export function prrdTierOfHeading(line: string): 'golden' | 'silver' | null {
+  if (!/^##\s/.test(line)) return null
+  const word = /GOLDEN|SILVER/i.exec(line)?.[0].toUpperCase()
+  return word === 'GOLDEN' ? 'golden' : word === 'SILVER' ? 'silver' : null
+}
 
 export const PRRD_KIND: PillarKind = {
   name: 'prrd',
@@ -515,6 +541,8 @@ export function projectDesignDirForLocal(designDir: string, env: Partial<NodeJS.
  * 'scope: user' card in the real root classified 'project' and the
  * SCOPE-CONTRADICTS-PATH lint flagged it (ai-maestro plan defect b).
  *
+ * The folder of an agent group is of USER scope too (the owner, GitHub issue 22), by the one path the owner gave it (group-folders.ts).
+ *
  * Containment edge: a path below the USER root counts as user only when the relative
  * path holds NO 'design' segment, so a corpus nested under it (<userRoot>/sub/design)
  * keeps its own classification. A card FILE path under the root (trdd-doctor passes
@@ -551,7 +579,7 @@ export function scopeOfDesignDir(designDir: string, env: Partial<NodeJS.ProcessE
     const rel = path.relative(corpusIdentity(root), real)
     return rel === '' || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel) && !rel.split(path.sep).includes('design'))
   })
-  if (isUser) return 'user'
+  if (isUser || groupOf(designDir, home) !== null) return 'user'
   // A 'design' segment below the root means a corpus nested under it (<userRoot>/sub/design):
   // that is its own corpus and is classified on its own shape, not swallowed as user.
   // Not startsWith('..'): a directory literally named '..foo' inside the USER root is legitimate (same rule as design-root.ts).

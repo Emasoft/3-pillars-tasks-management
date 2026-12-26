@@ -11,7 +11,7 @@
 // Every expected row is written out, never built from a constant of the mod, so a changed default turns these red.
 import { describe, expect, test } from 'claude-code/testing'
 
-import { DEFAULT_TABLE, assignmentFor, parseNextRow, validateTable } from '../kanban-assign/logic'
+import { DEFAULT_TABLE, assignmentFor, expertNote, parseNextRow, validateTable } from '../kanban-assign/logic'
 
 // VALID_COLUMNS of src/lib/trdd-vocabulary.ts on 2026-11-19: the 22 DEFAULT_STATUSES of src/types/task.ts, then the 5
 // BRACKET_COLUMNS.
@@ -201,5 +201,28 @@ describe('validateTable', () => {
   test('accepts an edited table and returns its rows', () => {
     const edited = validateTable(tableWith('dev', { who: 'subagent', model: 'sonnet', effort: 'low' }))
     expect('table' in edited && edited.table.dev).toEqual({ who: 'subagent', model: 'sonnet', effort: 'low' })
+  })
+})
+
+// TRDD-GI7SA303, step 20 of rules/trdd-design-tasks.md (USER, 2026-12-07): in design and plan an expert agent of the card's
+// domain writes, in design_ai_review another expert reviews, and the main agent spawns it, decides and is the fallback.
+describe('expertNote', () => {
+  const EXPERT_COLUMNS = ['design', 'design_ai_review', 'plan']
+
+  test('design, design_ai_review and plan each get one sentence naming the expert agent and the main agent as fallback', () => {
+    expect(expertNote('design')).toBe("An expert agent of the card's domain writes the design; the main agent spawns it, decides, and is the fallback where no such expert exists.")
+    expect(expertNote('design_ai_review')).toBe(
+      "Another expert agent of the card's domain, never the author, reviews the design; the main agent spawns it, decides, and is the fallback where no such expert exists.",
+    )
+    expect(expertNote('plan')).toBe("An expert agent of the card's domain writes the plan; the main agent spawns it, decides, and is the fallback where no such expert exists.")
+  })
+
+  test('the table still gives those three columns to the main agent', () => {
+    for (const column of EXPERT_COLUMNS) expect(assignmentFor({ column }, DEFAULT_TABLE)).toEqual(column === 'design_ai_review' ? { who: 'main', effort: 'xhigh' } : { who: 'main', effort: 'high' })
+  })
+
+  test('every other column, and a name of an Object.prototype key, gets no note', () => {
+    for (const column of COLUMNS.filter((each) => !EXPERT_COLUMNS.includes(each))) expect(expertNote(column)).toBe(undefined)
+    expect(expertNote('constructor')).toBe(undefined)
   })
 })

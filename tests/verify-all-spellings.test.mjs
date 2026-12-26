@@ -1,17 +1,23 @@
 // C1 (TRDD-G8X0AJ8X): `index-verify --all` must verify ONE index once when one corpus is reached by two spellings.
 // WHY these fixtures: corpora under the temp roots are never registered (C2), so a /tmp probe never puts a registry entry
-// (stored under the realpath) beside an as-typed --design-dir. Fixtures live in the gitignored tests_dev/ instead, as in
-// registry.test.mjs. Runs the BUILT CLI under a Node 22-26; no such Node => FAIL, never skip.
-import { test, beforeEach, afterEach } from 'node:test'
+// (stored under the realpath) beside an as-typed --design-dir. Fixtures live in the gitignored build/ instead, as in
+// registry.test.mjs (not in a *_dev folder: TRDD-44VKC4GW). Runs the BUILT CLI under a Node 22-26; no such Node => FAIL, never skip.
+import { test as nodeTest, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const CLI = path.join(ROOT, 'bin', 'lib', 'trddgrep.mjs')
-const BASE = path.join(ROOT, 'tests_dev')
+const BASE = path.join(ROOT, 'build')
+// WHY (TRDD-T22R5QOK): the registry refuses a corpus under a temp root. When this checkout lies under one, a case that needs
+// a registered corpus cannot work, and is skipped with this reason.
+const underTemp = (dir) => [os.tmpdir(), '/tmp'].some((t) => fs.existsSync(t) && (dir + path.sep).startsWith(fs.realpathSync(t) + path.sep))
+const NO_REGISTRY = underTemp(path.join(fs.realpathSync(ROOT), 'build')) && `build/ of this checkout lies under a temp folder, where no corpus is registered: ${ROOT}`
+const test = (name, fn) => nodeTest(name, { skip: NO_REGISTRY }, fn)
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
 let T

@@ -6,7 +6,11 @@ import re
 import shutil
 import subprocess
 import sys
+from datetime import datetime, timedelta
 from pathlib import Path
+
+import pytest
+from test_requirements_drafts import SUBPROCESS_TIMEOUT_S
 
 SCRIPTS = Path(__file__).resolve().parent.parent / "skills/mods-requirements-drafts-list/scripts"
 MOVE = SCRIPTS / "move_old_drafts.py"
@@ -55,7 +59,13 @@ def _draft(source: Path, name: str, project: str, text: str = "a requirement", c
 
 def _move(source: Path, env: dict[str, str], cwd: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, str(MOVE), "--source", str(source), *args], capture_output=True, text=True, env=env, cwd=cwd, check=False
+        [sys.executable, str(MOVE), "--source", str(source), *args],
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=cwd,
+        check=False,
+        timeout=SUBPROCESS_TIMEOUT_S,
     )
 
 
@@ -77,7 +87,9 @@ def _rows(stdout: str) -> dict[str, tuple[str, str, str]]:
 def _git(repo: Path, env: dict[str, str], *args: str) -> None:
     # The fake HOME holds no git identity, and `git worktree add` needs a commit to check out.
     identity = ["-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false"]
-    subprocess.run([GIT, *identity, *args], cwd=repo, env=env, check=True, capture_output=True)
+    subprocess.run(
+        [GIT, *identity, *args], cwd=repo, env=env, check=True, capture_output=True, timeout=SUBPROCESS_TIMEOUT_S
+    )
 
 
 def test_plan_mode_writes_nothing(tmp_path: Path) -> None:
@@ -285,10 +297,80 @@ def test_the_list_script_lists_a_moved_draft(tmp_path: Path) -> None:
     _draft(source, NAME, str(project), text="a moved requirement")
     assert _move(source, env, root, "--apply").returncode == 0
     listed = subprocess.run(
-        [sys.executable, str(LIST), "list", "--project", str(project)], capture_output=True, text=True, env=env, cwd=root, check=False
+        [sys.executable, str(LIST), "list", "--project", str(project)],
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=root,
+        check=False,
+        timeout=SUBPROCESS_TIMEOUT_S,
     )
     assert listed.returncode == 0, listed.stderr
     assert "a moved requirement" in listed.stdout and "1 of 1" in listed.stdout
+
+
+def test_a_removed_worktree_counts_as_its_repository(tmp_path: Path) -> None:
+    """A gone <repo>/.claude/worktrees/<name> goes to <repo> while <repo> exists, and the run says how many (TRDD-HR2XXX8C)."""
+    root, source, env = _world(tmp_path)
+    repo = root / "repo"
+    repo.mkdir()
+    _git(repo, env, "init", "-q")
+    other = "20260102_100000+0200-abcdef123456.md"
+    removed = repo / ".claude" / "worktrees" / "removed"
+    before = _draft(source, NAME, str(removed)).read_bytes()
+    _draft(source, other, str(root / "gone" / ".claude" / "worktrees" / "removed"))
+    count = "drafts of a removed worktree, counted for its repository: 1"
+    plan = _move(source, env, root)
+    assert plan.returncode == 0, plan.stderr
+    assert _rows(plan.stdout)[NAME] == (str(removed), "move", str(repo / DRAFTS_FOLDER / NAME))
+    assert _rows(plan.stdout)[other][1] == "project folder not found"
+    assert count in plan.stdout
+    assert not (repo / "design").exists() and _kept(source) == []
+    result = _move(source, env, root, "--apply")
+    assert result.returncode == 0, result.stderr
+    assert count in result.stdout
+    assert (repo / DRAFTS_FOLDER / NAME).read_bytes() == before
+    assert (source / other).exists() and not (source / NAME).exists()
+
+
+@pytest.mark.skipif(os.name == "nt" or os.getuid() == 0, reason="needs a folder this user cannot enter")
+def test_a_removed_worktree_below_an_unreadable_folder_is_left_alone(tmp_path: Path) -> None:
+    """A repository that cannot be looked at counts as not there; it does not end the run (TRDD-HR2XXX8C)."""
+    root, source, env = _world(tmp_path)
+    closed = root / "closed"
+    removed = closed / "repo" / ".claude" / "worktrees" / "removed"
+    (closed / "repo").mkdir(parents=True)
+    _draft(source, NAME, str(removed))
+    closed.chmod(0o000)
+    try:
+        plan = _move(source, env, root)
+    finally:
+        closed.chmod(0o755)
+    assert plan.returncode == 0, plan.stderr
+    assert _rows(plan.stdout)[NAME] == (str(removed), "project folder not found", "")
+
+
+def test_a_kept_original_is_never_overwritten(tmp_path: Path) -> None:
+    """When the kept folder already holds a file of that name the run stops and both files stay as they are (TRDD-CZRIZMOT)."""
+    root, source, env = _world(tmp_path)
+    project = root / "project"
+    project.mkdir()
+    before = _draft(source, NAME, str(project)).read_bytes()
+    # The script names the kept folder after the second it runs in, and the run cannot outlast its time limit:
+    # so an earlier original is put into the folder of every second the run can fall in.
+    start = datetime.now().astimezone()
+    held = []
+    for second in range(-1, SUBPROCESS_TIMEOUT_S + 1):
+        stamp = (start + timedelta(seconds=second)).strftime("%Y%m%d_%H%M%S%z")
+        folder = source.parent / f"requirements-drafts-moved-{stamp}"
+        folder.mkdir()
+        (folder / NAME).write_bytes(b"an earlier original")
+        held.append(folder / NAME)
+    result = _move(source, env, root, "--apply")
+    assert result.returncode == 1
+    assert "kept folder already holds a file of that name" in result.stderr
+    assert (source / NAME).read_bytes() == before
+    assert all(path.read_bytes() == b"an earlier original" for path in held)
 
 
 def test_a_relative_recorded_root_is_never_skipped_or_moved(tmp_path: Path) -> None:

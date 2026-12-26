@@ -68,6 +68,15 @@ test("show and why: an id whose tasks/ copy is blocked by OPEN0001 and whose arc
   assert.doesNotMatch(why.walk.stdout, /OPEN0001/)
 })
 
+// TRDD-7H1R2LZU: the assertion above on --json reads the frontmatter of the file, so it passed with the bug too. Plain show differed.
+test("plain show of that duplicate id prints the same on both paths and no blocked-by line", () => {
+  put("tasks", "TRDD-20261104_100000+0100-DUPX0001-probe.md", card("DUPX0001", "todo", "tasks copy of x", ["TRDD-OPEN0001"]))
+  put("archived", "TRDD-20261104_100000+0100-DUPX0001-probe.md", card("DUPX0001", "complete", "archived copy of x"))
+  put("tasks", "TRDD-20261104_100000+0100-OPEN0001-probe.md", card("OPEN0001", "todo", "open blocker"))
+  const show = both(["show", "DUPX0001"])
+  assert.equal(show.index.stdout, show.walk.stdout)
+  assert.doesNotMatch(show.index.stdout, /blocked[ -]by/i)
+})
 test("next: an id with two tasks/ todo copies, the first blocked by OPEN0001, shows one READY row on both paths, from the last copy", () => {
   put("tasks", "TRDD-20261104_100000+0100-OPEN0001-probe.md", card("OPEN0001", "todo", "open blocker"))
   put("tasks", "TRDD-20261104_100000+0100-DUPY0001-a.md", card("DUPY0001", "todo", "copy a of y", ["TRDD-OPEN0001"]))

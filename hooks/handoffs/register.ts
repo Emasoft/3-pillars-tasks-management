@@ -30,6 +30,7 @@ import {
   type HandoffOutcome,
   type SavedHandoff,
   type TrddPointer,
+  afterCaughtDispatch,
   afterUnsavedDispatch,
   alreadySaved,
   branchIsUnborn,
@@ -62,7 +63,7 @@ import { type SwitchDef } from '../switches/logic'
 import { defineSwitches, isOn } from '../switches/register'
 
 const MOD = 'handoffs'
-// TRDD-5IK59SQ2 (PRRD G13.1): every function of a mod switches on and off by itself, through the shared registry
+// TRDD-5IK59SQ2 (PRRD G58.1): every function of a mod switches on and off by itself, through the shared registry
 // (../switches). This mod has one function, the save, on by default: the order is a handoff before every compaction.
 // Its debug log is a switch of its own, off by default like every log a person did not ask for (debugLogSwitch).
 const SAVE = 'handoffs.save'
@@ -84,18 +85,31 @@ const lastSaved = new Map<string, SavedHandoff>()
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 /**
- * One line of this mod, and the one place that decides whether it is raised: only while handoffs.debug-log is on
- * (the brief of increment 2). With the switch off, which is its default, nothing is sent anywhere, so a save that
- * failed on a compaction nobody typed leaves no trace: to raise the failure lines always, drop the switch read for
- * them here. The line is masked by handoffLogLine and again by logEvent, which sends it to Claude Code's debug output
- * and adds it to this mod's file in the plugin's data folder.
+ * One line of this mod for the debug log: raised only while handoffs.debug-log is on (the brief of increment 2). The
+ * line is masked by handoffLogLine and again by logEvent, which sends it to Claude Code's debug output and adds it to
+ * this mod's file in the plugin's data folder. A handoff that could not be saved is told to the person instead
+ * (personLine).
  */
 async function debugLine($: EngineInterface, outcome: HandoffOutcome, home: string | undefined): Promise<void> {
   if (!(await isOn($, DEBUG_LOG))) return
   logEvent($, MOD, handoffLogLine(outcome, home), { to: 'debug' })
 }
 
-type InWork = { pointers: TrddPointer[]; unread: number }
+/**
+ * One line for the person, whatever the debug-log switch says: a handoff that could not be saved before a compaction
+ * that goes on (TRDD-EQ4X0XL3, decided by the main agent of this project: the person gets one line, whoever started
+ * the compaction; a person's own /compact is skipped with the reason instead). Masked by handoffLogLine and again by
+ * logEvent, which also adds it to this mod's debug file while that switch is on.
+ */
+function personLine($: EngineInterface, outcome: HandoffOutcome, home: string | undefined): void {
+  logEvent($, MOD, handoffLogLine(outcome, home))
+}
+
+/**
+ * The TRDDs in work, how many TRDD files were not read, and the oldest file read when the reading stopped short of the
+ * oldest one (TRDD-VLYRJJ78).
+ */
+type InWork = { pointers: TrddPointer[]; unread: number; oldestRead?: string }
 
 /**
  * The TRDDs in work, read from the tasks folder next to `handoffsDir`, and how many TRDD files were not read. The
@@ -114,6 +128,7 @@ async function inWorkOf($: EngineInterface, handoffsDir: string): Promise<InWork
   const plan = tasksToRead([...sizes.keys()])
   const pointers: TrddPointer[] = []
   let unread = plan.left
+  let reached = 0
   const started = await $.clock.now()
   for (let at = 0; at < plan.names.length; at += 1) {
     // Asked before each read, on the engine's clock: the hook's own budget does not count a $ call (types,
@@ -122,6 +137,7 @@ async function inWorkOf($: EngineInterface, handoffsDir: string): Promise<InWork
       unread += plan.names.length - at
       break
     }
+    reached = at + 1
     const name = plan.names[at]!
     // A read with a range answered the asked range inside a hook (TRDD-XHHL29MP, Claude Code 2.1.327, a throwaway
     // plugin, an ASCII file of 10000 bytes); text whose characters take more than one byte was not run.
@@ -132,7 +148,9 @@ async function inWorkOf($: EngineInterface, handoffsDir: string): Promise<InWork
     // counted as "not in work".
     else if ((sizes.get(name) ?? 0) > TASKS_HEAD_BYTES && frontmatterIsOpen(head)) unread += 1
   }
-  return { pointers, unread }
+  // The reading stopped short of the oldest TRDD file (a cap): the handoff names the oldest one read (TRDD-VLYRJJ78).
+  const short = plan.left > 0 || reached < plan.names.length
+  return short && reached > 0 ? { pointers, unread, oldestRead: plan.names[reached - 1]! } : { pointers, unread }
 }
 
 type CommitsRead = { commits: Commit[] } | { unread: string }
@@ -187,15 +205,33 @@ async function lastCommits($: EngineInterface, base: string): Promise<CommitsRea
   return branchIsUnborn(branch.exitCode) ? { commits: [] } : failed
 }
 
+/**
+ * The key of a compaction: the SHA-256 hex of its identity, the session id, how many messages the transcript holds and
+ * the handle of the last one (compactionIdentity). The trigger, the messages and the handle of a message are read as the
+ * probes read them (TRDD-XHHL29MP, tests_dev/compact-probe-plugin-2/hooks/register.js). A last message with no handle
+ * (one a mod above built, by the types) gives ''.
+ */
+async function compactionKey(session: string, e: SessionCompactInput): Promise<string> {
+  const last = e.messages.length > 0 ? e.messages[e.messages.length - 1] : undefined
+  const identity = compactionIdentity({ sessionId: session, messageCount: e.messages.length, lastHandle: last?.handle ?? '' })
+  return hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity)))
+}
+
 /** What one dispatch did, one outcome per debug line, and the handoff its session now holds as its last, if any. */
 type Saved = { outcomes: HandoffOutcome[]; kept?: { session: string; handoff: SavedHandoff } }
+
+/**
+ * What a save learned of its session id before it ended (TRDD-LJCSHLPO): the id, null when its read was refused, or
+ * nothing when the save ended before it asked. The branch of a failed save passes the compaction on with it.
+ */
+type SessionSeen = { session?: string | null }
 
 /**
  * Saves the handoff of one compaction and answers what happened. Everything that rejects here (a path that does not
  * resolve, a listing or a read a hook refused, a write that fails) reaches the hook as a save that failed. Nothing
  * here may be passed off as saved: the only failure that is absorbed is git's (lastCommits).
  */
-async function saveHandoff($: EngineInterface, e: SessionCompactInput, home: string): Promise<Saved> {
+async function saveHandoff($: EngineInterface, e: SessionCompactInput, home: string, seen: SessionSeen): Promise<Saved> {
   const root = await $.session.root()
   const repo = await $.session.repo()
   const realHome = await realPathOf($, home)
@@ -209,13 +245,16 @@ async function saveHandoff($: EngineInterface, e: SessionCompactInput, home: str
   // No project, no handoff (default D3 of the card): the compaction goes on, and nothing is listed or written.
   if ('none' in folder) return { outcomes: [{ kind: 'no-project', why: folder.none }] }
 
-  const session = await $.session.id()
-  // The trigger, the messages and the handle of a message are read as the probes read them (TRDD-XHHL29MP,
-  // tests_dev/compact-probe-plugin-2/hooks/register.js). A last message with no handle (one a mod above built, by
-  // the types) gives ''.
-  const last = e.messages.length > 0 ? e.messages[e.messages.length - 1] : undefined
-  const identity = compactionIdentity({ sessionId: session, messageCount: e.messages.length, lastHandle: last?.handle ?? '' })
-  const key = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity)))
+  let session: string
+  try {
+    session = await $.session.id()
+  } catch (error) {
+    // Kept, so that the branch of the failed save does not ask again and fail a second time (TRDD-LJCSHLPO).
+    seen.session = null
+    throw error
+  }
+  seen.session = session
+  const key = await compactionKey(session, e)
   // What this session saved last decides where this handoff goes: a file of its own, or the file of a compaction
   // that was refused and is this one coming back (handoffTarget).
   const target = handoffTarget(lastSaved.get(session), key)
@@ -277,6 +316,7 @@ async function saveHandoff($: EngineInterface, e: SessionCompactInput, home: str
     trigger: e.trigger,
     inWork: work.pointers,
     tasksUnread: work.unread,
+    oldestRead: work.oldestRead,
     commits,
   })
   // A new file of this very name is one of this compaction written in this very second and not to its end (a
@@ -299,6 +339,15 @@ async function saveHandoff($: EngineInterface, e: SessionCompactInput, home: str
 /** How a hook passes a compaction on: its `next`. */
 type Pass = (e: SessionCompactInput) => Promise<SessionCompactResult>
 
+/** The session id, or null when it cannot be read: a path with no save then passes the compaction on all the same. */
+async function sessionOrNull($: EngineInterface): Promise<string | null> {
+  try {
+    return await $.session.id()
+  } catch {
+    return null
+  }
+}
+
 /**
  * Passes on a compaction for which this dispatch saved no handoff, and keeps what the session saved last true after
  * it (TRDD-N1AFK0HX). The one rule of every path that passes a compaction on with no save of its own: the save that
@@ -308,17 +357,33 @@ type Pass = (e: SessionCompactInput) => Promise<SessionCompactResult>
  * earlier dispatch is its only handoff, and with the mark left in place the next compaction of the session would be
  * written over that file. Refused further down, it is still pending, and the mark stays.
  *
+ * `known` is the session id when the caller has it, null when it is not known, and absent when it is read here. WHY an
+ * unknown session clears every session's mark when the compaction goes through (TRDD-5AXZ03WK, TRDD-J29UO1OT): left in
+ * place, the mark of this session would let its next compaction be written over the handoff of one that happened, and a
+ * mark cleared for a session whose compaction is still pending can only give that compaction a second file, never lose
+ * one. So a session id that cannot be read, or one that is not read while handoffs.save is off, never keeps a mark
+ * after a compaction that went through.
  * A subagent's compaction is passed on as it is: what happens to it changes nothing in what the session saved last
- * (default D5), on these paths as on the one of wantsHandoff. The session id is read BEFORE next(e): a read that fails
- * then fails before the compaction was passed on, and the catch handler passes it on (or, when the handler itself
- * fails, the engine does, events chapter "Handle a hook that fails"), with the mark left in place, since nothing
- * names the session to clear it for. After next(e) only a Map is read and written, which cannot fail.
+ * (default D5), on these paths as on the one of wantsHandoff. Nothing here throws but next(e) itself: after it only a
+ * Map is read and written.
  */
-async function passOnUnsaved($: EngineInterface, e: SessionCompactInput, next: Pass): Promise<SessionCompactResult> {
+async function passOnUnsaved($: EngineInterface, e: SessionCompactInput, next: Pass, known?: string | null, caught = false): Promise<SessionCompactResult> {
   if (e.agentId !== undefined) return next(e)
-  const session = await $.session.id()
+  const session = known === undefined ? await sessionOrNull($) : known
+  // WHY the key on the path of the catch handler alone (TRDD-SY0JLBZ3): the hook may have saved the handoff of this
+  // very compaction before it threw (a debug line after the save, TRDD-OJJB1BE8), and that save must be marked pending
+  // when the compaction is refused further down (afterCaughtDispatch). The other paths with no save stay as they are.
+  const key = caught && session !== null ? await compactionKey(session, e) : undefined
   const result = await next(e)
-  const last = afterUnsavedDispatch(lastSaved.get(session), compactionRefused(result))
+  const refused = compactionRefused(result)
+  if (session === null) {
+    for (const [id, saved] of lastSaved) {
+      const after = afterUnsavedDispatch(saved, refused)
+      if (after !== undefined) lastSaved.set(id, after)
+    }
+    return result
+  }
+  const last = key === undefined ? afterUnsavedDispatch(lastSaved.get(session), refused) : afterCaughtDispatch(lastSaved.get(session), key, refused)
   if (last !== undefined) lastSaved.set(session, last)
   return result
 }
@@ -333,8 +398,9 @@ export function registerHandoffs(on: On): void {
     // Read at every compaction, never kept (B4): a switch turned off in any session holds from the next one. Off, the
     // save lists, reads and writes nothing, and the compaction is passed on by the rule of a dispatch with no save
     // (passOnUnsaved, TRDD-N1AFK0HX): a pending mark left from before must not make the save, once it is on again,
-    // write over the handoff of a compaction that went through while it was off.
-    if (!(await isOn($, SAVE))) return passOnUnsaved($, e, next)
+    // write over the handoff of a compaction that went through while it was off. WHY null: off, the mod reads no session
+    // id either (TRDD-J29UO1OT), so the compaction is passed on as one of a session that is not known.
+    if (!(await isOn($, SAVE))) return passOnUnsaved($, e, next, null)
     // A subagent that compacts its own transcript gets no handoff (default D5), and what happens to its compaction
     // changes nothing in what the session saved last. Not shown by a run (TRDD-XHHL29MP).
     const wanted = wantsHandoff({ trigger: e.trigger, agentId: e.agentId })
@@ -346,13 +412,14 @@ export function registerHandoffs(on: On): void {
     }
     let home: string | undefined
     let saved: Saved
+    const seen: SessionSeen = {}
     try {
       // The env names are string literals: the host refuses an $.env.get whose name the module does not spell.
       home = (await $.env.get('HOME')) || (await $.env.get('USERPROFILE'))
       // Without the home folder the folder rule cannot tell it from a project, and a handoff must never land in
       // ~/design: the save fails rather than the home folder is guessed.
       if (home === undefined || home === '') throw new Error('neither HOME nor USERPROFILE is set, so the home folder cannot be told from a project folder')
-      saved = await saveHandoff($, e, home)
+      saved = await saveHandoff($, e, home, seen)
     } catch (error) {
       // The save failed. Only the person's own /compact is skipped: the person is there, reads the reason and can
       // compact again or turn the switch off. Every other trigger (auto, plugin, precompute, one of a later release)
@@ -363,11 +430,17 @@ export function registerHandoffs(on: On): void {
       const reason = messageOf(error)
       const answer = unsavedAnswer(e.trigger, reason, home)
       const skipped = 'skip' in answer
-      await debugLine($, { kind: 'unsaved', trigger: e.trigger, reason, skipped }, home)
-      // The reason in the answer is masked, on one line and cut to SKIP_REASON_MAX by unsavedAnswer.
-      if (skipped) return { skip: answer.skip }
-      // The compaction goes on with no handoff of this dispatch (TRDD-TH0E6PR9), by the rule of every such path.
-      return passOnUnsaved($, e, next)
+      // The reason in the answer is masked, on one line and cut to SKIP_REASON_MAX by unsavedAnswer. The person reads
+      // it as the reason of the skip, so it is a debug line here.
+      if (skipped) {
+        await debugLine($, { kind: 'unsaved', trigger: e.trigger, reason, skipped }, home)
+        return { skip: answer.skip }
+      }
+      // The compaction goes on, so nothing else would tell the person that it has no handoff (TRDD-EQ4X0XL3).
+      personLine($, { kind: 'unsaved', trigger: e.trigger, reason, skipped }, home)
+      // The compaction goes on with no handoff of this dispatch (TRDD-TH0E6PR9), by the rule of every such path, with
+      // the session id the save read, or the refusal of that read, so it is not asked twice (TRDD-LJCSHLPO).
+      return passOnUnsaved($, e, next, seen.session)
     }
     const kept = saved.kept
     // Recorded BEFORE the debug lines are raised (TRDD-OJJB1BE8). A debug line can throw (its switch is read from the
@@ -393,17 +466,33 @@ export function registerHandoffs(on: On): void {
     return result
   }).catch(async ($, e, next) => {
     // Asked when the hook above threw outside its save (a switch that cannot be read), ran out of its budget or
-    // answered a wrong shape. A compaction is never refused because this mod failed. Seen in the test kit only, not
-    // in a live run (TRDD-XHHL29MP). When the hook had already passed the compaction on, next is replay-safe (types,
-    // Caught): next(e) settles as that call did and compacts nothing a second time.
+    // answered a wrong shape. A compaction is never refused because this mod failed. WHY this rule wins also for a
+    // person's own /compact whose handoff the failure left unsaved, the one case the hook would have skipped: decided
+    // by the main agent of this project (TRDD-M8KUORHJ), so a mod that fails never holds a person's /compact back; the
+    // compaction goes on without a handoff. Seen in the test kit only, not in a live run (TRDD-XHHL29MP). When the
+    // hook had already passed the compaction on, next is replay-safe (types, Caught): next(e) settles as that call did
+    // and compacts nothing a second time.
     if (next.called) return next(e)
-    // If this line cannot be raised either (the same store that failed the hook), the handler fails, and the engine
-    // then treats the hook as absent and runs next(e) on its behalf (events chapter, "Handle a hook that fails"); the
-    // pending mark then stays, as for a session id that cannot be read (passOnUnsaved).
-    await debugLine($, { kind: 'hook-failed', reason: next.error.message || next.error.kind }, undefined)
-    // The hook threw before it passed the compaction on, so this dispatch has no save that a mark could stand for:
-    // the rule of every path with no save (passOnUnsaved, TRDD-N1AFK0HX). A save that was written before the throw
-    // (a debug line after it, TRDD-OJJB1BE8) is already in the memory, unmarked, and stays so.
-    return passOnUnsaved($, e, next)
+    // A subagent's compaction gets no handoff (default D5): nothing of it can be missing, and no session id is asked.
+    const session = e.agentId === undefined ? await sessionOrNull($) : null
+    // Whether the handoff of this compaction is in the memory: written by this dispatch before the hook threw, or by
+    // an earlier dispatch of the same compaction. Not known when the session id cannot be read.
+    const saved = e.agentId !== undefined || (session !== null && lastSaved.get(session)?.key === (await compactionKey(session, e)))
+    const failed: HandoffOutcome = { kind: 'hook-failed', reason: next.error.message || next.error.kind, unsaved: !saved }
+    // WHY guarded (TRDD-5AXZ03WK): the debug line reads its switch from the store, which may be what failed the hook.
+    // Unguarded, the handler then failed, the engine passed the compaction on by itself, and the session's pending mark
+    // stayed, so its next compaction could be written over the handoff of this one.
+    try {
+      // A handoff that may be missing is told to the person (TRDD-EQ4X0XL3); one that is saved needs a debug line only.
+      if (saved) await debugLine($, failed, undefined)
+      else personLine($, failed, undefined)
+    } catch {
+      // The line cannot be raised: nothing is left to tell with, and the compaction is passed on below all the same.
+    }
+    // The hook threw before it passed the compaction on: the rule of every path with no save (passOnUnsaved,
+    // TRDD-N1AFK0HX), except that a save of this very compaction written before the throw (a debug line after it,
+    // TRDD-OJJB1BE8) is already in the memory and is marked pending when the compaction is refused further down
+    // (TRDD-SY0JLBZ3).
+    return passOnUnsaved($, e, next, session, true)
   })
 }

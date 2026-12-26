@@ -313,6 +313,25 @@ const SHELL_WRITES: readonly string[] = [
   'echo x > ~/.claude/3-pillars/design/tasks/a.md',
   'echo x > "$HOME/.claude/3-pillars/design/tasks/a.md"',
   'echo x > .claude/local/design/tasks/a.md',
+  // After shell arithmetic, which holds no here-document, and after a here-document or a comment that the reader ended
+  // too late (TRDD-BIZ604LV). The last two rows of this group are controls, refused before the fix too.
+  'x=$((1<<2))\necho x > design/tasks/a.md',
+  '(( x<<n ))\necho x > design/tasks/a.md',
+  'echo "$((1<<2))"\necho x > design/tasks/a.md',
+  'echo ${a[1<<2]}\necho x > design/tasks/a.md',
+  'a[1<<2]=x\necho x > design/tasks/a.md',
+  'echo $(echo $((1<<2)))\necho x > design/tasks/a.md',
+  'echo $( (( x<<2 )); echo y )\necho x > design/tasks/a.md',
+  'x=$[1<<2]\necho x > design/tasks/a.md',
+  'echo $(( $(touch design/tasks/a.md) ))',
+  'echo $((touch design/tasks/a.md) )',
+  'echo ${ touch design/tasks/a.md; }',
+  'cat <<EOF\r\nx\r\nEOF\r\necho x > design/tasks/a.md\r\n',
+  'cat <<$E\nx\n$E\necho x > design/tasks/a.md',
+  "x=(a # it's\nb)\necho x > design/tasks/a.md\necho \"'\"",
+  "echo \"$(echo a # it's\n)\"\necho x > design/tasks/a.md\necho \"'\"",
+  'x=$((y<<=2)); echo x > design/tasks/a.md',
+  "cat <<EOF\n$((1<<2))\n$(touch design/tasks/a.md)\nEOF",
 ]
 
 const SHELL_PASSES: readonly string[] = [
@@ -356,6 +375,9 @@ const SHELL_PASSES: readonly string[] = [
   'echo design/tasks/a.md > /tmp/list',
   "cat > /tmp/x <<'EOF'\necho x > design/tasks/a.md\nEOF",
   'git commit -m "docs: design/tasks > x"',
+  // A here-document is still text inside a command substitution and after arithmetic (TRDD-BIZ604LV).
+  `git commit -m "$(cat <<'EOF'\nfix: $((1<<2)) and touch design/tasks/a.md )\nEOF\n)"`,
+  "(( n <<= 1 )); cat > /tmp/a.md <<'EOF'\necho x > design/tasks/a.md\nEOF",
   // Writing that has nothing to do with design.
   'echo x > a.md',
   'rm -rf node_modules',
@@ -414,6 +436,9 @@ const CLI_PASSES: readonly string[] = [
   'prrdgrep',
   'specgrep env',
   'specgrep "set of rules"',
+  // The fourth tool has no verb that writes.
+  'kanbangrep --all --column dev',
+  'kanbangrep --format json > /tmp/kanban.json',
   'grep -rn "trddgrep set" src',
 ]
 

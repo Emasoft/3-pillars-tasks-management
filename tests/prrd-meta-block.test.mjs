@@ -1088,3 +1088,18 @@ test('a PRRD with CRLF line ends: a rule with a blank line inside its span gets 
   assert.deepEqual(records.map((r) => [r.id, r.line, r.lines]), [['S1.1', 3, 4], ['S2.1', 7, 1]])
   assert.ok(!records[0].text.includes('\r'), JSON.stringify(records[0].text))
 })
+
+// TRDD-4V38JD1B: a created stamp ahead of the clock (typed by hand) made every clock stamp of updated earlier than it, so
+// a version raise and a set that stamps were refused.
+test('TRDD-4V38JD1B: a rule created later than now still takes set and a version raise, updated gets created, and lint reports the stamp', () => {
+  const later = '2099-01-02T03:04:05+0100'
+  put(prrdOf(G1, `- **S2.1** — silver two {created:${later}}`))
+  setOk('S2.1', 'implemented', 'true')
+  assert.equal(lineAt(read(), 'S2.1'), `- **S2.1** — silver two {created:${later}, implemented:true, updated:${later}}`)
+  const edit = editS2('S2.1** — silver two', 'S2.2** — silver twice')
+  assert.equal(edit.status, 0, edit.stdout + edit.stderr)
+  assert.equal(lineAt(read(), 'S2.2'), `- **S2.2** — silver twice {created:${later}, implemented:true, updated:${later}}`)
+  const lint = prrd('lint')
+  assert.equal(lint.status, 1, lint.stdout + lint.stderr)
+  assert.match(lint.stdout, /metadata key "created" is later than now: it is "2099-01-02T03:04:05\+0100"/)
+})

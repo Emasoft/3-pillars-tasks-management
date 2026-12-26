@@ -166,6 +166,33 @@ test('freeze: a block scalar keeps its interior blank row; an unrelated repair p
   accepted(edit(file, [ZZ]))
   assert.equal(typed(text(file))['approval-judge'], 'one\n\ntwo\n')
 })
+// TRDD-URQRFLRO, TRDD-JHDX3ZLY: through the command, in every style, with the protected value as the last entry of the header. The search in
+// biark-header-guard.test.mjs tries the sequences; here one step of each is run for real.
+for (const [style, rows] of [
+  ['|-', ['approval-judge: |-', '  main', '  user']], ['>', ['approval-judge: >', '  main', '  user']], ['quoted over two lines', ['approval-judge: "main', '  user"']],
+  ['plain over two lines', ['approval-judge: main', '  user']], ['quoted', ["approval-judge: 'user'"]], ['quoted key', ['"approval-judge": "user"']],
+  ['escaped key', ['"approval\\x2djudge": user']],
+]) {
+  test(`a protected value written as ${style}: its last line may not change while the header is broken, and the honest repair passes`, () => {
+    // An open double quote before a quoted key ends at the key's first quote: YAML reads that header, and the field is not in it.
+    const bad = rows[0].startsWith('"') ? ["zz: 'broken", "zz: 'broken'"] : ZZ
+    const file = card({ extra: [bad[0], ...rows] })
+    const last = rows.at(-1)
+    // Another gate may answer first, where the protected line itself is the one that changes.
+    const either = /header guard|never by a generic field write|has to start with the plain name of the field/
+    refused(() => edit(file, [[last, last.replace('user', 'forged')]]), either)
+    refused(() => del(file, last), either)
+    refused(() => edit(file, [[last, last.replace('user', 'forged')], bad]), either)
+    accepted(edit(file, [bad]))
+    const healthy = ['---', ...rows, '---', ''].join('\n')
+    assert.equal(typed(text(file))['approval-judge'], typed(healthy)['approval-judge'])
+  })
+}
+test('ATTACK: closing a quote may not turn text into an approval that the reader never saw', () => {
+  const file = card({ extra: [ZZ[0], '"approval-judge": user'] })
+  assert.equal(typed(text(file))['approval-judge'], undefined)
+  refused(() => edit(file, [ZZ]))
+})
 test('CONTROL finding 5: a repair may drop a duplicate identical record line', () => {
   const file = card({ extra: ['approved: true', 'approved: true'] })
   const lines = text(file).split('\n')

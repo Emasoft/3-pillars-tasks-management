@@ -67,7 +67,7 @@ jobs:
           package-manager-cache: false
 
       - name: Install Node dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Run full plugin validation (remote CPV, --strict)
         # Fetches CPV from GitHub so downstream plugins do not need to vendor
@@ -192,15 +192,15 @@ jobs:
           package-manager-cache: false
 
       - name: Install Node dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       # TRDD-HDBB2NNO: tests/test_node_suite.py also runs the mods kit tests
       # (`npm run test:hooks` = `node scripts/test-hooks.mjs`, which runs
       # `claude plugin test` on the git file set), and that case FAILS under CI when
       # `claude` is not on PATH, so the release test job needs the same pinned install as
-      # ci.yml. Keep both versions equal.
+      # ci.yml (.github/claude-code/, TRDD-CQV6O4TO).
       - name: Install Claude Code
-        run: npm install -g @anthropic-ai/claude-code@2.1.354
+        run: node scripts/pinned-claude.mjs >> "$GITHUB_PATH"
 
       - name: Run tests (shard ${{ matrix.group }} of 2)
         # Same serial + pytest-split shape as ci.yml (TRDD-K7P2XR4Q): each shard

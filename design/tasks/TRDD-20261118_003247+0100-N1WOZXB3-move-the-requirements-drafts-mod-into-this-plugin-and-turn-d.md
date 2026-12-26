@@ -4,7 +4,7 @@ title: Move the requirements-drafts mod into this plugin and turn drafts into go
 column: blocked
 status: tasked
 created: 2026-11-18T00:32:47+0100
-updated: 2026-12-23T07:13:56+0100
+updated: 2026-12-26T11:08:09+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -17,7 +17,7 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T00:32:47+0100
 npt: [SODNXZNY, 4CMN5E0B, 4JWNJQEE, WYTB5TM5, B87C07JF, UZLWGS0T, IUD71JTO]
 eht: [DTCZQXNH, DLD9SKY0, LE2XG0CA]
-blocked-by: [TRDD-4CMN5E0B, TRDD-WYTB5TM5, TRDD-B87C07JF, TRDD-DTCZQXNH, TRDD-DLD9SKY0, TRDD-UZLWGS0T, TRDD-LE2XG0CA]
+blocked-by: [TRDD-4CMN5E0B, TRDD-WYTB5TM5, TRDD-B87C07JF, TRDD-DTCZQXNH, TRDD-DLD9SKY0, TRDD-UZLWGS0T]
 pre-block-column: design
 derived-trdds: [TRDD-SODNXZNY, TRDD-4CMN5E0B, TRDD-4JWNJQEE, TRDD-WYTB5TM5, TRDD-B87C07JF, TRDD-UZLWGS0T, TRDD-IUD71JTO, TRDD-DTCZQXNH, TRDD-DLD9SKY0, TRDD-LE2XG0CA]
 depends-on: [TRDD-4CMN5E0B, TRDD-WYTB5TM5, TRDD-B87C07JF, TRDD-DTCZQXNH, TRDD-DLD9SKY0, TRDD-UZLWGS0T, TRDD-LE2XG0CA, TRDD-SODNXZNY, TRDD-4JWNJQEE, TRDD-IUD71JTO]

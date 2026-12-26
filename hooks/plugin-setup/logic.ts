@@ -26,12 +26,6 @@ export const MOD = 'plugin-setup'
  * runs none now. A copy of the config made for schema 1 is refused, so its build is never read as if it still ran.
  */
 export const SCHEMA = 2
-/**
- * The functions, in the order a session start runs them: the bundles first, then what may load them. The shims come
- * before the rules, as in scripts/install-rules.mjs, so a rule never names a shim that is not there yet.
- */
-export const FUNCTIONS = ['bundles', 'deps', 'shims', 'rules'] as const
-export type SetupFunction = (typeof FUNCTIONS)[number]
 
 /** The names Node and the build matrices use: os darwin, linux or win32; arch x64 or arm64 (others pass as reported). */
 export type Platform = { os: string; arch: string }
@@ -1024,6 +1018,47 @@ export function shimDir(config: SetupConfig, os: string, root: string, data: str
   const sep = os === 'win32' ? '\\' : '/'
   if (dir === from || dir.startsWith(`${from}${sep}`)) return { ok: false, line: `${config.plugin} setup: the shim folder ${dir} lies in the plugin's ${config.shims.from}/, so no tool shim was written` }
   return { ok: true, dir }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// path (TRDD-20HF9816, GitHub issue 53)
+//
+// WHY: a bare trddgrep, prrdgrep or specgrep runs the first copy on PATH, and on a machine with the AI Maestro launcher in
+// ~/.local/bin that copy is not this plugin's, so the bare names answer differently from the tools the rules describe.
+// With the shim folder first on PATH they run this plugin's tools. Proven on Claude Code 2.1.354 (2026-12-25) in one-shot
+// sessions: a PATH set with $.env.set at session.start, and one set 4 s later from a timer, both reach the Bash calls
+// that follow.
+
+/** What the shims function leaves for the path function: the folder it keeps the shims in, and the tools of this copy without a shim of it there. */
+export type ShimsDone = { dir: string; without: string[] }
+
+/** What the path function does: put the shim folder first on PATH (set, with the new value), or nothing, with its outcome and why. */
+export type PathDecision = { action: 'set'; path: string } | { action: 'none'; outcome: 'skip' | 'none'; why: string }
+
+/**
+ * Whether the path function puts the shim folder first on PATH. shims: whether the shims function is switched on; done:
+ * what it left, null when it stopped before it had checked the shim of every tool; harness: whether AIM_AGENT_NAME is
+ * set; path: PATH as it is now. WHY the folder comes from done and is not derived again: a folder the shims function did
+ * not fill would put a stale or foreign file before the copies PATH finds now. WHY nothing when any tool lacks its shim:
+ * its bare name would then run whatever stands in the folder under that name. WHY nothing on win32: the shims are bash
+ * files. WHY nothing in a session of the AI Maestro harness: its own launcher must keep answering there.
+ */
+export function pathDecision(input: { os: string; data: string | null; shims: boolean; done: ShimsDone | null; harness: boolean; path: string }): PathDecision {
+  const none = (outcome: 'skip' | 'none', why: string): PathDecision => ({ action: 'none', outcome, why })
+  if (input.os === 'win32') return none('skip', 'the shims are bash files, which Windows does not run by their bare name')
+  if (input.data === null) return none('skip', 'the plugin data folder is not known')
+  if (!input.shims) return none('skip', 'the shims function is switched off')
+  if (input.done === null) return none('skip', 'the shims function stopped before it had checked the shim of every tool')
+  const { dir, without } = input.done
+  if (without.length > 0) return none('skip', `the shims function left ${without.join(', ')} without a shim of this copy in ${dir}`)
+  if (input.harness) return none('skip', 'AIM_AGENT_NAME is set: in a session of the AI Maestro harness its own launcher must keep answering the bare names')
+  // WHY nothing when PATH is empty or not set (TRDD-20HF9816): the folder would be its only entry, in place of the default
+  // search path an unset PATH gives. The shims start with #!/usr/bin/env bash, which then finds no bash (measured on macOS
+  // 2026-12-26: "env: bash: No such file or directory"), so the bare names and every other command would fail.
+  if (input.path === '') return none('skip', 'PATH is empty or not set, and a PATH of the shim folder alone would leave out bash, which the shims start with, and every other command')
+  // WHY only the first entry counts: once the folder is first nothing is written, so a /clear or a resume adds nothing.
+  if (pathDirs(input.os, input.path)[0] === dir) return none('none', `${dir} is already the first entry of PATH`)
+  return { action: 'set', path: pathWith(input.os, dir, input.path) }
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

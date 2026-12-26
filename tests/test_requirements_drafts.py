@@ -6,13 +6,16 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
+
+import pytest
 
 SCRIPT = Path(__file__).resolve().parent.parent / "skills/mods-requirements-drafts-list/scripts/drafts.py"
 END = "<!-- requirements-drafts:end -->"
 # Written by hand, not read from the script: the tests that build a project folder state where drafts must be.
 DRAFTS_FOLDER = "design/requirements-drafts"
+# The one limit of every process these tests and those of the mover start: a hang fails the test (TRDD-D1VBBJC3).
+SUBPROCESS_TIMEOUT_S = 120
 
 
 def _find_git() -> str:
@@ -40,7 +43,14 @@ def _clean_env(**extra: str) -> dict[str, str]:
 
 def _run(folder: Path, *args: str) -> subprocess.CompletedProcess[str]:
     env = _clean_env(REQUIREMENTS_DRAFTS_DIR=str(folder))
-    return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True, text=True, env=env, check=False)
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), *args],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+        timeout=SUBPROCESS_TIMEOUT_S,
+    )
 
 
 def _project_env(home: Path, ceiling: Path) -> dict[str, str]:
@@ -63,7 +73,13 @@ def _drafts_of(base: Path) -> Path:
 
 def _run_in(cwd: Path, env: dict[str, str], *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, str(SCRIPT), *args], capture_output=True, text=True, env=env, cwd=cwd, check=False
+        [sys.executable, str(SCRIPT), *args],
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=cwd,
+        check=False,
+        timeout=SUBPROCESS_TIMEOUT_S,
     )
 
 
@@ -299,7 +315,7 @@ def test_in_a_repository_the_root_folder_is_read_also_from_a_subfolder(tmp_path:
     # A decoy: the subfolder has a drafts folder of its own, which a rule that reads the working directory would list.
     _draft(_drafts_of(repo / "sub"), "20260102_100000+0200", "in subfolder")
     env = _project_env(tmp_path / "fakehome", tmp_path.parent)
-    subprocess.run([GIT, "init", "-q"], cwd=repo, env=env, check=True)
+    subprocess.run([GIT, "init", "-q"], cwd=repo, env=env, check=True, timeout=SUBPROCESS_TIMEOUT_S)
     for cwd in (repo, repo / "sub"):
         out = _run_in(cwd, env, "list").stdout
         assert "at root" in out and "in subfolder" not in out, cwd
@@ -312,7 +328,7 @@ def test_a_repository_at_the_home_folder_reads_the_working_directory_folder(tmp_
     _draft(_drafts_of(home), "20260101_100000+0200", "at root")
     _draft(_drafts_of(home / "sub"), "20260102_100000+0200", "in subfolder")
     env = _project_env(home, tmp_path.parent)
-    subprocess.run([GIT, "init", "-q"], cwd=home, env=env, check=True)
+    subprocess.run([GIT, "init", "-q"], cwd=home, env=env, check=True, timeout=SUBPROCESS_TIMEOUT_S)
     out = _run_in(home / "sub", env, "list").stdout
     assert "in subfolder" in out and "at root" not in out
 
@@ -325,9 +341,17 @@ def test_linked_worktree_reads_the_main_working_trees_folder(tmp_path: Path) -> 
     env = _project_env(tmp_path / "fakehome", tmp_path.parent)
     # The fake HOME holds no git identity, and `git worktree add` needs a commit to check out.
     identity = ["-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false"]
-    subprocess.run([GIT, "init", "-q"], cwd=repo, env=env, check=True)
-    subprocess.run([GIT, *identity, "commit", "-q", "--allow-empty", "-m", "first"], cwd=repo, env=env, check=True)
-    subprocess.run([GIT, "worktree", "add", "-q", str(linked)], cwd=repo, env=env, check=True)
+    subprocess.run([GIT, "init", "-q"], cwd=repo, env=env, check=True, timeout=SUBPROCESS_TIMEOUT_S)
+    subprocess.run(
+        [GIT, *identity, "commit", "-q", "--allow-empty", "-m", "first"],
+        cwd=repo,
+        env=env,
+        check=True,
+        timeout=SUBPROCESS_TIMEOUT_S,
+    )
+    subprocess.run(
+        [GIT, "worktree", "add", "-q", str(linked)], cwd=repo, env=env, check=True, timeout=SUBPROCESS_TIMEOUT_S
+    )
     _draft(_drafts_of(repo), "20260101_100000+0200", "in main tree")
     # A decoy: the linked worktree's own drafts folder, which `git rev-parse --show-toplevel` would lead to.
     _draft(_drafts_of(linked), "20260102_100000+0200", "in linked tree")
@@ -349,7 +373,7 @@ def test_home_folder_is_no_project(tmp_path: Path) -> None:
         _run_in(tmp_path, env, "list", "--project", str(home)),
         _run_in(tmp_path, env, "search", "home", "--project", str(link)),
     ]
-    subprocess.run([GIT, "init", "-q"], cwd=home, env=env, check=True)
+    subprocess.run([GIT, "init", "-q"], cwd=home, env=env, check=True, timeout=SUBPROCESS_TIMEOUT_S)
     runs.append(_run_in(home, env, "list"))
     for number, result in enumerate(runs):
         assert result.returncode == 2, number
@@ -379,17 +403,77 @@ def test_override_is_read_even_under_the_home_folder(tmp_path: Path) -> None:
     assert "in home" in result.stdout and "1 of 1" in result.stdout
 
 
-def test_mod_copy_matches_logic_ts() -> None:
+def test_no_git_on_path_exits_2_with_one_error_line(tmp_path: Path) -> None:
+    """Without git the project cannot be worked out: exit 2 and one error line; --project needs no git (TRDD-4MAG5EIW)."""
+    empty = tmp_path / "empty-path"
+    empty.mkdir()
+    env = {**_project_env(tmp_path / "fakehome", tmp_path), "PATH": str(empty)}
+    result = _run_in(tmp_path, env, "list")
+    assert result.returncode == 2
+    assert result.stderr == "error: git not found on PATH\n"
+    assert result.stdout == ""
+    _draft(_drafts_of(tmp_path / "project"), "20260101_100000+0200", "named")
+    assert "named" in _run_in(tmp_path, env, "list", "--project", str(tmp_path / "project")).stdout
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the git that never answers is a POSIX shell script")
+def test_a_git_that_does_not_answer_exits_2_with_one_error_line(tmp_path: Path) -> None:
+    """A git that hangs is stopped by the script's own limit, with no fallback to the working directory (TRDD-D1VBBJC3)."""
+    bin_folder = tmp_path / "bin"
+    bin_folder.mkdir()
+    slow = bin_folder / "git"
+    slow.write_text("#!/bin/sh\nexec /bin/sleep 60\n", encoding="utf-8")
+    slow.chmod(0o755)
+    env = {**_project_env(tmp_path / "fakehome", tmp_path), "PATH": str(bin_folder), "PYTHONDONTWRITEBYTECODE": "1"}
+    # The limit is lowered in the child, or this test would wait the full time of the script.
+    code = "import sys; sys.path.insert(0, sys.argv.pop(1)); import drafts; drafts.GIT_TIMEOUT_S = 1; sys.exit(drafts.main())"
+    result = subprocess.run(
+        [sys.executable, "-c", code, str(SCRIPT.parent), "list"],
+        capture_output=True,
+        text=True,
+        env=env,
+        cwd=tmp_path,
+        check=False,
+        timeout=SUBPROCESS_TIMEOUT_S,
+    )
+    assert result.returncode == 2
+    assert result.stderr == "error: git did not answer within 1 s\n"
+    assert result.stdout == ""
+
+
+def test_a_bare_repository_is_not_the_project(tmp_path: Path) -> None:
+    """From a linked worktree of a bare repository the working directory is read, never the bare folder (TRDD-VKULA5PF)."""
+    source = tmp_path / "source"
+    bare = tmp_path / "bare.git"
+    linked = tmp_path / "linked"
+    source.mkdir()
+    env = _project_env(tmp_path / "fakehome", tmp_path.parent)
+    identity = ["-c", "user.name=test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false"]
+    for cwd, args in (
+        (source, ["init", "-q"]),
+        (source, [*identity, "commit", "-q", "--allow-empty", "-m", "first"]),
+        (tmp_path, ["clone", "-q", "--bare", str(source), str(bare)]),
+        (bare, ["worktree", "add", "-q", str(linked)]),
+    ):
+        subprocess.run([GIT, *args], cwd=cwd, env=env, check=True, timeout=SUBPROCESS_TIMEOUT_S)
+    # A decoy: the folder a rule that takes the first `worktree` line would read.
+    _draft(_drafts_of(bare), "20260101_100000+0200", "in bare folder")
+    _draft(_drafts_of(linked), "20260102_100000+0200", "in linked tree")
+    out = _run_in(linked, env, "list").stdout
+    assert "in linked tree" in out and "in bare folder" not in out
+
+
+def test_mod_copy_matches_logic_ts(tmp_path: Path) -> None:
     """The field keys of renderDraft in logic.ts, in order, equal those _mod_draft writes; END_LINE equals END."""
     source = (Path(__file__).resolve().parent.parent / "hooks/requirements-drafts/logic.ts").read_text(encoding="utf-8")
     body = source.split("export function renderDraft", 1)[1].split("\n}\n", 1)[0]
     ts_keys = re.findall(r"field\('([^']+)'", body)
     end_line = re.search(r"export const END_LINE = '([^']+)'", source)
     assert end_line is not None and end_line.group(1) == END
-    # tempfile picks the temp folder (TMPDIR, else the platform default); a literal "/tmp" is bandit B108.
-    with tempfile.TemporaryDirectory() as folder:
-        written = _mod_draft(Path(folder), "20261023_101010+0200-aaaaaaaaaaaa", "/p", "m", "row", "terminal", "t")
-        py_keys = [ln.split(":", 1)[0] for ln in written.read_text(encoding="utf-8").split("\n")[1:9]]
+    written = _mod_draft(
+        tmp_path, "20261023_101010+0200-aaaaaaaaaaaa", str(tmp_path / "project"), "m", "row", "terminal", "t"
+    )
+    py_keys = [ln.split(":", 1)[0] for ln in written.read_text(encoding="utf-8").split("\n")[1:9]]
     assert ts_keys == py_keys and len(ts_keys) == 8
 
 

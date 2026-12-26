@@ -13,12 +13,15 @@
 **Rule:** the TRDD is the unit of work of a project. USER, 2026-11-18:
 "everything is inside a TRDD and a TRDD can be anything." Every piece of work — an order of the
 user, a feature, a fix, a plan, a decision, a question that waits for an answer, an idea, an
-audit, an issue met while working (step 16) — is a **TRDD** before work on it starts: one `.md`
+audit, an issue met while working (see "Every issue met while working becomes a TRDD") — is a **TRDD** before work on it starts: one `.md`
 file under `design/`, with a grep-first YAML frontmatter carrying the structured
 state and a body carrying the prose. It moves through the kanban columns as the stages of its
 development. Nothing about the development of the project lives only in a chat, a todo list, a
 scratch file, a report, a memory note or a commit message. A TRDD is **PROJECT-**, **LOCAL-**,
-or **USER-scoped** — see step 1 for the roots and their git status.
+or **USER-scoped** (see "Scope routing — the LOCAL/PROJECT/USER model, and why" for the roots).
+A PROJECT TRDD is a git-tracked artifact of the project; a LOCAL or USER TRDD is never pushed with it.
+The frontmatter alone answers the ordinary questions about a TRDD (its column, owner, dependencies):
+a tool does not have to parse the body for them.
 
 This is **v2** of the TRDD rule. It supersedes v1
 (`status:`-based enum + minimal frontmatter). v1 TRDDs continue to work
@@ -143,7 +146,7 @@ labels: [auth, refactor]                 # words that group TRDDs; no decision d
 key-phrases: [frontend-testing]          # the phrases by which this TRDD is found, each searched as a whole
 
 # ─────────── APPROVAL (the tool writes these; `approved` changes only with an approval or a refusal)
-min-approval-requirement: none           # none | orchestrator | chief-of-staff | manager | user | maestro
+min-approval-requirement: none           # none | orchestrator | chief-of-staff | manager | user | maestro; lowered only on an order of the user, claimed with set … --approver user --reason and logged
 approved: true                           # true | false | rejected
 approval-judge: user                     # who approved or refused
 approval-datetime: 2026-06-02T11:53:00+0200
@@ -334,11 +337,11 @@ reports one on an open TRDD as `FIELD-UNKNOWN`. What has no field goes in the te
 | **ENTRY** | `backburner` | not yet approved |
 | | `approval` | waiting for the approver named by `min-approval-requirement:` |
 | **DESIGN** | `design` | approved; the design is written into the TRDD; may 1→N split or N→1 group |
-| | `design_ai_review` | the design is reviewed by the AI |
+| | `design_ai_review` | an expert agent that did not write the design reviews it (the main agent where the project has none) |
 | | `design_human_review` | the USER reviews the design; skipped when `min-approval-requirement: none` |
 | **PREPARE** | `todo` | approved and designed, waiting to be worked |
 | | `verify_assumptions` | every claim in the TRDD is being verified |
-| | `plan` | the implementation plan is being written |
+| | `plan` | the implementation plan is being written, and reviewed by another expert agent (the main agent where the project has none) |
 | | `dispatch` | planned; waiting for `assignee:` |
 | **WORK** | `dev` | assignee implementing (new code OR fixes, same column) |
 | | `testing` | tests + audits running; failures return to `dev` |
@@ -612,7 +615,7 @@ USER.
 agent found must be converted into TRDD (unless they are related to the janitor or to the repo
 maintainance, in which case just opening a janitor tiket would be enough)." Where the
 ai-maestro-janitor plugin is installed, the janitor ticket the main agent opens stands for the
-card of such an issue (step 16). A change to the project itself, a decision about it, or a bug
+card of such an issue (step 16 of the rule `trdd-design-tasks.md`). A change to the project itself, a decision about it, or a bug
 in its code is never such an issue: it gets a TRDD.
 
 **Recurrence.** Search the board first. When an OPEN card covers the same issue, and reading
@@ -747,7 +750,7 @@ Side effects of the transitions:
 | `design_ai_review\|design_human_review → todo` | design accepted |
 | `todo → verify_assumptions` | none |
 | `verify_assumptions → plan` | nothing in the TRDD is still an assumption |
-| `plan → dispatch` | a complete plan exists |
+| `plan → dispatch` | a complete plan exists and its review is done |
 | `dispatch → dev` | sets `assignee:` |
 | `dev → testing` | signal "code ready for tests" |
 | `testing → ai_review` | `last-test-result: pass`; `last-test-at:` set |
@@ -872,6 +875,15 @@ In a standalone project there are exactly two levels:
 
 (The ai-maestro overlay generalizes these two levels into a 4-tier
 authority ladder with COS/MANAGER routing; it never loosens them.)
+
+**How an approver is written** (TRDD-KLNGG033). `--approver` takes `user`, `main-agent@<project-id>`
+or `<agent-name>#<agent-uuid>`. Without it the tool writes `main-agent@<project-id>`, with the
+`project-id:` of the PRRD. **A project without a PRRD `project-id:`** uses the name of its project
+folder instead, with each run of other characters than letters, digits, `.`, `_` and `-` turned
+into one hyphen (`my proj` is `main-agent@my-proj`). `{{3P_BIN_DIR}}/trddgrep env` names it,
+and the tool refuses an invented `main-agent@` name (without Git it also accepts the older
+`main-agent@design`). Where the folder name yields no such name, pass `--approver`; the tool then
+checks only its form. The identity is self-declared: it does not authenticate the caller.
 
 ### Creation procedure (authoring a proposal)
 
@@ -1099,7 +1111,7 @@ cards it holds up) over chained `grep`.
 Only what is not work: answering a question, reading, reporting a status. Everything else is a
 TRDD, however small.
 
-- **A small task** — gets a small TRDD (the minimal frontmatter of step 5), never an exemption.
+- **A small task** — gets a small TRDD (see "Minimal TRDD (most fields use defaults)"), never an exemption.
 - **A scratch file** (a brief for a worker, a batch input, a draft) is temporary and is never the
   record.
 - **A scenario test and a report** are files of their own kind; the work that produces them or
@@ -1142,6 +1154,14 @@ match wins: (a) `PILLARS_USER_DESIGN_DIR` when non-empty, returned even if that 
 override); (b) `~/.claude/3-pillars/design/`, where every new USER corpus starts. Nothing in the
 resolver creates a directory (`{{3P_BIN_DIR}}/prrdgrep init --scope user` creates the rung (b) root). Other tools (the
 ai-maestro-janitor detectors, an older trddgrep on PATH) may resolve USER differently until they converge.
+
+**The folder of an agent group** (owner, 2026-09-12): `~/.claude/cross-projects-coordination/<GROUP>/design/`, of USER scope, because a
+group works on many projects. `<GROUP>` is the name under which the MANAGER of an AI Maestro server registered it, and there is no default.
+Each group has a repository of its own that carries only this folder. It is created and managed only inside the AI Maestro harness; an agent
+outside it, and one that is not registered in that group, may neither read nor write it. `trddgrep`, `prrdgrep`, `specgrep`, `kanbangrep`
+and the realtime kanban page refuse such a folder for every caller: a variable of the environment proves nothing, since the caller sets it, and
+no server can vouch for a member to these tools yet. That is a refusal by the tools. The files on the disk can still be opened by another
+program, so an agent has to keep to the rule by itself.
 
 **Why `UNSURE → LOCAL`, not PROJECT:** a leaked machine-private TRDD is already pushed — the
 damage is done the moment it's committed. Promoting a LOCAL TRDD to PROJECT later is a

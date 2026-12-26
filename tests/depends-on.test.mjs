@@ -49,6 +49,18 @@ const refused = (id, why, ...args) => {
   assert.equal(read(id), before, 'a refused write must leave the file byte-identical')
 }
 
+// TRDD-M92PT5DH (issue 14): why left out the row of a blocked TRDD on the way, and printed twice what npt: and blocked-by: both name.
+test('why shows every blocked TRDD on the way and each blocker once', () => {
+  const [open, root, mid, top, both] = ['WHYA0001', 'WHYR0002', 'WHYB0003', 'WHYQ0004', 'WHYP0005']
+  card(open)
+  card(root)
+  card(mid, { column: 'blocked', extra: [`blocked-by: [${root}]`] })
+  card(top, { column: 'blocked', extra: [`blocked-by: [${mid}]`] })
+  card(both, { column: 'blocked', extra: [`npt: [${open}, ${mid}]`, `blocked-by: [${open}, ${mid}]`] })
+  const tree = (id) => ok('why', id).split('ROOT CAUSE')[0].split('\n').slice(2).map((l) => /(?:◆ ROOT )?(WHY\w{5}) /.exec(l)?.[1]).filter(Boolean)
+  assert.deepEqual(tree(top), [mid, root])
+  assert.deepEqual(tree(both), [open, mid, root])
+})
 test('set depends-on writes the list, computes blocked-by and moves the TRDD to blocked', () => {
   card(A)
   card(B, { column: 'dev' })
@@ -187,6 +199,16 @@ test('a TRDD of another project is judged by its own column, found through the r
   fs.writeFileSync(path.join(T, '.claude', '3-pillars', 'corpora.json'), JSON.stringify({ corpora: { [other]: { path: other, scope: 'project', firstSeen: '2026-12-23T00:00:00Z' } } }))
   card(A)
   ok('set', A, 'depends-on', `[other:TRDD-${B}, other:TRDD-${C}]`)
+  assert.equal(field(A, 'blocked-by'), `[other:TRDD-${C}]`)
+  // TRDD-16S4BFQT: a scratch copy of that project, registered by an older version and named first, does not answer for it.
+  const copy = path.join(T, 'other', 'reports_dev', 'copy', 'design')
+  for (const z of ['tasks', 'archived', 'requirements']) fs.mkdirSync(path.join(copy, z), { recursive: true })
+  fs.writeFileSync(path.join(copy, 'requirements', 'PRRD.md'), '---\nproject-id: other\n---\n\n# PRRD\n')
+  card(C, { column: 'complete', zone: 'archived', dir: copy })
+  fs.mkdirSync(path.join(T, 'other', '.git'))
+  fs.writeFileSync(path.join(T, '.claude', '3-pillars', 'corpora.json'), JSON.stringify({ corpora: { [copy]: { path: copy, scope: 'project', firstSeen: '2026-11-19T00:00:00Z' }, [other]: { path: other, scope: 'project', firstSeen: '2026-12-23T00:00:00Z' } } }))
+  card(A)
+  ok('set', A, 'depends-on', `[other:TRDD-${C}]`)
   assert.equal(field(A, 'blocked-by'), `[other:TRDD-${C}]`)
 })
 

@@ -170,6 +170,20 @@ test("two-tier fixture scores preserve whole-card and tier-specific evidence", {
   })
 })
 
+test("TRDD-IAS6HK53: the evidence reader takes the tier headings init writes now, as it takes the earlier ones", { timeout: TIMEOUT }, async () => {
+  await withValidator(async (tempDir, validateTrddRequirements) => {
+    const { designDir, prrdPath, prrd } = await createFixture(tempDir)
+    await fs.writeFile(prrdPath, prrd
+      .replace(GOLDEN_H, "## 🥇 GOLDEN — orders of the USER, changed only on the USER's order")
+      .replace(SILVER_H, "## 🥈 SILVER — derived safeguards, revisable without USER approval"))
+    const requests = []
+    const result = await validateTrddRequirements(designDir, "FIXT0001", { thresholds: thresholds(), scorer: fixtureScorer(requests) })
+    assert.equal(result.inputError, null)
+    assert.equal(requests.length, 2)
+    assert.equal(result.silver.outcome, "flagged")
+  })
+})
+
 for (const changedInput of ["card", "PRRD"]) {
   test("stale " + changedInput + " invalidates both tier scores", { timeout: TIMEOUT }, async () => {
     await withValidator(async (tempDir, validateTrddRequirements) => {
