@@ -1,10 +1,10 @@
 ---
 trdd-id: WSJZJBMS
 title: Launchers refuse Node 26 and do not check the native module ABI
-column: backburner
-status: tasked
+column: cancelled
+status: archived
 created: 2026-11-04T14:17:58+0100
-updated: 2026-12-19T06:50:22+0100
+updated: 2026-12-26T03:20:22+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -25,6 +25,7 @@ blocked-by: []
 
 - 2026-11-04T14:17:58+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-19T06:50:22+0100 — column → backburner. decision obsolete: better-sqlite3 is gone. Cleared blocked-by (--clear-blocker override).
+- 2026-12-26T03:20:22+0100 — CANCELLED by main-agent@3-pillars-tasks-management. the native module is gone.
 
 ## Checklist
 
@@ -59,3 +60,4 @@ blocked-by: []
 ## Notes
 
 - 2026-12-19 main agent: the open box asks how to load better-sqlite3 under two Node ABIs. package.json and src no longer use it (the loader is node:sqlite), so there is no binding to build and the decision is obsolete.
+- 2026-12-26: the last box asks for a binding of better-sqlite3 for each Node. The index uses node:sqlite, which is built into Node, and better-sqlite3 is in neither package.json nor the lock file.

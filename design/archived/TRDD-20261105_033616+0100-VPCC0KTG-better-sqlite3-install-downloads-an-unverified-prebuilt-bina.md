@@ -1,10 +1,10 @@
 ---
 trdd-id: VPCC0KTG
 title: better-sqlite3 install downloads an unverified prebuilt binary
-column: backburner
-status: tasked
+column: cancelled
+status: archived
 created: 2026-11-05T03:36:16+0100
-updated: 2026-11-05T04:05:06+0100
+updated: 2026-12-26T03:20:32+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -24,7 +24,12 @@ Item 10 (staging list v4, 2026-11-04, security). ensure-deps.sh runs `npm run in
 ## Approval log
 
 - 2026-11-05T03:36:16+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-26T03:20:32+0100 — CANCELLED by main-agent@3-pillars-tasks-management. the download is gone.
 
 ## Done when
 
 - [ ] dev-time npm ci hardening of the checkout (.npmrc safety keys such as ignore-scripts), split from the refused proposal V77D8U7G on 2026-11-05: the refusal covers only the runtime install into $CLAUDE_PLUGIN_DATA.
+
+## Notes
+
+- 2026-12-26: better-sqlite3 is gone, so nothing downloads a binary at run time. The development install is npm ci with a lock file that holds a checksum for each package.

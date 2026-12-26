@@ -1,10 +1,10 @@
 ---
 trdd-id: BQ2Y2NNT
 title: The reports folder is gitignored here although the shipped rule and the USER's rule call it git-tracked
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T09:24:48+0100
-updated: 2026-11-18T09:24:48+0100
+updated: 2026-12-26T03:19:32+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -29,8 +29,13 @@ Decide with the USER whether `reports/` becomes tracked here. If yes: remove the
 
 ## Acceptance
 
-- [ ] `reports/` is tracked and its kept files are sanitized, or the decision to keep it ignored is written down where a brief author reads it.
+- [x] `reports/` is tracked and its kept files are sanitized, or the decision to keep it ignored is written down where a brief author reads it.
+
+## Notes
+
+- 2026-12-26: reports/ is tracked since commit 47265a64. sanitize-reports run today on a copy of each of the nine tracked files changes none.
 
 ## Approval log
 
 - 2026-11-18T09:24:48+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-26T03:19:32+0100 — COMPLETE by main-agent@3-pillars-tasks-management. tracked and sanitized. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).

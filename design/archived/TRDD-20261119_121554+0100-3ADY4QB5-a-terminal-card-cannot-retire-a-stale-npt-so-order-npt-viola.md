@@ -1,10 +1,10 @@
 ---
 trdd-id: 3ADY4QB5
 title: a terminal card cannot retire a stale npt so ORDER-NPT-VIOLATED never clears
-column: backburner
-status: tasked
+column: cancelled
+status: archived
 created: 2026-11-19T12:15:54+0100
-updated: 2026-12-19T10:14:16+0100
+updated: 2026-12-26T03:19:08+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -38,6 +38,7 @@ Design and build a structured way for a terminal card to retire an npt entry, wi
 - 2026-11-19T12:15:54+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-19T13:38:13+0100 — column → blocked by main-agent@3-pillars-tasks-management. waits for the USER ruling on writes to archived cards; see section Design
 - 2026-12-19T10:14:16+0100 — column → backburner. decided (c): no retire verb; verb routes closed by DHFJ9WSD; reopen if the reported state is reproduced. Cleared blocked-by (--clear-blocker override).
+- 2026-12-26T03:19:08+0100 — CANCELLED by main-agent@3-pillars-tasks-management. the USER ruled on 2026-09-24 that an archived TRDD never changes; the GitHub issue behind it was closed as not planned by that ruling.
 
 ## Design
 
@@ -49,3 +50,4 @@ Design and build a structured way for a terminal card to retire an npt entry, wi
 ## Notes
 
 - 2026-12-19 DECIDED by the main agent under the standing order of 2026-12-13 (decide on verified facts, never relax quality gates): option (c), ORDER-NPT-VIOLATED stays an error and no retire verb is built. Facts: (1) the two verb-only routes reproduced on 2026-11-19 (npt child cancelled, recorded successor) came from the mismatch with the completion gate, closed by TRDD-DHFJ9WSD in b79def7, so they no longer yield an archived parent with an open npt; (2) the reported state (live npt children, no successor) was never reproduced; (3) (b) turns an error into a warning, a relaxation of a quality gate; (a) is an exception to the owner ruling of 2026-09-24 that archived cards are immutable, and the USER alone may grant it. The one case in this corpus (archived P3A58658, npt P0F9IGRW blocked in tasks/) clears when P0F9IGRW reaches a closing column. This is NOT a USER ruling: the line the blocker probe looks for is not written. Acceptance boxes stay unticked (nothing built). Reopen if a route to the reported state is found.
+- 2026-12-26: Decided by the main agent, whom the USER told on 2026-12-25 to decide all issues on verified facts: option (c). A verb that retires an entry of an archived TRDD would write in the archive. The finding goes away by itself when the open prerequisite is completed, and until then it says something true.

@@ -1,10 +1,10 @@
 ---
 trdd-id: JEYSRYVK
 title: The shipped rules tell every agent to use TRDDs for everything
-column: human_review
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T10:40:36+0100
-updated: 2026-11-18T10:55:14+0100
+updated: 2026-12-26T03:19:44+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -43,11 +43,16 @@ BUILT in c112640 (2026-11-18), ON THE MAIN SESSION'S READING: the wording was pu
 
 ## Acceptance
 
-- [ ] The lead sentence of the TRDD rule says that every piece of work on the project is a TRDD, and names what is not work.
+- [x] The lead sentence of the TRDD rule says that every piece of work on the project is a TRDD, and names what is not work.
 - [x] No sentence of the shipped rules defines a TRDD as a card or exempts a task because it is small.
 - [x] `tests/rules-text.test.mjs` passes, run alone, and asserts the new sentence with the USER's words.
+
+## Notes
+
+- 2026-12-26: reviewed by the main agent, as the USER allows for a human review. The rule text says with the words of the USER that every piece of work is a TRDD, and its section Does NOT apply to names what is not work. The nine values of task-type stay: an order, a plan, a decision or a question is a TRDD of the type of the work it leads to, spike where it only asks.
 
 ## Approval log
 
 - 2026-11-18T10:40:36+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-18T10:55:14+0100 — column → human_review by main-agent@3-pillars-tasks-management. Built in c112640 on the main session's reading of the order; the wording waits for the USER's review, and acceptance box 1 is left open on purpose.
+- 2026-12-26T03:19:44+0100 — COMPLETE by main-agent@3-pillars-tasks-management. reviewed; every box is met.
