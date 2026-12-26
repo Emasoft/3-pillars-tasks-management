@@ -1,10 +1,10 @@
 ---
 trdd-id: QPX9887D
-title: find out how the auto-commit of the janitor got past ten findings of the bug scanner
+title: commits of the autocommit plugin skip the hooks of the repository
 column: backburner
 status: tasked
 created: 2026-12-26T15:58:17+0100
-updated: 2026-12-26T15:58:17+0100
+updated: 2026-12-26T16:02:01+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: spike
@@ -19,7 +19,7 @@ approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-26T15:58:17+0100
 ---
 
-# find out how the auto-commit of the janitor got past ten findings of the bug scanner
+# commits of the autocommit plugin skip the hooks of the repository
 
 On 2026-12-26 a commit by hand of hooks/design-guard/logic.ts was refused by UBS for ten critical findings. The same file at c5574704 has nine of them, and that commit was made by the janitor's auto-commit. Its source says that it runs the hooks of the repository and never skips them, so the reason is not known. One idea, not tested: it commits through an index of its own, and the scanner may look at the usual one and find nothing staged.
 
@@ -27,6 +27,10 @@ On 2026-12-26 a commit by hand of hooks/design-guard/logic.ts was refused by UBS
 
 - [ ] the cause is shown by a trial in a scratch repository, and an issue is filed in the repository that owns the fault
 - [ ] the files that auto-commits brought into this branch are scanned before the release
+
+## Notes
+
+2026-12-26, the cause, and a correction: the commits carry the trailer of the third-party plugin claude-autocommit 1.1.0, not of the janitor. Its README says that Claude Code starts the git commands of a mod with the hooks of the repository turned off. So neither the bug scanner nor the secrets shield ran on them. A trial ruled the first idea out: a private index gives the same nine findings. The plugin is not of this owner, so no issue is filed there. Whether to pause it here is for the USER; until then every release commit goes through the scanner as a whole, in the release clone.
 
 ## Approval log
 
