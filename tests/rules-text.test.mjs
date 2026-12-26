@@ -226,6 +226,12 @@ test('the opening rule of the TRDD reference names sections that exist and says 
 
 // TRDD-4LVR2DP8: the installed kanban rule is read in projects that have none of this repository's source files, so it owns the
 // column vocabulary itself. WHY the source is read here: the rule's lists must stay equal to what the tools accept.
+// TRDD-43QGMRS0: the rules are installed into the rules folder of the user, where a path under src/ of this repository opens nothing.
+test('no file under rules/ cites a path under src/ of this repository', () => {
+  const files = fs.readdirSync(RULES, { recursive: true }).filter((name) => fs.statSync(path.join(RULES, name)).isFile())
+  assert.ok(files.length >= FILES.length)
+  assert.deepEqual(files.filter((name) => /(?<![\w.\/-])src\//.test(read(name))), [])
+})
 test('the kanban rule owns the column vocabulary: it lists every column the tools accept and cites no source path', () => {
   const kanban = read('universal-kanban.md')
   for (const rel of ['universal-kanban.md', 'references/universal-kanban-3p300-columns.md']) assert.doesNotMatch(read(rel), /\bsrc\//, `rules/${rel}`)

@@ -1149,9 +1149,8 @@ two of its choices.
 move below), so it no longer shares the per-slug `~/.claude/projects/<slug>/` root that LOCAL
 *memory* uses.
 
-**The `user` root is what this plugin's `userDesignRoot` (`src/lib/pillar/user-design-root.ts`) resolves**, first
-match wins: (a) `PILLARS_USER_DESIGN_DIR` when non-empty, returned even if that directory is absent (an explicit
-override); (b) `~/.claude/3-pillars/design/`, where every new USER corpus starts. Nothing in the
+**The `user` root is the first match of two**: (a) `PILLARS_USER_DESIGN_DIR` when non-empty, returned even if that directory is absent (an
+explicit override); (b) `~/.claude/3-pillars/design/`, where every new USER corpus starts. Nothing in the
 resolver creates a directory (`{{3P_BIN_DIR}}/prrdgrep init --scope user` creates the rung (b) root). Other tools (the
 ai-maestro-janitor detectors, an older trddgrep on PATH) may resolve USER differently until they converge.
 
@@ -1187,8 +1186,7 @@ Three lint codes judge each card by its own scope:
 **LOCAL's root moved in-tree, 2026-09 (TRDD-WY198OIP, owner directive ai-maestro#163, janitor issue #303):** it was
 previously `~/.claude/projects/<slug>/design/`, OUTSIDE the repo, which split-brained against
 ai-maestro's own pillar resolver (`corpusRootFor` in `lib/pillar/kinds.ts`) that already
-resolved LOCAL to `<project-root>/.claude/local/design/` (this plugin's copy: `corpusRootFor` in
-`src/lib/pillar/kinds.ts`). The janitor now agrees with the resolver. An ai-maestro-janitor
+resolved LOCAL to `<project-root>/.claude/local/design/`, as this plugin does. The janitor now agrees with the resolver. An ai-maestro-janitor
 SessionStart hook migrated any pre-existing old-root corpus into the new one once, refusing the
 move when the target isn't actually gitignored, rather than silently creating the leak it exists
 to prevent. No such hook ships with this plugin: move an old-root corpus by hand, and only after
