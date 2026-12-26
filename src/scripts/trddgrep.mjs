@@ -1824,9 +1824,10 @@ switch (cmd) {
     if (all) {
       // Sweep the index files of this corpus, the USER one and every non-missing registry corpus (the startup registry
       // hook already marked vanished corpora: index-verify is a registry write verb, so a vanished corpus is listed, never placed).
+      // A scratch copy that an older version registered is no part of the sweep (TRDD-16S4BFQT).
       const { indexFileFor } = await import('../lib/pillar/state-dir.ts')
       const { userDesignRoot } = await import('../lib/pillar/user-design-root.ts')
-      const { readRegistry } = await import('../lib/pillar/registry.ts')
+      const { inScratchDevFolder, readRegistry } = await import('../lib/pillar/registry.ts')
       const reg = await readRegistry()
       if (!reg.ok) console.error(`trddgrep: corpus registry unreadable (${reg.error}) — sweeping this corpus and the USER one only`)
       // Missing corpora stay LISTED (never dropped): their index is not swept, but the operator sees them.
@@ -1838,7 +1839,7 @@ switch (cmd) {
       // its only thrower is typedProjectDir on the in-tree layout (the exact layout isInTreeLocal filters out), and a vanished
       // corpus is already marked missing. A throw here would be a new bug, so it reaches the top-level handler (exit 2).
       const { isInTreeLocal } = await import('../lib/pillar/index-decision.ts')
-      const registered = reg.ok ? Object.values(reg.corpora).filter((e) => !e.missing).map((e) => e.path) : []
+      const registered = reg.ok ? Object.values(reg.corpora).filter((e) => !e.missing && !inScratchDevFolder(e.path)).map((e) => e.path) : []
       const corpora = [designDir, userDesignRoot(), ...registered].filter((c) => !isInTreeLocal(c))
       // The dir-level Set dedupes: distinct corpora, or two spellings of one, can share one index folder (every USER root maps
       // to ~/.claude/3-pillars/design).

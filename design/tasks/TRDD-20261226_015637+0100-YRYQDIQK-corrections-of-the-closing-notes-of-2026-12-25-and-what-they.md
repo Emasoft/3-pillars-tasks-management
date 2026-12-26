@@ -4,7 +4,7 @@ title: corrections of the closing notes of 2026-12-25 and what they left open
 column: backburner
 status: tasked
 created: 2026-12-26T01:56:37+0100
-updated: 2026-12-26T06:08:40+0100
+updated: 2026-12-26T07:24:13+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -50,6 +50,7 @@ Corrections of what the main agent wrote on 2026-12-25, when 39 TRDDs were close
 - 2026-12-26: the list above was not complete. Also answered in the USER's place: TRDD-B96KOJGE (no verb redacts a path in an archived TRDD; the USER may still choose one of its two verbs) and the review of the rule text of TRDD-JEYSRYVK, which waited for the USER's word on the wording. The answer about MEMORY.md on TRDD-R3QPDBAM rests on the text of the memory rules; whether a hook refuses such an edit was not tried. The finding that TRDD-3ADY4QB5 leaves is an error of lint, not a warning: lint of this project ends with exit 1 until the open prerequisite of the archived TRDD is finished.
 - 2026-12-26: answers in the USER's place inside the running batch of small fixes, not merged yet: TRDD-HR2XXX8C (a draft of a deleted worktree goes with its repository, when that still exists), TRDD-4V38JD1B (a rule with a created stamp in the future can still be changed, and lint reports the stamp), TRDD-J29UO1OT (no session id is read while handoffs.save is off). Still open for the USER: TRDD-53PCVAL1 (does the observation go to the owner of the review plugin) and TRDD-44VKC4GW (what becomes of the registered 8jxc-probe folder).
 - 2026-12-26, on the nineteen TRDDs closed in cde3be9e: (1) they name ccc10f95 alone, and the rebuilt programs with the changed help and messages are in 02ccfc7d; (2) TRDD-2VWB5W24: step 20 of the rule reads golden rule G86.3 so that the review of a design happens in the column design_ai_review, while the rule says that a TRDD leaves the column design only after the review; the USER can say that the literal reading holds; (3) TRDD-XRUHNU23 asked for a place that a session reads before it edits, and docs/worker-common-rules.md was none until CLAUDE.md named it, on the same day; (4) TRDD-YRUHOPQ9: the claim about yarn scripts was checked with a search for the word yarn over src, bin, docs, rules, scripts, hooks and README.md only after it was closed, and it holds.
+- 2026-12-26, on the six TRDDs of the third set: each of them names cb32da3f, 72105d8d and 35f79b28. The code is in cb32da3f, the new headings in 35f79b28, and 72105d8d holds only the test of TRDD-16S4BFQT. The rebuilt programs come with the commit after them that changes bin/lib. TRDD-44VKC4GW says that no reader uses a scratch entry any more; index-verify --all still did, and was changed on the same day.
 
 ## Approval log
 
