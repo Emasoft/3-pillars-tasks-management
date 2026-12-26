@@ -9627,7 +9627,7 @@ function cardOf(trdd, project, scope) {
     created: textOf(fm.created),
     updated: textOf(fm.updated),
     "parent-trdd": parent ?? "",
-    "depends-on": refsOf(typeof dependsOn === "string" ? splitFlowList(dependsOn) : refValues(dependsOn)),
+    "depends-on": refsOf(typeof dependsOn === "string" ? splitFlowList(dependsOn) : refValues(dependsOn), /^[A-Z0-9]{8}$/),
     "blocked-by": refsOf(refValues(fm["blocked-by"])),
     path: file,
     damaged: trdd.parseError ? trdd.parseError.split("\n")[0] : ""
@@ -9741,7 +9741,7 @@ var init_kanban_export = __esm({
     FORMATS = ["text", "json", "ndjson", "xml", "html", "md", "tsv"];
     FIELDS = ["project", "scope", "zone", "column", "id", "title", "priority", "task-type", "assignee", "created", "updated", "parent-trdd", "depends-on", "blocked-by", "path", "damaged"];
     textOf = (value) => value instanceof Date ? value.toISOString() : value === null || value === void 0 || typeof value === "object" ? "" : String(value).trim();
-    refsOf = (raw) => raw.map((ref) => /^TRDD-/i.test(ref) || /^[A-Z0-9]{8}$/.test(ref) ? normalizeTrddRef(ref) : ref);
+    refsOf = (raw, bareId2 = /^[A-Z0-9]{8}$/i) => raw.map((ref) => /^TRDD-/i.test(ref) || bareId2.test(ref) ? normalizeTrddRef(ref) : ref);
     BOARD = [.../* @__PURE__ */ new Set(["proposal", "planned", ...VALID_COLUMNS])];
     oneLine2 = (text3) => text3.replace(/[\s\p{Cc}]+/gu, " ").trim();
     flat = (value) => oneLine2(Array.isArray(value) ? value.join(", ") : value);
