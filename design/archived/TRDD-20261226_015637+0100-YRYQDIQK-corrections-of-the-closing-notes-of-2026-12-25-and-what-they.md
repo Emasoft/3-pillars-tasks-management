@@ -1,10 +1,10 @@
 ---
 trdd-id: YRYQDIQK
 title: corrections of the closing notes of 2026-12-25 and what they left open
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-12-26T01:56:37+0100
-updated: 2026-12-26T11:24:58+0100
+updated: 2026-12-26T16:54:29+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -35,7 +35,7 @@ Corrections of what the main agent wrote on 2026-12-25, when 39 TRDDs were close
 
 ## Acceptance
 
-- [ ] new --derived works for both kinds and every spelling of the parent, held by a test, and the whole Node suite passes
+- [x] new --derived works for both kinds and every spelling of the parent, held by a test, and the whole Node suite passes
 - [x] tests/documented-commands.test.mjs has run on the committed tree and passes
 - [x] the review of TRDD-7UVVT1Q8 is made and its result stands here
 - [x] a misspelled value of --rule, --min-severity, --task-type and --zone ends with the corrected command too
@@ -53,7 +53,9 @@ Corrections of what the main agent wrote on 2026-12-25, when 39 TRDDs were close
 - 2026-12-26, on the six TRDDs of the third set: each of them names cb32da3f, 72105d8d and 35f79b28. The code is in cb32da3f, the new headings in 35f79b28, and 72105d8d holds only the test of TRDD-16S4BFQT. The rebuilt programs come with the commit after them that changes bin/lib. TRDD-44VKC4GW says that no reader uses a scratch entry any more; index-verify --all still did, and was changed on the same day.
 - 2026-12-26, on TRDD-LE2XG0CA: it names 7ff973b6 and 7b216c6d; the citations of hooks/index.ts and hooks/permission-mode/logic.ts are in 7edcaf97. It was closed before the test files of permission-mode had run on that change; they ran after it, see the next line of this list or its absence.
 - 2026-12-26: the two test files of permission-mode ran on that change, each alone: 41 and 20 pass, 0 fail.
+2026-12-26: GitHub's Linux job on the committed tree dfaa00c of the branch release/0.5.0 passed the whole Node suite and all tests of the mods; here the suite gave 1,868 of 1,868 on the tree before the last fixes of kanbangrep.
 
 ## Approval log
 
 - 2026-12-26T01:56:37+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-26T16:54:29+0100 — COMPLETE by main-agent@3-pillars-tasks-management. the whole suite is green on the committed tree. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).
