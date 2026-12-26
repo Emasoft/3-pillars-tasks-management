@@ -9612,7 +9612,8 @@ import fs12 from "node:fs";
 function cardOf(trdd, project, scope) {
   const { filePath: file, zone } = trdd;
   const fm = trdd.frontmatter ?? {};
-  const parent = refList(fm["parent-trdd"])[0];
+  const dependsOn = fm["depends-on"];
+  const parent = refsOf(refValues(fm["parent-trdd"]))[0];
   return {
     project,
     scope: scope === "project" && scopeOfDesignDir(file) === "local" ? "local" : scope,
@@ -9626,8 +9627,8 @@ function cardOf(trdd, project, scope) {
     created: textOf(fm.created),
     updated: textOf(fm.updated),
     "parent-trdd": parent ?? "",
-    "depends-on": refList(fm["depends-on"]),
-    "blocked-by": refList(fm["blocked-by"]),
+    "depends-on": refsOf(typeof dependsOn === "string" ? splitFlowList(dependsOn) : refValues(dependsOn)),
+    "blocked-by": refsOf(refValues(fm["blocked-by"])),
     path: file,
     damaged: trdd.parseError ? trdd.parseError.split("\n")[0] : ""
   };
@@ -9685,7 +9686,9 @@ function byColumn(cards) {
   const lanes = /* @__PURE__ */ new Map();
   for (const card of cards) {
     const column = card.damaged ? "damaged" : card.column;
-    lanes.set(column, [...lanes.get(column) ?? [], card]);
+    const lane = lanes.get(column);
+    if (lane) lane.push(card);
+    else lanes.set(column, [card]);
   }
   const place = (column) => BOARD.includes(column) ? BOARD.indexOf(column) : BOARD.length;
   return [...lanes].sort(([a], [b]) => place(a) - place(b) || a.localeCompare(b));
@@ -9726,7 +9729,7 @@ function writeCounts({ taken, cards }, json) {
   const counts = [...new Set(cards.map((c) => c.project))].flatMap((project) => byColumn(cards.filter((c) => c.project === project)).map(([column, list]) => ({ project, column, cards: list.length })));
   return json ? JSON.stringify({ schema: 1, taken, counts }, null, 2) : counts.map((c) => `${c.cards}	${c.column}	${c.project}`).join("\n");
 }
-var FORMATS, FIELDS, textOf, BOARD, oneLine2, flat, markup, cell, STYLE, WRITERS, write;
+var FORMATS, FIELDS, textOf, refsOf, BOARD, oneLine2, flat, markup, cell, STYLE, WRITERS, write;
 var init_kanban_export = __esm({
   "src/lib/pillar/kanban-export.ts"() {
     init_trdd_store();
@@ -9738,6 +9741,7 @@ var init_kanban_export = __esm({
     FORMATS = ["text", "json", "ndjson", "xml", "html", "md", "tsv"];
     FIELDS = ["project", "scope", "zone", "column", "id", "title", "priority", "task-type", "assignee", "created", "updated", "parent-trdd", "depends-on", "blocked-by", "path", "damaged"];
     textOf = (value) => value instanceof Date ? value.toISOString() : value === null || value === void 0 || typeof value === "object" ? "" : String(value).trim();
+    refsOf = (raw) => raw.map((ref) => /^TRDD-/i.test(ref) || /^[A-Z0-9]{8}$/.test(ref) ? normalizeTrddRef(ref) : ref);
     BOARD = [.../* @__PURE__ */ new Set(["proposal", "planned", ...VALID_COLUMNS])];
     oneLine2 = (text3) => text3.replace(/[\s\p{Cc}]+/gu, " ").trim();
     flat = (value) => oneLine2(Array.isArray(value) ? value.join(", ") : value);
