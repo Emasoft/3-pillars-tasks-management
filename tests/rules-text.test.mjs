@@ -230,7 +230,7 @@ test('the opening rule of the TRDD reference names sections that exist and says 
 test('no file under rules/ cites a path under src/ of this repository', () => {
   const files = fs.readdirSync(RULES, { recursive: true }).filter((name) => fs.statSync(path.join(RULES, name)).isFile())
   assert.ok(files.length >= FILES.length)
-  assert.deepEqual(files.filter((name) => /(?<![\w.\/-])src\//.test(read(name))), [])
+  assert.deepEqual(files.filter((name) => /(?<![\w./-])src\//.test(read(name))), [])
 })
 test('the kanban rule owns the column vocabulary: it lists every column the tools accept and cites no source path', () => {
   const kanban = read('universal-kanban.md')
