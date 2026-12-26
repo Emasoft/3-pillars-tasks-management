@@ -4,7 +4,7 @@ title: the handoffs mod is untried on Desktop and under managed settings, with c
 column: backburner
 status: tasked
 created: 2026-12-26T23:01:36+0100
-updated: 2026-12-26T23:12:46+0100
+updated: 2026-12-26T23:17:11+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: spike
@@ -36,6 +36,8 @@ TRDD-XHHL29MP was closed on 2026-12-26 with its probes 5 and 6 named as handed t
 - Correction to TRDD-4CMN5E0B: its box on type check and lint was ticked with the type check alone. The lint of the whole tree was run afterwards: exit 0, no finding.
 - Without a handoff go on, all together: a session outside a project; the switch handoffs.save turned off; a compaction nobody typed whose handoff could not be written; a compaction of a subagent; a hook that the engine skips.
 - The Desktop app is installed on this Mac, so the second probe may be possible here after all; the words above that it cannot be run from a terminal session were not checked against that.
+- The list of defaults above is not whole. Handoffs, also: Q2 (cards in todo and blocked are left out), Q4 (the exceptions), Q5 (how the session learns of the handoff after a compaction), Q6 (none on /clear), Q7 (an automatic compaction is never refused), Q8 (a plain file, not a TRDD). Drafts, also: U2 (the project path and the repository are written empty), U3 (the design folder is made where there is none), U5 (no switch for the first-save notice), U6 (the script has no option for all projects at once).
+- The lint is run with --quiet, so exit 0 means no errors; warnings are hidden. The type check of the whole repository is owed: on 2026-12-26 at 23:05 it failed with 25 errors in src/scripts/trddgrep.mjs, which another agent was editing.
 
 ## Approval log
 
