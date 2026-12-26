@@ -294,6 +294,59 @@ describe('readCommand', () => {
     expect([...rows, ...controls, ...twins].filter((command) => !readCommand(command).writes.some((write) => folded(absolute(write.path, FACTS)) === D))).toEqual([])
   })
 
+  // TRDD-BIZ604LV, found by the coordinator's oracle with zsh as a judge (the Bash tool runs the user's shell): inside a
+  // ${...} that stands in double quotes, bash takes ' as a quote (and $'...' as one, by extquote) where zsh takes it as
+  // text. The reader sees the writes of both readings. The rows were written by zsh only, the controls by both shells.
+  test("a quote inside a double-quoted expansion hides no write of bash's reading or of zsh's", () => {
+    const D = '/work/proj/design/tasks/a.md'
+    const rows = [
+      `echo "\${y:-'}"\necho x > ${D}`,
+      `echo "\${y:-'}"; echo x > ${D}; echo "'"`,
+      `echo "\${y:-$'\\'}"\necho x > ${D}`,
+      `x="\${y:-'}"\necho x > ${D}`,
+      `echo "$(echo "\${y:-'}")"\necho x > ${D}`,
+      `echo "\${y:-\${z:-'}}"\necho x > ${D}`,
+    ]
+    const controls = [`echo "\${y:-'}'}"\necho x > ${D}`, `echo "\${y:-$'a\\'b'}"\necho x > ${D}`, `echo \${y:-'}'}\necho x > ${D}`, `cat <<EOF\n\${y:-'}\nEOF\necho x > ${D}`]
+    expect([...rows, ...controls].filter((command) => !readCommand(command).writes.some((write) => folded(absolute(write.path, FACTS)) === D))).toEqual([])
+  })
+
+  // TRDD-BIZ604LV, found by the widened oracle: the ) that ends a pattern of case is no bracket of the substitution around
+  // it. bash and zsh both wrote the file in every row; the controls were seen before, the last one is no case at all.
+  test('the ) of a case pattern inside a substitution does not end the substitution', () => {
+    const D = '/work/proj/design/tasks/a.md'
+    const rows = [`x=\${y:-$(case x in x) : ;; # it's (\nesac)}\necho x > ${D}`, `a=(\${y:-$(case x in x) : ;; # it's (\nesac)})\necho x > ${D}`]
+    const controls = [`x=$(case x in x) : ;; # it's (\nesac)\necho x > ${D}`, `a=($(case x in x) : ;; esac) 'b')\necho x > ${D}`, `echo "$(echo case in x)" ; echo x > ${D} ; echo "a)"`]
+    expect([...rows, ...controls].filter((command) => !readCommand(command).writes.some((write) => folded(absolute(write.path, FACTS)) === D))).toEqual([])
+  })
+
+  // TRDD-BIZ604LV: unclosed words like these made the reader look at the same text again at each word (20,000 characters
+  // took 1.4 to 3.1 s of processor time). Past its budget it reads the command as unsure, with the paths it names.
+  test('a command too costly to read is unsure and keeps the design path it names', () => {
+    const read = readCommand(`${'$( a['.repeat(4000)}\necho x > /work/proj/design/tasks/a.md`)
+    expect(read.unsure).toBe(true)
+    expect([...read.names].filter((name) => name.endsWith('/work/proj/design/tasks/a.md')).length).toBeGreaterThan(0)
+  })
+
+  // TRDD-BIZ604LV: case, in and esac read where they are no reserved word must not make the reader skip the ) that ends
+  // the substitution; bash and zsh wrote the file in every twin. A quote or bracket left open makes the command unsure:
+  // with the unclosed step taken out of the reader, the last two rows were not seen (no shell runs them).
+  test('case words in other places keep the substitution end; an unclosed quote makes the command unsure', () => {
+    const D = '/work/proj/design/tasks/a.md'
+    const twins = [
+      `echo "$(echo a; echo case x in y)" ; echo x > ${D} ; echo "a)"`,
+      `echo "$(printf %s case in x)" ; echo x > ${D} ; echo "a)"`,
+      `echo "$(echo xcase in y)" ; echo x > ${D} ; echo "a)"`,
+      `echo "$(case x in x) echo esac;; esac)" ; echo x > ${D} ; echo "a)"`,
+      `echo "$(case x in x) : ;; esac; echo in y)" ; echo x > ${D} ; echo "a)"`,
+      `echo "$(echo 'case' in x)" ; echo x > ${D} ; echo "a)"`,
+      `echo "$(case x in x) echo y; esac)" ; echo x > ${D} ; echo "a)"`,
+    ]
+    expect(twins.filter((command) => !readCommand(command).writes.some((write) => folded(absolute(write.path, FACTS)) === D))).toEqual([])
+    const unclosed = [`echo "$(case x in x) echo ';; esac)"\necho x > ${D}`, `echo "$(echo 'a)"\necho x > ${D}`]
+    expect(unclosed.map((command) => readCommand(command).unsure)).toEqual([true, true])
+  })
+
   test('a here-document is still text inside a command substitution and after arithmetic', () => {
     const text = [
       `git commit -m "$(cat <<'EOF'\nfix: $((1<<2)) and touch design/tasks/a.md )\nEOF\n)"`,
