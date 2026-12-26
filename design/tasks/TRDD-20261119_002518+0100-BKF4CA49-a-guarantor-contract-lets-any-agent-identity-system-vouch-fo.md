@@ -4,7 +4,7 @@ title: a guarantor contract lets any agent identity system vouch for agent ident
 column: design
 status: tasked
 created: 2026-11-19T00:25:18+0100
-updated: 2026-12-07T08:26:50+0100
+updated: 2026-12-26T20:14:39+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -55,3 +55,4 @@ USER, 2026-12-07, verbatim: "i approve the draft only if it passes the audit of 
 ## Notes
 
 2026-11-19 (main session): the USER decision on approval tokens stays open here. TRDD-XMSRU7BZ (archived, f875870) only reworded APPROVAL-NO-TOKEN to an interim text: this plugin mints no tokens, so the warning cannot be cleared on a standalone corpus. Whether the lint stays, goes, or becomes the guarantor check is the USER's call on this card.
+2026-12-26: revision 2 of the spec answers every finding of the audit of 2026-12-07. It lies in design_dev/guarantor-contract (sha256 22503f7b1007..., not tracked) and goes to design/specs only after the Fable audit, which runs now. The main agent decided the open questions by default, on the order of the USER of 2026-12-25 to decide all issues: O-1 self-declared approval in Standalone; O-2 an ORCHESTRATOR assigns approved work only; O-3 older approvals count only through one envelope of the USER; O-4 one set of USER keys, copied to other machines for checking; O-5 no passkeys in version 1; O-6 macOS signs first, other systems check; O-7 directive titles need an OS user or sandbox of their own; O-8 from the directive: when the server is away, approved work goes on in the same instance only; O-9 one guarantor for a project at a time. The USER may change each.
