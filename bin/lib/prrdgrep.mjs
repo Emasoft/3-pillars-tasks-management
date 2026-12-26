@@ -227,7 +227,7 @@ var init_kinds = __esm({
       // NOT widened alongside the declaration grammar, deliberately: the generic all-caps
       // dashed shape as a PROSE-WIDE citation matcher would claim `UTF-8`-class tokens and
       // flood the DAG lint with unresolvable "citations". Widening this is TRDD-IG1MMYFA's
-      // open tail — it needs its own before/after `yarn pillars:lint` diff, not a ride-along.
+      // open tail — it needs its own before/after `specgrep lint` diff, not a ride-along.
       citationRe: /\b([A-Z0-9]{2,4}-[A-Z]{2,8}-\d{2})\b/g
     };
     PRRD_DECLARATION_RE = /^\s*-\s+\*\*([GS])(\d+\.\d+)\*\*/;
@@ -6285,7 +6285,7 @@ function pillarPreWriteCheck(kind, opts) {
             const wasDecl = pickedLine(prevById.get(kind.normalizeId(prevId)) ?? []) === lineNo;
             if (wasDecl) {
               violations.push(
-                `line ${lineNo}: clause ids are stable (${prevId} -> ${nextId}) \u2014 a rename dangles every citation of ${prevId}. Do renames as a deliberate corpus-wide change verified by \`yarn pillars:lint\`, not a line edit.`
+                `line ${lineNo}: clause ids are stable (${prevId} -> ${nextId}) \u2014 a rename dangles every citation of ${prevId}. Do renames as a deliberate corpus-wide change verified by \`specgrep lint\`, not a line edit.`
               );
             }
           }

@@ -334,7 +334,7 @@ var init_kinds = __esm({
       // NOT widened alongside the declaration grammar, deliberately: the generic all-caps
       // dashed shape as a PROSE-WIDE citation matcher would claim `UTF-8`-class tokens and
       // flood the DAG lint with unresolvable "citations". Widening this is TRDD-IG1MMYFA's
-      // open tail — it needs its own before/after `yarn pillars:lint` diff, not a ride-along.
+      // open tail — it needs its own before/after `specgrep lint` diff, not a ride-along.
       citationRe: /\b([A-Z0-9]{2,4}-[A-Z]{2,8}-\d{2})\b/g
     };
     PRRD_DECLARATION_RE = /^\s*-\s+\*\*([GS])(\d+\.\d+)\*\*/;
@@ -11258,7 +11258,7 @@ function pillarPreWriteCheck(kind, opts) {
             const wasDecl = pickedLine(prevById.get(kind.normalizeId(prevId)) ?? []) === lineNo;
             if (wasDecl) {
               violations.push(
-                `line ${lineNo}: clause ids are stable (${prevId} -> ${nextId}) \u2014 a rename dangles every citation of ${prevId}. Do renames as a deliberate corpus-wide change verified by \`yarn pillars:lint\`, not a line edit.`
+                `line ${lineNo}: clause ids are stable (${prevId} -> ${nextId}) \u2014 a rename dangles every citation of ${prevId}. Do renames as a deliberate corpus-wide change verified by \`specgrep lint\`, not a line edit.`
               );
             }
           }
@@ -15837,7 +15837,7 @@ ${n} open cards (design/tasks${filtered})
   // consumer that split on prose would break the next time a message is reworded, which is
   // why the row is keyed on the stable CODE and never on the message text.
   // `doctor` is an ALIAS for `lint`, not a fourth thing: the repo-local script was called
-  // `trdd-doctor` and `yarn trdd:doctor`, so that is the word an agent carries — and no
+  // `trdd-doctor`, so that is the word an agent carries (`trddgrep doctor` runs `lint`, TRDD-YRUHOPQ9) — and no
   // `trdd-doctor` name is distributed, by design (one tool per corpus, four names total).
   // An alias costs a line; a name an agent guesses and does not find costs the tool.
   case "doctor":
@@ -16790,7 +16790,7 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.d("  [--create] [--no-bump]. Refuses an unmatched heading by default (exit 2, file")}
   ${C.d("  untouched) \u2014 it will NOT invent a `## <heading>` for you; pass --create to add a")}
   ${C.d("  new section (refused on a terminal-column card, except `## Approval log`, which is")}
-  ${C.d("  append-only and exempt). `STATE` (any case, with or without `## `) is a built-in")}
+  ${C.d("  append-only and exempt until the TRDD is archived). `STATE` (any case, with or without `## `) is a built-in")}
   ${C.d("  alias for the `## \u23F5 STATE \u2014 ...` block, matched by heading, not by exact text \u2014")}
   ${C.d("  it never matches `## STATE-notes` or similar.")}
   ${C.c(`${run} check-box <id> <n>`)}   tick the Nth acceptance box  [--uncheck] [--no-bump]
