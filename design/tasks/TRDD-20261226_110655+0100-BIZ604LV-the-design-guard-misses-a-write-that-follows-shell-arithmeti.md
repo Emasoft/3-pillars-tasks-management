@@ -4,7 +4,7 @@ title: the design guard misses a write that follows shell arithmetic
 column: backburner
 status: tasked
 created: 2026-12-26T11:06:55+0100
-updated: 2026-12-26T11:06:55+0100
+updated: 2026-12-26T14:23:05+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -27,6 +27,10 @@ The reader of shell commands in hooks/design-guard/logic.ts takes an operator in
 
 - [ ] a write into a design folder after an arithmetic expansion is refused, in every place the reader skips over a bracket, held by table rows that failed before
 - [ ] a here-document inside a command substitution is still read as text, and no command that is refused today passes
+
+## Notes
+
+- 2026-12-26: read whole by the main agent, and compared with bash: random harmless commands, each followed by one write into a throwaway design folder, run by bash 5.3. Of the writes that bash made, the old guard missed 402 of 1,358, the new one 101 of 8,995. What is left has one cause, a quote with escapes inside a bracket, and is being fixed. The new reader is slower on very long unclosed brackets (0.4 s at 10,000 characters); no command of the comparison took more than 3 ms.
 
 ## Approval log
 
