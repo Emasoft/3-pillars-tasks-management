@@ -16,7 +16,7 @@ const BIN = path.join(ROOT, 'bin', 'lib', 'prrdgrep.mjs')
 let T, DD
 
 const GOLDEN_H = "## 🥇 GOLDEN — orders of the USER, changed only on the USER's order"
-const SILVER_H = '## 🥈 SILVER — safeguards derived by the main agent, which may revise them'
+const SILVER_H = '## 🥈 SILVER — derived safeguards, revisable without USER approval'
 // The file-level stamps every write raises (TRDD-4ITW1FQL): the fixture holds 0.1 and an old updated:, the tests pin what they become.
 const FM_UPD = '2020-01-01T00:00:00+0100'
 const FM = `---\nprrd-version: 0.1\nupdated: ${FM_UPD}\nproject: probe\n---\n\n# Project Requirements & Rules\n\n`

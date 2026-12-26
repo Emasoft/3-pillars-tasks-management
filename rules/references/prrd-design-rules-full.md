@@ -77,7 +77,7 @@ the user to decide.
 - **G7.4** — <rule text>
   Multi-line continuation indented under the bullet.
 
-## 🥈 SILVER — safeguards derived by the main agent, which may revise them
+## 🥈 SILVER — derived safeguards, revisable without USER approval
 
 A silver rule does not come from the USER. It states what a golden rule
 needs but does not say: a prerequisite the golden rule needs to work, or

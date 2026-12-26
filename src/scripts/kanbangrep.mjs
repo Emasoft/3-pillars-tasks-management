@@ -29,7 +29,8 @@ const HELP = `${run} - the TRDDs of one project or of all, by column (it only re
   The TRDD files are the kanban. This prints a picture of them, taken at the moment of the call; it keeps nothing.
 
   ${run}                          the project of this folder
-  ${run} --all                    every project that the tools have seen on this machine
+  ${run} --all                    every project that the tools have seen on this machine,
+                           without scratch copies in a *_dev folder of a Git work tree
   ${run} --design-dir DIR         this design folder; may be given several times
   ${run} [...] PATTERN            only the TRDDs with a match in their id, title, labels or text, as trddgrep searches:
                                    a regular expression, upper and lower case alike, several words as one phrase
@@ -116,7 +117,9 @@ try {
     const registry = await readRegistry()
     if (!registry.ok) throw new Error(`cannot read ${registryPath()}: ${registry.error}`)
     // Not the scratch copies that older versions registered: each of their cards would stand here twice (TRDD-16S4BFQT).
-    folders = Object.values(registry.corpora).map((entry) => entry.path).filter((dir) => !inScratchDevFolder(dir))
+    const listed = Object.values(registry.corpora).map((entry) => entry.path)
+    folders = listed.filter((dir) => !inScratchDevFolder(dir))
+    if (folders.length < listed.length) console.error(`kanbangrep: ${listed.length - folders.length} scratch copies in a *_dev folder left out; trddgrep index-verify --prune drops them from the list`)
   } else {
     folders = (given['design-dir'] ?? [findDesignRoot().designDir]).map((dir) => path.resolve(dir))
     for (const dir of folders) {

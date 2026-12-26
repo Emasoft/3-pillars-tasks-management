@@ -19,7 +19,7 @@ const NODE = picked.stdout.trim()
 const BIN = { prrdgrep: process.env.PRRDGREP_BIN || path.join(ROOT, 'bin', 'lib', 'prrdgrep.mjs'), specgrep: path.join(ROOT, 'bin', 'lib', 'specgrep.mjs'), trddgrep: path.join(ROOT, 'bin', 'lib', 'trddgrep.mjs') }
 const JANITOR_DATA = (home) => path.join(home, '.claude', 'plugins', 'data', 'ai-maestro-janitor-ai-maestro-plugins')
 const GOLDEN_H = "## 🥇 GOLDEN — orders of the USER, changed only on the USER's order"
-const SILVER_H = '## 🥈 SILVER — safeguards derived by the main agent, which may revise them'
+const SILVER_H = '## 🥈 SILVER — derived safeguards, revisable without USER approval'
 const SUBDIRS = ['requirements', 'specs', 'proposals', 'tasks', 'archived']
 let T, PROJ
 

@@ -16,7 +16,7 @@ const BIN = { prrdgrep: path.join(ROOT, 'bin', 'lib', 'prrdgrep.mjs'), specgrep:
 let T, DD
 
 const GOLDEN_H = "## 🥇 GOLDEN — orders of the USER, changed only on the USER's order"
-const SILVER_H = '## 🥈 SILVER — safeguards derived by the main agent, which may revise them'
+const SILVER_H = '## 🥈 SILVER — derived safeguards, revisable without USER approval'
 
 function run(tool, args) {
   return spawnSync(NODE, [BIN[tool], '--design-dir', DD, ...args], {

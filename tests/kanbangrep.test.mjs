@@ -102,6 +102,7 @@ test('--all leaves out a scratch copy that an older version registered, so that 
   registry.corpora[copy] = { path: copy, scope: 'project', firstSeen: '2026-11-19T12:00:00Z' }
   fs.writeFileSync(list, JSON.stringify(registry))
   assert.equal(ids('--all'), 'AAAA1111 AAAA2222 AAAA3333 AAAA4444 BBBB1111')
+  assert.match(kanban('--all').err, /1 scratch copies in a \*_dev folder left out/)
   assert.equal(ids('--design-dir', copy), 'AAAA1111', 'a copy that is named is read')
 })
 

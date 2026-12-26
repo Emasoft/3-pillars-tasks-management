@@ -175,7 +175,7 @@ test("TRDD-IAS6HK53: the evidence reader takes the tier headings init writes now
     const { designDir, prrdPath, prrd } = await createFixture(tempDir)
     await fs.writeFile(prrdPath, prrd
       .replace(GOLDEN_H, "## 🥇 GOLDEN — orders of the USER, changed only on the USER's order")
-      .replace(SILVER_H, "## 🥈 SILVER — safeguards derived by the main agent, which may revise them"))
+      .replace(SILVER_H, "## 🥈 SILVER — derived safeguards, revisable without USER approval"))
     const requests = []
     const result = await validateTrddRequirements(designDir, "FIXT0001", { thresholds: thresholds(), scorer: fixtureScorer(requests) })
     assert.equal(result.inputError, null)

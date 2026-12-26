@@ -393,7 +393,7 @@ export const PRRD_DOCUMENT_NAME = 'PRRD.md'
  */
 export const PRRD_TIER_HEADING = {
   golden: "## 🥇 GOLDEN — orders of the USER, changed only on the USER's order",
-  silver: '## 🥈 SILVER — safeguards derived by the main agent, which may revise them',
+  silver: '## 🥈 SILVER — derived safeguards, revisable without USER approval',
 } as const
 
 /** The headings `init` wrote before TRDD-IAS6HK53. Every PRRD made until then carries them, so every reader accepts them. */
