@@ -4,7 +4,7 @@ title: kanbangrep the fourth 3-pillars tool for kanban queries and a live kanban
 column: backburner
 status: tasked
 created: 2026-11-05T03:36:20+0100
-updated: 2026-12-26T16:31:48+0100
+updated: 2026-12-26T16:40:22+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -74,6 +74,7 @@ Rulings of the main session, reversible, the owner may change them. (1) ORDER: P
 - 2026-12-20 the Rust scaffold moved from native/kanbangrep to the gitignored native_dev/kanbangrep (TRDD-YL2G5YCT): the strict validator refuses compile source in a plugin tree and no binary is built yet. The source stays in git history (last tracked at the commit before this note) and on disk; work on kanbangrep resumes in native_dev, and shipping it needs a separate source repository plus a built binary in bin/, which this card must decide before any release.
 - 2026-12-26: 5,644 cards of 7 projects exported in 1.0 to 1.2 s of processor time, three runs, no file twice. The boxes about the formats, the writes and the unreadable card are held by tests/kanbangrep.test.mjs.
 2026-12-26: the review bot of pull request 73 found that the export cut a dependency on another project, an issue or a decision to eight characters (other-project:TRDD-ZZZZ0009 became OTHER-PR). True on real cards as well. They are exported as written now, held by a test. It also asked for no copying of a column at each card; done.
+2026-12-26, a correction to TRDD-7E2K4H6Q, which was archived too early: its second commit 94122392 put a project of eight letters in blocked-by into capitals. Fixed after it: a bare lower-case id is read as an id only in a header older than depends-on. Tests hold both, in all four formats with fields.
 
 ## Order of the USER, 2026-12-25
 
