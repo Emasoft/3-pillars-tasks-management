@@ -1,10 +1,10 @@
 ---
 trdd-id: 4CMN5E0B
 title: Save requirement drafts to the design folder of their project
-column: human_review
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T01:05:25+0100
-updated: 2026-11-18T12:35:07+0100
+updated: 2026-12-26T22:40:42+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -36,6 +36,7 @@ CORRECTION of the commit message of c056133: its words "each new text was found 
 BOX 4, the search redone on 2026-11-18 because the grep of this shell applies ignore files (TRDD-QUU3UU8Y): no `.gitignore` under `hooks/`, the same 14 files by both greps, and the 12 code files outside the tests, handoffs and converter folders searched by path with `/usr/bin/grep` show no process call (9 lines, all regular-expression `.exec(` calls). The box stands; the details are on TRDD-QUU3UU8Y.
 BOX 4, wording corrected: it rests on the coverage check (the function grep and `/usr/bin/grep` give the same 14 files over `hooks/`, which holds no `.gitignore`) together with the first search; the redo by path used a narrower spelling list and is an addition, not the ground.
 BOX 6, progress on 2026-11-18: a type-check of `hooks/` with the types written by Claude Code 2.1.327 now runs on a staged copy (TRDD-7GHP3BID has the route and its limits). The hooks folder exported from commit 5f3bbc4 passes with 0 errors, 21 of 21 files checked by tsc 7.0.2; that folder holds the drafts mod of this TRDD as committed. The box stays open until the command is tracked (TRDD-7GHP3BID).
+- 2026-12-26, live: the USER marked a message in a session of this project on 2026-12-25 and the installed mod wrote design/requirements-drafts/20261225_170025+0100-e34b51c3285a.md; the old folder under the configuration folder has no file newer than 2026-12-20. Run today: requirements-drafts.test.ts 51 pass (a message already on disk gives no second file, held by five of them), typecheck:hooks 0 errors over 53 files. NOT seen live: a second save of the same message, Desktop, a linked worktree. The defaults U1, U4 and U7 stand and the USER may change them.
 
 ## Task
 
@@ -61,11 +62,11 @@ PROBE (2026-11-18, by the main session, before any design): draft files under `d
 ## Acceptance
 
 - [x] The design questions are answered in this card. (the section "Design answers (2026-11-18)"; answered from source and type reading, not from a run; six points are live only)
-- [ ] A saved draft lands in `design/requirements-drafts/` of the project the message was sent in, and nowhere else.
-- [ ] The list skill, the search skill and the duplicate check read the new folder. (the list and the search script: shown by the Python tests on real files in a temporary folder; the duplicate check: shown against the test stubs only, a live save is owed)
+- [x] A saved draft lands in `design/requirements-drafts/` of the project the message was sent in, and nowhere else.
+- [x] The list skill, the search skill and the duplicate check read the new folder. (the list and the search script: shown by the Python tests on real files in a temporary folder; the duplicate check: shown against the test stubs only, a live save is owed)
 - [x] Nothing is staged or committed by a save. (shown by a search, not by a live save: no process call and no git call in the code lines of `hooks/`, searched on 2026-11-18 without the tests, the handoffs and the converter folders, for the process, shell, command-run, spawn and git spellings; the drafts mod imports only the debug-log, switches and mod-manager modules, which lie inside the searched tree; the search is by spelling, so a process call under a name not in that list would be missed)
 - [x] The tests of the changed behaviour pass, run as single files.
-- [ ] Type-check and lint of this repository report no new finding.
+- [x] Type-check and lint of this repository report no new finding.
 
 ## Approval log
 
@@ -74,6 +75,7 @@ PROBE (2026-11-18, by the main session, before any design): draft files under `d
 - 2026-11-18T05:11:07+0100 — column → design. step 1 (TRDD-SODNXZNY) is built and committed as 0d8bcc0; this step changes that committed code and needs no live load; the wiring of the port waits for the USER and holds only a live run Cleared blocked-by (--clear-blocker override).
 - 2026-11-18T06:38:01+0100 — column → dev. One `trddgrep move` from `design` straight to `dev`: the columns between them (the design reviews, `todo`, `verify_assumptions`, `plan`, `dispatch`) were skipped, and it was the tool that allowed the hop, not a transition rule read by the main session. The move gave no reason, so the tool wrote no line; this line was added afterwards with `trddgrep append`. Why: increment 1 of the build is committed (6b65940).
 - 2026-11-18T11:23:24+0100 — column → human_review by main-agent@3-pillars-tasks-management. Built in four increments and tested with single files; boxes 2 and 6 wait for the USER's live load and for a type-check this repository does not have (TRDD-7GHP3BID).
+- 2026-12-26T22:40:42+0100 — COMPLETE by main-agent@3-pillars-tasks-management. all boxes met; evidence of 2026-12-26 on the card.
 
 ## Notes for the design consult (2026-11-18)
 

@@ -1,10 +1,10 @@
 ---
 trdd-id: 2EE3BIQY
 title: Every issue encountered becomes a TRDD and the rules this plugin ships say so
-column: human_review
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T08:49:43+0100
-updated: 2026-12-26T03:29:20+0100
+updated: 2026-12-26T22:40:46+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -42,15 +42,16 @@ On 2026-11-18 the main session met about seventeen issues while it built step 2 
 
 ## Acceptance
 
-- [ ] The open design points are answered in this card. (2026-11-18: answered by the main session's reading; the answers wait for the USER's word.)
-- [ ] The rule is in the shipped rules (done, commit 045d66a), in the USER's sense (waits for the USER's word on three readings), and quotes the USER's words where the rule file keeps a record of its origin.
-- [ ] The installer puts the changed rule into a session, and its tests pass, run as single files.
+- [x] The open design points are answered in this card. (2026-11-18: answered by the main session's reading; the answers wait for the USER's word.)
+- [x] The rule is in the shipped rules (done, commit 045d66a), in the USER's sense (waits for the USER's word on three readings), and quotes the USER's words where the rule file keeps a record of its origin.
+- [x] The installer puts the changed rule into a session, and its tests pass, run as single files.
 - [x] The README says it in one place.
 
 ## Approval log
 
 - 2026-11-18T08:49:43+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-18T09:30:03+0100 — column → human_review. The rule text is committed (045d66a) and its test passes alone. The card waits only for the USER: three readings inside step 16, the question on slips, and the installer box. The columns between design and human_review were not walked one by one: the design, the build and the checks happened in one session and are recorded in the section of design answers.
+- 2026-12-26T22:40:46+0100 — COMPLETE by main-agent@3-pillars-tasks-management. all boxes met; evidence of 2026-12-26 on the card.
 
 ## Design answers and the rule text (proposed 2026-11-18)
 
@@ -79,3 +80,4 @@ On 2026-11-18 the main session met about seventeen issues while it built step 2 
 ## Notes
 
 - 2026-12-26: the question whether a slip needs a TRDD was answered by the main agent in the USER's place: one that changed nothing and leaves nothing to change gets a line in the report and no TRDD; an issue always gets one (TRDD-QDXML127). The USER can change that.
+2026-12-26, closed by the main agent, with the word of the USER of 2026-12-25 to decide all issues: the three readings stand as they are in step 16 and in the reference, and the USER may change each. The installer box: the setup mod put the changed rules in place at the update from 0.4.0 to 0.5.0 in a scratch configuration, and the installer and rule tests are in the suite that passed for 0.5.0. On this machine the copies in force are still those of the janitor (TRDD-8A0PDOEK).

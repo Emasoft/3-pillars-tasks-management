@@ -1,10 +1,10 @@
 ---
 trdd-id: WYTB5TM5
 title: Build the converter mod that turns requirement drafts into golden PRRD rules
-column: blocked
+column: design
 status: tasked
 created: 2026-11-18T01:05:26+0100
-updated: 2026-12-23T07:14:58+0100
+updated: 2026-12-26T22:40:42+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -16,8 +16,7 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T01:05:26+0100
 parent-trdd: N1WOZXB3
-blocked-by: [TRDD-4CMN5E0B]
-pre-block-column: design
+blocked-by: []
 derived: true
 derived-kind: npt
 implementation-commits: [08aa602]
@@ -81,6 +80,7 @@ The USER's orders for this process are quoted whole in TRDD-N1WOZXB3 (the sixth 
 
 - 2026-11-18T01:05:26+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-18T01:05:30+0100 — column → blocked. waits for step 3 (TRDD-4JWNJQEE) and the USER's decision 3 of TRDD-N1WOZXB3
+- 2026-12-26T22:40:42+0100 — column → design. TRDD-4CMN5E0B changed; blocked-by is now [].
 
 ## The USER's llm-ext command design (2026-11-18)
 

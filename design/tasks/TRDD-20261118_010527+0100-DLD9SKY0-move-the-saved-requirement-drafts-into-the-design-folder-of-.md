@@ -1,10 +1,10 @@
 ---
 trdd-id: DLD9SKY0
 title: Move the saved requirement drafts into the design folder of their project
-column: blocked
+column: design
 status: tasked
 created: 2026-11-18T01:05:27+0100
-updated: 2026-12-23T07:11:42+0100
+updated: 2026-12-26T22:40:42+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -16,8 +16,7 @@ approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T01:05:27+0100
 parent-trdd: N1WOZXB3
-blocked-by: [TRDD-4CMN5E0B]
-pre-block-column: design
+blocked-by: []
 derived: true
 derived-kind: eht
 implementation-commits: [e623d97, b21381e]
@@ -72,6 +71,7 @@ USER order (2026-11-18): "the existing requirement drafts can be moved in each r
 
 - 2026-11-18T01:05:27+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-18T01:05:32+0100 — column → blocked. waits for step 2, the new save destination (TRDD-4CMN5E0B)
+- 2026-12-26T22:40:42+0100 — column → design. TRDD-4CMN5E0B changed; blocked-by is now [].
 
 ## Notes from the step 2 design (2026-11-18)
 
