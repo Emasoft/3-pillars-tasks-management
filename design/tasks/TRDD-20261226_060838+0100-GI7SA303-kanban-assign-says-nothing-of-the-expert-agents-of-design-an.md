@@ -4,7 +4,7 @@ title: kanban-assign says nothing of the expert agents of design and plan
 column: backburner
 status: tasked
 created: 2026-12-26T06:08:38+0100
-updated: 2026-12-26T06:08:38+0100
+updated: 2026-12-26T11:08:19+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -26,6 +26,10 @@ hooks/kanban-assign/logic.ts gives the columns design, design_ai_review and plan
 ## Acceptance
 
 - [ ] the message for these three columns says that an expert agent writes or reviews and that the main agent is the fallback, held by a test
+
+## Notes
+
+- 2026-12-26: the sentence for the three columns is built and tested (expertNote in hooks/kanban-assign/logic.ts). The mod shows no line to anyone yet: that is step 2 of TRDD-8JXC8AJL, which has to use it. The box stays open until then.
 
 ## Approval log
 
