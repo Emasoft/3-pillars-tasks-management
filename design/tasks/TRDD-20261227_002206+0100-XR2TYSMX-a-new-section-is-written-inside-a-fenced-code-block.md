@@ -4,7 +4,7 @@ title: a new section is written inside a fenced code block
 column: backburner
 status: tasked
 created: 2026-12-27T00:22:06+0100
-updated: 2026-12-27T00:22:06+0100
+updated: 2026-12-27T00:32:28+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -26,6 +26,10 @@ Found by the review for TRDD-4RA6VW47 on 2026-12-27 and tried again by the main 
 ## Acceptance
 
 - [ ] with a heading-like line in a fenced block at the start and at the end of a card, the new section stands outside the block, held by tests
+
+## Notes
+
+2026-12-27, tried on 0.5.0: both cases, a block at the start with STATE and one at the end with Notes.
 
 ## Approval log
 

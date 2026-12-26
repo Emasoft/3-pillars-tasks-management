@@ -4,7 +4,7 @@ title: a long run of blanks in a Status line of the text makes lint take seconds
 column: backburner
 status: tasked
 created: 2026-12-27T00:22:13+0100
-updated: 2026-12-27T00:22:13+0100
+updated: 2026-12-27T00:32:18+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -27,6 +27,10 @@ Found by the review for TRDD-4RA6VW47 on 2026-12-27 and tried again by the main 
 
 - [ ] 200,000 blanks cost no more than a line without a claim, held by a test in the way of the other speed tests
 - [ ] a finding shows at most 200 characters of the claim, held by a test
+
+## Notes
+
+The figure for 100,000 blanks is the one of the reviewer; the main agent measured 30,000 alone.
 
 ## Approval log
 

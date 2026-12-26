@@ -4,7 +4,7 @@ title: two processes that open a new index at once can throw it away and nobody 
 column: backburner
 status: tasked
 created: 2026-12-27T00:22:18+0100
-updated: 2026-12-27T00:22:18+0100
+updated: 2026-12-27T00:32:16+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -21,13 +21,17 @@ approval-datetime: 2026-12-27T00:22:18+0100
 
 # two processes that open a new index at once can throw it away and nobody hears of it
 
-Found by the review for TRDD-4RA6VW47 on 2026-12-27 and tried again by the main agent with release 0.5.0 in a scratch project. migrate in src/lib/pillar/index-db.ts reads the version before it takes the write lock, so the second process runs a step that is done, fails with table already exists, records a heal and removes the index. The recorded heal came in the trials of the reviewer with a forced lock (three of three); the removal and the two points below are read in the code, not run. index-verify looks for orphan rows in records and edges only, not in key_phrases. Past heals are printed by no verb but index-verify --repair, and an unreadable list of them counts as empty. The index is a cache, so no card is lost.
+Found by the review for TRDD-4RA6VW47 on 2026-12-27. READ in the code: migrate in src/lib/pillar/index-db.ts reads the version before it takes the write lock, so a second process can run a step that is done, fail with table already exists, record a heal and remove the index. The reviewer reports such a heal in three of three trials with a forced lock. The main agent could NOT bring it about on 0.5.0: two boards on a new index with its lock held for 2.5 s, 3.5 s and not at all gave no heal and no second index file. TRIED by the main agent: an orphan row in key_phrases, and index-verify says ok. READ: past heals are printed by no verb but index-verify --repair, and an unreadable list of them counts as empty. The index is a cache, so no card is lost.
 
 ## Acceptance
 
 - [ ] the version is read again inside the lock and a done step is passed over, held by a test with two processes
 - [ ] an orphan row in key_phrases is damage, held by a test
 - [ ] index-verify says when the index was last healed and why, and says so when the list cannot be read, held by a test
+
+## Notes
+
+Correction of the message of commit that brought these cards in and of the closing line of TRDD-4RA6VW47: they say that every finding was tried again before it got its card. For this card nothing had been tried by the main agent then. So the first box starts with a test that brings the fault about; when none can, the fix is still right by the code and the box says so.
 
 ## Approval log
 

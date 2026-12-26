@@ -4,7 +4,7 @@ title: a write to one of two cards with the same id goes through without a word
 column: backburner
 status: tasked
 created: 2026-12-27T00:22:08+0100
-updated: 2026-12-27T00:22:08+0100
+updated: 2026-12-27T00:32:22+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -31,6 +31,10 @@ Found by the review for TRDD-4RA6VW47 on 2026-12-27 and tried again by the main 
 
 - [ ] set, append, edit, check-box, move, archive and fix refuse and change no file, held by a test over all of them
 - [ ] lint names both files, held by a test
+
+## Notes
+
+2026-12-27, tried on 0.5.0: set, append and move write the first of the two files and say nothing; archive refuses; lint reports ID-DUPLICATE as an error today. edit, check-box and fix were not tried.
 
 ## Approval log
 

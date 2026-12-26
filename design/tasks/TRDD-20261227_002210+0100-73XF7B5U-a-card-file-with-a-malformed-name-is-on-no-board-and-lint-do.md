@@ -4,7 +4,7 @@ title: a card file with a malformed name is on no board and lint does not say so
 column: backburner
 status: tasked
 created: 2026-12-27T00:22:10+0100
-updated: 2026-12-27T00:22:10+0100
+updated: 2026-12-27T00:32:25+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -30,6 +30,10 @@ Found by the review for TRDD-4RA6VW47 on 2026-12-27 and tried again by the main 
 ## Acceptance
 
 - [ ] lint and validate name the file and exit 1, held by a test; a plain note without the prefix is not reported
+
+## Notes
+
+2026-12-27, tried on 0.5.0: the board and next show the good card alone and say nothing of the other file, as lint and validate.
 
 ## Approval log
 
