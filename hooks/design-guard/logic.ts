@@ -234,12 +234,17 @@ type Step = { kind: 'command'; words: Word[]; redirects: Redirect[]; piped: bool
 // TRDD-BIZ604LV: what a bracket holds decides how its text is read, as the shell reads it. 'command' (a substitution, a
 // subshell, ${ cmd; }): quotes, comments, here-documents, and (( )) and a[i]= as arithmetic. 'list' (the words of x=( )):
 // quotes and comments, no here-document. 'plain' (arithmetic, ${...}, a subscript): quotes only, since there << is a
-// shift and # no comment. Reading << in arithmetic as a here-document, or a # that holds a quote as no comment, made the
-// rest of the text unread, so a write after it was not seen.
-type Inside = 'command' | 'list' | 'plain'
+// shift and # no comment. 'quoted' (a ${...} in double quotes): as plain, but there bash reads ' as a quote and zsh as
+// text, so the command is read both ways (readCommand). Reading << in arithmetic as a here-document, or a # that holds a
+// quote as no comment, made the rest of the text unread, so a write after it was not seen.
+type Inside = 'command' | 'list' | 'plain' | 'quoted'
 /** How deep expansions inside expansions are told apart. Past it a bracket only counts, so that no text can make the reader
  * recurse without end; what is deeper is read again by walk, whose own MAX_DEPTH makes the command unsure. */
 const MAX_NEST = 32
+/** Which shell the reading at work follows where bash and zsh read a text apart, and whether the text has such a place.
+ * Set only by readCommand, around one synchronous reading. */
+let dialect: 'bash' | 'zsh' = 'bash'
+let diverged = false
 
 /** Where the double quote opened before `from` closes; the end of the text when it never does. */
 function quoteEnd(text: string, from: number, nest = 0): number {
@@ -248,7 +253,7 @@ function quoteEnd(text: string, from: number, nest = 0): number {
     if (text[at] === '\\') at++
     // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
     else if (text[at] === '"') return at
-    else at = expansionEnd(text, at, nest) ?? at
+    else at = expansionEnd(text, at, nest, true) ?? at
   }
   return text.length
 }
@@ -306,7 +311,7 @@ function arithmeticEnd(text: string, from: number): number {
 const funsub = (text: string, from: number): boolean => /[ \t\n|]/.test(text[from] ?? '')
 
 /** The last index of the expansion that starts at `at`: $(...), $((...)), ${...}, $[...] or a backquoted command; undefined for none. */
-function expansionEnd(text: string, at: number, nest = 0): number | undefined {
+function expansionEnd(text: string, at: number, nest = 0, quoted = false): number | undefined {
   if (nest > MAX_NEST) return undefined
   // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
   if (text[at] === '`') return escapedEnd(text, at + 1, '`')
@@ -317,7 +322,7 @@ function expansionEnd(text: string, at: number, nest = 0): number | undefined {
     const end = text[at + 2] === '(' ? arithmeticEnd(text, at + 3) : -1
     return end >= 0 ? end + 1 : closing(text, at + 2, '(', ')', 'command', nest + 1)
   }
-  if (next === '{') return closing(text, at + 2, '{', '}', funsub(text, at + 2) ? 'command' : 'plain', nest + 1)
+  if (next === '{') return closing(text, at + 2, '{', '}', funsub(text, at + 2) ? 'command' : quoted ? 'quoted' : 'plain', nest + 1)
   if (next === '[') return closing(text, at + 2, '[', ']', 'plain', nest + 1)
   return undefined
 }
@@ -347,24 +352,68 @@ function subscriptEnd(text: string, at: number): number | undefined {
   return undefined
 }
 
+/** Whether the reserved word `word` stands at `at`, whole. */
+const reserved = (text: string, at: number, word: string): boolean => text.startsWith(word, at) && !/[\w-]/.test(text[at + word.length] ?? '')
+
+/** Whether `at` is where a command starts inside the bracket that opened before `from`: what can open a case. */
+function commandAt(text: string, at: number, from: number): boolean {
+  let prev = at - 1
+  while (prev >= from && /[ \t]/.test(text[prev] ?? '')) prev--
+  if (prev < from || /[;&|(\n{`]/.test(text[prev] ?? '')) return true
+  return /(?:^|[\s;&|(])(?:do|then|else|elif|if|while|until|time|!)$/.test(text.slice(Math.max(from, prev - 6), prev + 1))
+}
+
+/** Where a case stands: its subject, a pattern (its own brackets counted, `fresh` before its first character) or a body. */
+type Case = { state: 'subject' | 'pattern' | 'body'; depth: number; fresh: boolean }
+/** A here-document whose operator was read and whose text starts after the end of its line: <<- strips tabs. */
+type Doc = { strip: boolean; mark: string }
+
+/**
+ * Where the line after the texts of these here-documents starts, each in turn, from `from`; the end of the text when the
+ * last never ends. A line ends one when it is its delimiter, spaces after it allowed (ending early reads more, never less).
+ */
+function bodiesEnd(text: string, from: number, docs: readonly Doc[]): number {
+  let at = from
+  for (const doc of docs) {
+    while (at < text.length) {
+      const end = text.indexOf('\n', at)
+      const line = text.slice(at, end < 0 ? text.length : end)
+      at = end < 0 ? text.length : end + 1
+      if ((doc.strip ? line.replace(/^\t+/, '') : line).trimEnd() === doc.mark) break
+    }
+  }
+  return at
+}
+
 /** Where the bracket opened before `from` closes, its text read as `inside` says; the end of the text when it never does. */
 function closing(text: string, from: number, open: string, close: string, inside: Inside = 'command', nest = 0): number {
   let depth = 1
+  // TRDD-BIZ604LV: the here-documents of a line, whose texts start after its end, in order; a line can open several.
+  const docs: Doc[] = []
   for (let at = from; at < text.length; at++) {
     const char = text[at]
     // A word starts here: where a comment, an arithmetic command or an assignment with a subscript can begin.
     const starts = at === from || /[\s;&|()]/.test(text[at - 1] ?? '')
     if (char === '\\') at++
-    else if (opensSingle(text, at)) {
+    else if (char === '\n' && docs.length > 0) {
+      at = bodiesEnd(text, at + 1, docs) - 1
+      docs.length = 0
+    } else if (opensSingle(text, at)) {
+      // In a double-quoted ${...} bash reads a quote and zsh reads text; readCommand reads the command both ways.
+      if (inside === 'quoted') {
+        diverged = true
+        if (dialect === 'zsh') continue
+      }
       const end = singleEnd(text, at)
       if (end < 0) return text.length
       at = end
     } else if (char === '"') at = quoteEnd(text, at + 1, nest)
-    else if (char === '$' || char === '`') at = expansionEnd(text, at, nest) ?? at
-    else if (inside !== 'plain' && char === '#' && starts) {
+    else if (char === '$' || char === '`') at = expansionEnd(text, at, nest, inside === 'quoted') ?? at
+    else if ((inside === 'command' || inside === 'list') && char === '#' && starts) {
+      // Up to the end of the line, which is read next: it may start the texts of here-documents.
       const end = text.indexOf('\n', at)
       if (end < 0) return text.length
-      at = end
+      at = end - 1
     } else if (inside === 'command' && starts && char === '(' && text[at + 1] === '(') {
       const end = arithmeticEnd(text, at + 2)
       if (end >= 0) at = end + 1
@@ -372,23 +421,17 @@ function closing(text: string, from: number, open: string, close: string, inside
     } else if (inside === 'command' && starts && /[A-Za-z_]/.test(char ?? '')) at = subscriptEnd(text, at) ?? at
     // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
     else if (inside === 'command' && char === '<' && text[at + 1] === '<') {
-      // A commit message is often written as a here-document inside a command substitution: its body holds any quote and bracket.
-      const doc = /<<(-?)[ \t]*(['"]?)([\w.-]+)\2/y
+      // A commit message is often written as a here-document inside a command substitution: its text holds any quote and
+      // bracket. The delimiter is the word as written, quotes taken out (a $ in it stays).
+      const doc = /<<(-?)[ \t]*((?:'[^']*'|"[^"]*"|\\[^]|[^\s;&|<>()'"\\])+)/y
       doc.lastIndex = at
       // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
       const found = text[at + 2] === '<' ? null : doc.exec(text)
       // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
       if (found === null) at += text[at + 2] === '<' ? 2 : 1
       else {
-        const body = text.indexOf('\n', doc.lastIndex)
-        const lines = body < 0 ? [] : text.slice(body + 1).split('\n')
-        let end = body < 0 ? doc.lastIndex : body + 1
-        for (const line of lines) {
-          const last = (found[1] === '-' ? line.replace(/^\t+/, '') : line).trimEnd() === found[3]
-          end += line.length + (last ? 0 : 1)
-          if (last) break
-        }
-        at = Math.min(end, text.length) - 1
+        docs.push({ strip: found[1] === '-', mark: found[2]!.replace(/'([^']*)'|"([^"]*)"|\\([^])/g, (_, a, b, c) => a ?? b ?? c) })
+        at = doc.lastIndex - 1
       }
     } else if (char === open) depth++
     else if (char === close && --depth === 0) return at
@@ -498,7 +541,7 @@ function stepsOf(text: string): Step[] {
       add('var', '', quoted)
       at = end + 1
     } else if (next === '{') {
-      const end = closing(text, at + 2, '{', '}', 'plain')
+      const end = closing(text, at + 2, '{', '}', quoted ? 'quoted' : 'plain')
       const inner = text.slice(at + 2, end)
       for (const run of runsIn(inner)) add('run', run, quoted)
       add('var', /^(\w+)(?::?[-=?][^]*)?$/.exec(inner)?.[1] ?? '', quoted)
@@ -543,7 +586,8 @@ function stepsOf(text: string): Step[] {
     for (const doc of now.bodies) {
       // TRDD-BIZ604LV: the shell ends a here-document at the delimiter as written, quotes taken out (a $ in it stays), and
       // a line ending in CR LF ends one whose delimiter does. Each spelling that can be meant ends it, and so does a line
-      // with spaces after it: ending the text too early reads more of the command, never less.
+      // with spaces after it: ending the text too early reads more of the command, never less, even where that refuses a
+      // harmless command whose here-document holds such a line.
       const marks = new Set([doc.word.map((piece) => piece.text).join(''), (doc.raw ?? '').replace(/\\(.)|['"]/gs, '$1')])
       const lines: string[] = []
       while (at < text.length) {
@@ -1243,11 +1287,43 @@ function walk(read: Reading, text: string, scope: Scope, depth: number): void {
   }
 }
 
-/** What a Bash command writes, as far as its text tells. */
+/**
+ * What a Bash command writes, as far as its text tells. TRDD-BIZ604LV: the Bash tool runs the user's shell, bash or zsh,
+ * and where the two read a text apart (a quote in a double-quoted ${...}) it is read once as each reads it: what either
+ * reading writes counts.
+ */
 export function readCommand(text: string): Reading {
+  const outer = { dialect, diverged }
+  try {
+    dialect = 'bash'
+    diverged = false
+    const bash = readAs(text)
+    if (!diverged) return bash
+    dialect = 'zsh'
+    return both(bash, readAs(text))
+  } finally {
+    ;({ dialect, diverged } = outer)
+  }
+}
+
+function readAs(text: string): Reading {
   const read = reading('shell')
   walk(read, unmarked(text), { cwd: '.', vars: new Map([['HOME', ['~']], ['TMPDIR', ['/tmp']], ['CLAUDE_PROJECT_DIR', [ROOT]]]) }, 0)
   return read
+}
+
+/** One reading of what two readings of a command do: every write, path and link of either, and each flag either raised. */
+function both(a: Reading, b: Reading): Reading {
+  return {
+    by: a.by,
+    writes: [...a.writes, ...b.writes],
+    cli: a.cli ?? b.cli,
+    unsure: a.unsure || b.unsure,
+    session: a.session || b.session,
+    starts: a.starts ?? b.starts,
+    names: new Set([...a.names, ...b.names]),
+    links: [...a.links, ...b.links],
+  }
 }
 
 const POWERSHELL_WRITE_HEAD =
