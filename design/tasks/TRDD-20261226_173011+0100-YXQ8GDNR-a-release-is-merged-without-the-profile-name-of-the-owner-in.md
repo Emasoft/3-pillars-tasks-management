@@ -4,7 +4,7 @@ title: a release is merged without the profile name of the owner in the history
 column: backburner
 status: tasked
 created: 2026-12-26T17:30:11+0100
-updated: 2026-12-26T17:30:11+0100
+updated: 2026-12-26T20:19:59+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -26,6 +26,10 @@ The rebase merge of pull request 73 (release 0.5.0) kept the author and wrote th
 ## Acceptance
 
 - [ ] a way to merge that writes neither author nor committer with that name is tried in a scratch repository and written down for the next release
+
+## Notes
+
+2026-12-26, a way that works, seen today: 6f10cf8 stood on main of the publish clone and had not been merged on GitHub; publish.py pushed it with the version commit, and on GitHub its author and committer are both Emasoft. So a release goes: open the pull request for its checks and reviews, and when they pass, do not merge on GitHub but publish from a clone whose main is the head of that branch. Pull request 75 is taken to main that way with the next release; whether GitHub then marks it as merged by itself is to be seen.
 
 ## Approval log
 
