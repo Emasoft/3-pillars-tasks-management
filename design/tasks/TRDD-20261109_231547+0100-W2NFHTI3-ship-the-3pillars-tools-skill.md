@@ -4,7 +4,7 @@ title: Ship the 3pillars-tools skill
 column: todo
 status: tasked
 created: 2026-11-09T23:15:47+0100
-updated: 2026-11-09T23:16:59+0100
+updated: 2026-12-26T14:02:11+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -32,6 +32,10 @@ Order (plan section 10): after K140.
   Gate: CPV validation of the plugin passes.
 - (3) Run a probe session with only this plugin loaded and 10 questions, such as "which cards are in dev in every project".
   Gate: the right tool is used for 10 of 10.
+
+## Notes
+
+- 2026-12-26: the skill is called trdd-prrd-spec-commands, not 3pillars-tools: the strict validator counts a name with the word tools as vague, and the new name says what is asked for.
 
 ## Approval log
 

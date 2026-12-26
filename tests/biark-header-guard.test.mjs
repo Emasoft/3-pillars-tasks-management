@@ -1,6 +1,7 @@
 // TRDD-BIARK6KN, library layer of the header guard (src/lib/pillar/trdd-header-guard.ts): every card writer judges its own output with the parser
 // every reader uses. ATTACK cases must be refused, PASS cases must return null. Also the store, create and fix call sites that no CLI route reaches.
 // Bundles the sources with esbuild (the pattern of tests/biark-sink-library.test.mjs) under a scratch design dir. No card under design/ is touched.
+// cspell:ignore pproval (what is left of a key after an escape)
 import { test, after } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"

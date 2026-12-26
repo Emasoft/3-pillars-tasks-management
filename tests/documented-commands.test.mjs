@@ -14,7 +14,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const NODE = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' }).stdout.trim()
 const A = 'AAAA1111'
 const B = 'BBBB2222'
-const DOCUMENTS = ['README.md', 'skills/3pillars-tools/SKILL.md', 'docs/claude-rules/pillar-cli-usage.md',
+const DOCUMENTS = ['README.md', 'skills/trdd-prrd-spec-commands/SKILL.md', 'docs/claude-rules/pillar-cli-usage.md',
   ...['rules', 'rules/references'].flatMap((dir) => fs.readdirSync(path.join(ROOT, dir)).filter((name) => name.endsWith('.md')).map((name) => `${dir}/${name}`))]
 let T
 

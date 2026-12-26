@@ -273,8 +273,8 @@ function parseVerbArgs(verb, tokens, { switches = [], valued = [], positionals, 
 }
 
 /**
- * A text that no shell has touched: from a file, or from stdin where `-` stands for it (TRDD-GBWYK8AD). It is what `"$(cat FILE)"` would have
- * passed: the line breaks at its end fall away, everything else stays as it is.
+ * A text that no shell has touched: from a file, or from stdin where `-` stands for it (TRDD-GBWYK8AD). The line breaks at its end fall away, as
+ * a shell drops them when it puts the output of a command into an argument; everything else stays as it is.
  * @param {string} source
  */
 function textFrom(source) {

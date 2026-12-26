@@ -4,7 +4,7 @@ title: a button in Herdr that shows the realtime kanban page over the whole wind
 column: backburner
 status: tasked
 created: 2026-12-25T17:00:08+0100
-updated: 2026-12-26T12:35:40+0100
+updated: 2026-12-26T13:59:41+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -35,6 +35,7 @@ What the answer has to settle: how a Herdr mod adds a button, how it shows a web
 
 - 2026-12-26: the USER moved this up, verbatim: "you must collaborate with the herder-supervisor claude via sendmessage to enable an herdr mod to display the kanban html page". The session that runs in the folder HERDR_SUPERVISOR was asked by message on that day: how a mod adds a button and shows a page over the whole window, whether closing destroys the view, whether it may start a command, and who writes it. Offered on our side: a --json answer of the launcher and a --stop that ends the helper when no page is open.
 - 2026-12-26: agreed with the main agent of HERDR_SUPERVISOR, whose user confirmed the order ("a full view modal covering everything that shows the kanban and with a button to edit (must be killed, too heavy to be kept active in background). but the server could not be running, so you must run it if not already online, and kill it afterward", and "the point is to minimize the impact on the system resources and cpu usage"). It owns the mod (mods/kanban-view in the repository emasoft-herdr-setup) and shows the page in a WKWebView over the whole window; this project owns the page, the helper and the launcher. Built here: bin/realtime-kanban with --json and --stop --id, which has a shim with a stable path, and #still in the address, which stops only the pulse of the halos (each card keeps its halo). Measured: the address after 0.24 s, the idle helper at 0.27 % of a core and 84 MB, no process and no run file after --stop. Six new tests of the launcher failed on the old code. The whole chain with the real page is being tried by the other session.
+- 2026-12-26, measured by the other session with the real launcher, helper and page: the view opened over Herdr after 0.75 s; in front with 994 cards the helper used 0.13 % of a core and 111 MB, the view with WebKit 0.14 % and about 255 MB; helper and view were gone 3.6 s after the view ended. Looked at here in a WKWebView of its own with 5,537 cards at 1877 and 939 points, light and dark: complete, with both scrollbars. With three fresh cards in view, three halos pulse; with #still none does and each card keeps its halo. The button calls only the stable path, which exists from the next release on.
 
 ## Approval log
 

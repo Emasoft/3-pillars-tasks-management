@@ -1,5 +1,5 @@
 ---
-name: 3pillars-tools
+name: trdd-prrd-spec-commands
 description: "Use when a question or a change is about TRDD cards, the kanban, the PRRD rules or the specs in a design/ folder: which tool answers it (trddgrep, prrdgrep, specgrep, kanbangrep), the command to run, and the traps. Examples: what is on the board, which cards are in dev in every project, what blocks this card, add a rule, export the kanban as JSON or HTML."
 ---
 

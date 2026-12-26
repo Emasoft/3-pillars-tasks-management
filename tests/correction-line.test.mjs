@@ -1,5 +1,6 @@
 // TRDD-GSRPMTMG: a refusal over one misspelled word ends with the command that was meant, built from what was typed. TRDD-A5T7SA7L: a filter by
 // column is honoured or refused, and never answered for a column that does not exist.
+// cspell:ignore archvied colum dcos devv eror formt limt porcelian strct tdoo testng titel (misspelled on purpose: the tool corrects them)
 import { test, before, beforeEach, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'

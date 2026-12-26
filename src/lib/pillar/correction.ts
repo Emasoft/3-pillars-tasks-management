@@ -1,4 +1,5 @@
 /**
+ * cspell:ignore limt testng (misspelled on purpose)
  * The command that was very likely meant, for a refusal over one misspelled word (TRDD-GSRPMTMG): `move X testng` and `--limt 5` end with
  * `try: trddgrep move X testing`. It is printed and never run. Two such words, or two words that are equally near, and nothing is printed.
  * Of a long command line, which may hold a whole text, only the word is said.
