@@ -2,6 +2,26 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.0] — 2026-12-26
+
+### Bug Fixes
+
+- **kanbangrep:** A dependency outside the project is exported whole (TRDD-0L8OPJFX) (7d4205e)
+- **kanbangrep:** A bare id in lower case keeps its form in the export (TRDD-7E2K4H6Q) (315b4de)
+- **kanbangrep:** The name of a project in blocked-by is never read as an id (TRDD-0L8OPJFX) (f9cc360)
+
+### Documentation
+
+- **trdd:** The guard reads the zsh forms (TRDD-X4DZSZ2E) (718aa3e)
+
+### Features
+
+- Kanbangrep, classes for refusals, and a guard that reads zsh as well (f4a6260)
+
+### Testing
+
+- **rules:** No needless escape in the source path check (TRDD-43QGMRS0) (937a5c1)
+- **kanbangrep:** An ordinary word as the name of a project (TRDD-0L8OPJFX) (6f10cf8)
 ## [0.4.0] — 2026-12-25
 
 ### Bug Fixes
@@ -25,6 +45,7 @@ All notable changes to this project will be documented in this file.
 ### Miscellaneous Tasks
 
 - Install the Claude Code the mods were tested with, judge speed with more room (5a0c8ac)
+- Bump version to 0.4.0 (689993f)
 
 ### Refactor
 

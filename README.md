@@ -1,7 +1,7 @@
 # 3-pillars-tasks-management
 
 <!--BADGES-START-->
-![version](https://img.shields.io/badge/version-0.3.0-blue)
+![version](https://img.shields.io/badge/version-0.5.0-blue)
 <!--BADGES-END-->
 
 A Claude Code plugin with the offline tools of the 3-pillars design system. A project keeps its tasks, rules and specs as plain Markdown files in `design/`: TRDD cards, one PRRD rules file, and specs. The TRDDs are the kanban: a card's column is its `column:` field, and every board, page or export is only a view of the files. No server is needed.
