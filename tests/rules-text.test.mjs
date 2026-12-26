@@ -184,15 +184,16 @@ test('the TRDD rule lets only the main agent write in design/, with the narrow e
     'never activated intentionally by subagents.',
     'A subagent that the main agent starts is not automation, and neither is a janitor agent invoked from a skill or a command: the main agent makes those changes itself.',
     'Background agents that a mod spawns, and janitor background agents that a mod or a cron fire spawns to run a chore or maintenance, count as automation and may write in `design/`',
-    'Every issue a 3-pillars linter finds is fixed by the main agent itself or, where the ai-maestro-janitor plugin is installed, becomes a janitor ticket that the main agent opens',
+    'Every issue a 3-pillars linter finds is fixed by the main agent itself or, where the ai-maestro-janitor plugin is installed, becomes a janitor ticket that the main agent opens and a janitor background agent works; a ticket asks only for a chore or a fix of janitor or repository configuration',
     'a change or decision about the project, or a bug in its code, is a TRDD instead',
     'A subagent can still save the proposal files or mockups into the design_dev folder, and notify the main agent of the path.',
-    'The main agent reads and evaluates those files, decides whether they are correct and follow its instructions',
+    'The main agent reads and evaluates those files, alone decides whether they are correct and follow its instructions',
     'the only one that can move those files into the design folder',
     'an entitled external agent that got the path of a file in `design_dev/` examines it and decides whether to have a mod move it.',
     'The mods that save requirement drafts and handoffs may write in `design/`',
     'a subagent must never be the one invoking explicitly the mods',
-    '`design/` is git-tracked; `design_dev/`, like every `*_dev/` folder, is gitignored and never pushed.',
+    'A mod lets a remote agent list and open the local folders of a project only when it is entitled and the guarantor confirms its identity, and never a file that may hold secrets.',
+    '`design/` is git-tracked and project scoped; `design_dev/`, like every `*_dev/` folder, is gitignored, local scoped and never pushed.',
   ]) assert.ok(text.includes(s), `rules/trdd-design-tasks.md: step 17 lacks "${s}"`)
   for (const rel of ['universal-kanban.md', 'prrd-design-rules.md']) assert.match(read(rel), /`trdd-design-tasks\.md`\s+step\s+17/, `rules/${rel}: does not point at step 17`)
 })

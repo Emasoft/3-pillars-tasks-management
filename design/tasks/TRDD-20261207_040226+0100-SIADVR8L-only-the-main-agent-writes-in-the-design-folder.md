@@ -4,7 +4,7 @@ title: Only the main agent writes in the design folder
 column: todo
 status: tasked
 created: 2026-12-07T04:02:26+0100
-updated: 2026-12-26T23:18:27+0100
+updated: 2026-12-26T23:20:57+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -55,7 +55,7 @@ The shipped rules do not say who may write in design/, and no hook stops a subag
 - [ ] a live run on a named Claude Code version shows a subagent Write and Bash into design refused and the main agent passing
 - [ ] the guard denies a subagent call when its own handler throws; a test holds it; a failed handler or unloaded module is named as fail-open
 - [ ] a check after an agent stops reports any change it made in design, to the main agent
-- [ ] step 17 states rules 69 to 80 and tests/rules-text.test.mjs holds each
+- [x] step 17 states rules 69 to 80 and tests/rules-text.test.mjs holds each
 
 ## Design
 
@@ -91,3 +91,4 @@ Evidence for each box: reports_dev/sonnet-worker, 20261226_231056, guard-card-ev
 4. The tests of a janitor agent and of a disguised agent pass today for another reason than the one they name, because the test kit starts every agent with the origin of the engine. Move what they mean to hold into the tests of the pure function, or say in their names what they show.
 5. A live run of the finished guard on the installed Claude Code: a file write and a shell write of a subagent refused, both of the main agent passed, and a change made while a subagent ran reported.
 By the main agent: step 17 gets what is missing of rules 70, 72, 74, 76 and 79. Left to the USER as before: an agent that the main agent starts in a turn of a cron fire is refused, against the letter of rule 77. By the heartbeat rule of the janitor its daemon launches its background agents itself, so none of them should meet this refusal; that was read, not tried.
+Step 17 is done: it now also says what rules 70, 72, 74 and 79 add, and tests/rules-text.test.mjs holds each phrase (seen failing on the old text). Rule 76 for the mods of rule 74 is covered by the quoted order that a subagent never invokes the mods.

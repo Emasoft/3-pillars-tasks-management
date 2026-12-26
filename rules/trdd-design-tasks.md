@@ -163,17 +163,21 @@ or **USER-scoped** — see step 1 for the roots and their git status.
     agent invoked from a skill or a command: the main agent makes those changes itself.
     Design work can still be delegated (USER, 2026-12-07): "A subagent can still save the proposal
     files or mockups into the design_dev folder, and notify the main agent of the path." The main
-    agent reads and evaluates those files, decides whether they are correct and follow its
+    agent reads and evaluates those files, alone decides whether they are correct and follow its
     instructions, and is "the only one that can move those files into the design folder", apart
     from the automation of the exception above, as when an entitled external agent that got the path
-    of a file in `design_dev/` examines it and decides whether to have a mod move it. `design/` is
-    git-tracked; `design_dev/`, like every `*_dev/` folder, is gitignored and never pushed. The mods
-    that save requirement drafts and handoffs may write in `design/`; "a subagent must never be the
-    one invoking explicitly the mods" (USER, 2026-12-07). Background agents that a mod spawns, and
-    janitor background agents that a mod or a cron fire spawns to run a chore or maintenance, count
+    of a file in `design_dev/` examines it and decides whether to have a mod move it. A mod lets a
+    remote agent list and open the local folders of a project only when it is entitled and the
+    guarantor confirms its identity, and never a file that may hold secrets. `design/` is
+    git-tracked and project scoped; `design_dev/`, like every `*_dev/` folder, is gitignored, local
+    scoped and never pushed. The mods that save requirement drafts and handoffs may write in
+    `design/`; "a subagent must never be the one invoking explicitly the mods" (USER, 2026-12-07).
+    Background agents that a mod spawns, and janitor background agents that a mod or a cron fire
+    spawns to run a chore or maintenance, count
     as automation and may write in `design/` (USER, 2026-12-07). Every issue a 3-pillars linter
     finds is fixed by the main agent itself or, where the ai-maestro-janitor plugin is installed,
-    becomes a janitor ticket that the main agent opens; a ticket asks only for a chore or a fix of
+    becomes a janitor ticket that the main agent opens and a janitor background agent works; a ticket
+    asks only for a chore or a fix of
     janitor or repository configuration, and a change or decision about the project, or a bug in its
     code, is a TRDD instead (USER, 2026-12-07).
 
