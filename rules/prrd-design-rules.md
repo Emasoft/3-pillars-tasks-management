@@ -23,6 +23,7 @@ agent would otherwise apply. When a PRRD exists, there is no substitute for it.
 > (read, search, add, change), the mirror (§0) discipline, the
 > bootstrap + migration procedures, the grep cheat-sheet, and the anti-patterns.
 > Everything below is normative on its own.
+> Which tool and verb answers a question: the skill `3-pillars-tasks-management:trdd-prrd-spec-commands`.
 
 ## No PRRD.md, or no design folder at all
 

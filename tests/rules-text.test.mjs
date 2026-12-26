@@ -226,6 +226,12 @@ test('the opening rule of the TRDD reference names sections that exist and says 
 
 // TRDD-4LVR2DP8: the installed kanban rule is read in projects that have none of this repository's source files, so it owns the
 // column vocabulary itself. WHY the source is read here: the rule's lists must stay equal to what the tools accept.
+// TRDD-FIHV2N9L: a rule teaches when, the skill which tool; without the pointer a reader of the rule alone guesses a verb.
+test('each of the three rules names the skill that says which tool answers a question, and the skill exists', () => {
+  const skill = 'trdd-prrd-spec-commands'
+  assert.match(fs.readFileSync(path.join(ROOT, 'skills', skill, 'SKILL.md'), 'utf8'), new RegExp(`^name: ${skill}$`, 'm'))
+  for (const rel of ['prrd-design-rules.md', 'trdd-design-tasks.md', 'universal-kanban.md']) assert.ok(read(rel).includes(`3-pillars-tasks-management:${skill}`), rel)
+})
 // TRDD-43QGMRS0: the rules are installed into the rules folder of the user, where a path under src/ of this repository opens nothing.
 test('no file under rules/ cites a path under src/ of this repository', () => {
   const files = fs.readdirSync(RULES, { recursive: true }).filter((name) => fs.statSync(path.join(RULES, name)).isFile())
