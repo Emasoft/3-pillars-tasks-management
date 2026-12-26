@@ -250,7 +250,9 @@ export async function runPath($: EngineInterface, ctx: SetupContext, enabled: bo
   try {
     // WHY only AIM_AGENT_NAME: it marks a session of the AI Maestro harness; the other variable the harness sets, AID_AUTH,
     // is secret and stays unread. WHY literal names: the host answers only for a name that the module spells out.
-    const harness = (await $.env.get('AIM_AGENT_NAME')) !== undefined
+    // WHY an empty value is no harness: the AI Maestro launcher (Emasoft/ai-maestro pull request 193) takes an empty
+    // AIM_AGENT_NAME as unset, and the two must agree on which session is the harness's.
+    const harness = ((await $.env.get('AIM_AGENT_NAME')) ?? '') !== ''
     const path = (await $.env.get('PATH')) ?? ''
     const d = pathDecision({ os: ctx.os, data: ctx.data, shims: shims.outcome !== 'off', done: shims.done ?? null, harness, path })
     if (d.action === 'none') return report(d.outcome, [], [d.why])

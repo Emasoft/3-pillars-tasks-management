@@ -38,6 +38,10 @@ type GuardWorld = Disk & {
   /** How many agents Claude Code's own agent.spawn started, and what $.agent.list() answers. */
   spawned: number
   agents: Array<{ id: string; name?: string }>
+  /** What Claude Code's own tool answers a call; { result: 'ran' } when not set. The tool hint reads its text and isReadOnly. */
+  reply: ((e: any) => any) | undefined
+  /** How many times the mod asked $.session.id(). */
+  idAsked: number
 }
 
 /**
@@ -80,7 +84,7 @@ function real(d: Disk, path: string): string | undefined {
 // Register every stub the plugin's calls need; the kit wants them before the first call on $.
 function guardWorld(on: any, store: Record<string, unknown> = {}): GuardWorld {
   mock.clock(on, { now: 10_000 })
-  const w: GuardWorld = { ...disk(), store: new Map(Object.entries(store)), ran: [], asked: [], logs: [], toasts: [], diskRefused: undefined, storeRefused: undefined, repoRefused: undefined, env: { HOME }, cwd: PROJ, root: PROJ, repo: undefined, spawned: 0, agents: [] }
+  const w: GuardWorld = { ...disk(), store: new Map(Object.entries(store)), ran: [], asked: [], logs: [], toasts: [], diskRefused: undefined, storeRefused: undefined, repoRefused: undefined, env: { HOME }, cwd: PROJ, root: PROJ, repo: undefined, spawned: 0, agents: [], reply: undefined, idAsked: 0 }
   on('store.get', ($: any, e: any) => (w.storeRefused === undefined ? { value: w.store.get(e.key) } : { deny: w.storeRefused }))
   on('store.set', ($: any, e: any) => {
     w.store.set(e.key, e.value)
@@ -93,7 +97,10 @@ function guardWorld(on: any, store: Record<string, unknown> = {}): GuardWorld {
   on('tool.register', ($: any, e: any) => ({ value: { tool: `mcp__${PLUGIN}__${e.name}` } }))
   on('command.register', ($: any, e: any) => ({ value: { command: e.name } }))
   on('env.get', ($: any, e: any) => ({ value: w.env[e.name] }))
-  on('session.id', () => ({ value: 'sess-1' }))
+  on('session.id', () => {
+    w.idAsked += 1
+    return { value: 'sess-1' }
+  })
   on('session.cwd', () => ({ value: w.cwd }))
   on('session.root', () => ({ value: w.root }))
   on('session.repo', () => (w.repoRefused !== undefined ? { deny: w.repoRefused } : { value: w.repo === null ? null : { root: w.repo ?? w.root, remote: null, internal: false, name: null } }))
@@ -132,7 +139,7 @@ function guardWorld(on: any, store: Record<string, unknown> = {}): GuardWorld {
   // Claude Code's own tools, beneath the hook.
   on('tool.call', ($: any, e: any) => {
     w.ran.push(e)
-    return { result: 'ran' }
+    return w.reply?.(e) ?? { result: 'ran' }
   })
   // Claude Code's own start of an agent and of a turn, and its list of agents. A started agent gets the next id.
   on('agent.spawn', ($: any, e: any) => ({ model: 'm', agentId: e.resume?.agentId ?? `ag${(w.spawned += 1)}` }))
@@ -899,5 +906,105 @@ describe('what is said, and a check that fails', () => {
     w.storeRefused = 'the store is locked'
     expect(await wrong($, w, [{ tool: 'Write', file_path: `${PROJ}/design/tasks/a.md`, content: 'x' }], 'refused')).toEqual([])
     expect(await wrong($, w, [bash('cat design/tasks/TRDD-1.md')], 'passed')).toEqual([])
+  })
+})
+
+// The tool hint (TRDD-5XMB0D22, hooks/design-guard/hint.ts): a call that reads or searches a design folder by hand gets
+// one line for the model in its result's context, once per zone in each agent's context; the call and its result stay.
+describe('the tool hint', () => {
+  const HINT = 'design-guard.tool-hint'
+  const BIN = `${HOME}/.claude/plugins/data/${PLUGIN}-inline/bin`
+  const RULES = `3-pillars: rules are read with ${BIN}/prrdgrep "word", a ranked search of the PRRD.`
+  const SPECS = `3-pillars: specs are read with ${BIN}/specgrep "word", a ranked search.`
+  const TASKS = `3-pillars: tasks are read with ${BIN}/trddgrep "word", trddgrep cat <id>, trddgrep next.`
+  const ALL = `3-pillars tools in ${BIN}/: prrdgrep "word" (rules), specgrep "word" (specs), trddgrep "word" (tasks).`
+  const PRRD: Call = { tool: 'Read', file_path: `${PROJ}/design/requirements/PRRD.md` }
+  /** Claude Code's own answer: the output as the model reads it, a command held read-only unless it redirects. */
+  const answer = (w: GuardWorld, output: (e: any) => string = () => 'out'): void => {
+    w.reply = (e) => ({ result: 'ran', text: output(e), ...(e.tool === 'Bash' && !String(e.command).includes('>') ? { isReadOnly: true } : {}) })
+  }
+
+  test('a read of a design folder gets one line naming the tool, once per zone and agent; the result stays as it was', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    answer(w)
+    await start($)
+    const first = await byMain($, PRRD)
+    const again = await byMain($, PRRD)
+    // What the tool answered, and only one line more: the kit's own engine says what else the answer holds.
+    expect(again).toEqual({ result: 'ran', text: 'out' })
+    expect(first).toEqual({ ...again, context: [RULES] })
+    expect((await byMain($, bash('grep -rn password design/requirements'))).context).toBeUndefined()
+    expect((await byMain($, { tool: 'Read', file_path: `${PROJ}/design/tasks/TRDD-1.md` })).context).toEqual([TASKS])
+    // A subagent reads a context of its own, which never held the main agent's line.
+    expect((await fire($, PRRD)).context).toEqual([RULES])
+    expect(w.ran).toHaveLength(5)
+    expect(w.logs.filter((line) => line.startsWith('design-guard: the result'))).toEqual([
+      'design-guard: the result of Read of the main agent names the tool that reads it',
+      'design-guard: the result of Read of the main agent names the tool that reads it',
+      'design-guard: the result of Read of subagent a1 names the tool that reads it',
+    ])
+  })
+
+  test('a search of the whole folder names every tool; a search of the root names the zones of its hits', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    answer(w, (e) => (e.command === 'grep -rn password .' ? './design/tasks/TRDD-1.md:3:password\n./src/a.ts:1:password' : e.tool === 'Grep' ? `${PROJ}/design/specs/a.md:1:password` : 'out'))
+    await start($)
+    expect((await byMain($, bash('grep -rni password design/'))).context).toEqual([ALL])
+    expect((await fire($, bash('grep -rn password .'))).context).toEqual([TASKS])
+    expect((await fire($, { tool: 'Grep', pattern: 'password' })).context).toEqual([SPECS])
+    expect((await fire($, { tool: 'Glob', pattern: 'design/requirements/*.md' })).context).toEqual([RULES])
+  })
+
+  test('no line for a call that runs one of the four tools, may write, fails, is refused, or reads outside a design folder', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    answer(w, (e) => (String(e.command ?? '').startsWith('trddgrep') ? 'design/tasks/TRDD-1.md:1:password' : 'out'))
+    await start($)
+    const textOnly: Call[] = [
+      bash('trddgrep password'),
+      bash(`${BIN}/prrdgrep password`),
+      bash('cat design/tasks/TRDD-1.md > /tmp/a'),
+      bash('grep -rn password src'),
+      { tool: 'Read', file_path: `${PROJ}/src/a.ts` },
+      { tool: 'Read', file_path: `${PROJ}/design_dev/mock.md` },
+      { tool: 'Write', file_path: `${PROJ}/design/tasks/a.md`, content: 'x' },
+      { tool: 'Edit', file_path: `${PROJ}/design/requirements/PRRD.md`, old_string: 'a', new_string: 'b' },
+    ]
+    for (const call of textOnly) expect([call, (await byMain($, call)).context]).toEqual([call, undefined])
+    // Decided by the text alone: not even the session was asked.
+    expect(w.idAsked).toBe(0)
+    for (const call of [{ tool: 'Read', file_path: `${PROJ}/design/README.md` }, { tool: 'Read', file_path: `${PROJ}/src/design/button.css` }])
+      expect([call, (await byMain($, call)).context]).toEqual([call, undefined])
+    w.reply = () => ({ isError: true, result: 'no such file', text: 'no such file' })
+    expect((await byMain($, PRRD)).context).toBeUndefined()
+    answer(w)
+    expect((await fire($, { tool: 'Bash', command: 'cat design/tasks/TRDD-1.md; echo x > design/tasks/a.md' })).deny).toContain(REFUSED)
+    // After all of that, the first plain read still gets its line.
+    expect((await byMain($, PRRD)).context).toEqual([RULES])
+  })
+
+  test('switched off it makes no call but the switch; a switch that cannot be read leaves the call as it was', SLOW, async ($, on) => {
+    const w = guardWorld(on, { [keyFor(HINT)]: await signed(HINT, false, 5_000) })
+    answer(w)
+    await start($)
+    w.asked.length = 0
+    expect(await byMain($, PRRD)).toEqual({ result: 'ran', text: 'out' })
+    expect(w.idAsked).toBe(0)
+    expect(w.asked).toEqual([])
+    w.store.delete(keyFor(HINT))
+    w.storeRefused = 'the store is locked'
+    expect(await byMain($, PRRD)).toEqual({ result: 'ran', text: 'out' })
+    expect(w.logs.filter((line) => line.startsWith('design-guard: the tool hint failed'))).toEqual([`design-guard: the tool hint failed, and the call is left as it was: ${PLUGIN}: $.store.get: the store is locked`])
+    w.storeRefused = undefined
+    expect((await byMain($, PRRD)).context).toEqual([RULES])
+  })
+
+  test('a project without a design folder gets no line', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    answer(w)
+    w.cwd = '/work/bare'
+    w.root = '/work/bare'
+    await start($)
+    expect((await byMain($, { tool: 'Read', file_path: '/work/bare/design/tasks/a.md' })).context).toBeUndefined()
+    expect((await byMain($, bash('grep -rn password design/'))).context).toBeUndefined()
   })
 })

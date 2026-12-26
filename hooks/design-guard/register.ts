@@ -3,12 +3,14 @@
 // turn.complete hook note which subagent runs are under way. One tool.call hook, on the calls the engine marks with an
 // agentId and no other, refuses: a call of the main agent never enters it, and neither does a plain read. The order is the
 // safe one: first what the call does (text only), then the switch, then the file system; a call that writes nothing makes
-// no call on $ at all.
+// no call on $ at all. A second tool.call hook, the tool hint (TRDD-5XMB0D22, ./hint.ts), hears the reads and searches
+// of every agent, the main one included: it never refuses and never changes a call, and only adds one line for the model
+// to the result of a call that reads design/ by hand.
 import type { EngineInterface, On } from 'claude-code'
 
 import { debugLogSwitch } from '../debug-log/logic'
 import { logEvent } from '../debug-log/register'
-import { homeFolder } from '../mod-manager/files'
+import { configFolder, homeFolder } from '../mod-manager/files'
 import { defineSwitches, isOn } from '../switches/register'
 import {
   type Breach,
@@ -35,6 +37,7 @@ import {
   userRootsOf,
   within,
 } from './logic'
+import { HINT_DEF, HINT_SWITCH, ZONES_HINTED, type Zone, binOf, hintText, spotted, zoneOf } from './hint'
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 /** A path that is not there, as $.fs says it: any other refusal is not "missing" and fails the check. */
@@ -183,8 +186,55 @@ async function messaged($: EngineInterface, to: unknown): Promise<void> {
   }
 }
 
+// ---- The tool hint (TRDD-5XMB0D22, ./hint.ts) ------------------------------------------------------------------------
+
+// The zones each agent of each session was told about, as `<session> <agent> <zone>`: once per zone in each context the
+// model reads, the main agent's and each subagent's, since a subagent never sees a line the main agent got.
+const told = new Set<string>()
+// The shim folder the rules name: the same for every session of this module, so it is found once.
+let binDir: Promise<string | undefined> | undefined
+
+/** The line for a call's result; undefined when the call reads no design folder by hand, the hint is off, or all is told. */
+async function hintFor($: EngineInterface, tool: string, call: Record<string, unknown>, output: string, readOnly: boolean, agentId: string | undefined): Promise<string | undefined> {
+  const paths = spotted(tool, call, output, readOnly)
+  // WHY the text first: a call that names no design path makes no call on $ at all, not even the switch's.
+  if (paths === undefined) return undefined
+  // WHY a switch that cannot be read throws on to the hook, which leaves the call as it was: a hint that is not given
+  // costs nothing, where the guard's own switch counts as on (switchIsOn) because a missed refusal would.
+  if (!(await isOn($, HINT_SWITCH))) return undefined
+  const who = `${await $.session.id()} ${agentId ?? 'main'}`
+  if (ZONES_HINTED.every((zone) => told.has(`${who} ${zone}`))) return undefined
+  const facts = await factsOf($)
+  const corpora = new Map<Zone, Set<string>>()
+  for (const path of paths) {
+    const found = zoneOf(folded(absolute(path, facts)), facts.roots)
+    if (found === undefined) continue
+    for (const zone of found.zone === 'all' ? ZONES_HINTED : [found.zone]) {
+      if (!told.has(`${who} ${zone}`)) corpora.set(zone, (corpora.get(zone) ?? new Set<string>()).add(found.corpus))
+    }
+  }
+  // WHY a look at the corpus: a project without a design folder has nothing for the tools to find, and a Glob there
+  // answers without an error.
+  const zones = new Set<Zone>()
+  for (const [zone, folders] of corpora) {
+    for (const folder of folders) {
+      if (!(await $.fs.exists(folder))) continue
+      zones.add(zone)
+      break
+    }
+  }
+  if (zones.size === 0) return undefined
+  // A folder that cannot be found leaves the bare names, which the shim folder on PATH answers (hintText).
+  binDir ??= configFolder($)
+    .then((config) => binOf(config, $.plugin.name, $.plugin.root))
+    .catch(() => undefined)
+  const bin = await binDir
+  for (const zone of zones) told.add(`${who} ${zone}`)
+  return hintText(zones, bin)
+}
+
 export function registerDesignGuard(on: On): void {
-  defineSwitches([SWITCH_DEF, debugLogSwitch(MOD)])
+  defineSwitches([SWITCH_DEF, HINT_DEF, debugLogSwitch(MOD)])
 
   // Which subagent runs are under way. A run is one turn of the agent's loop; the main loop's turns do not count.
   on('turn.start', { agentId: /^/ }, async ($, e, next) => {
@@ -248,5 +298,27 @@ export function registerDesignGuard(on: On): void {
     const breach: Breach = { why: 'failed', error: next.error.kind }
     logEvent($, MOD, `${refusedLine(e.tool, e.agentId, breach)}: ${next.error.message}`)
     return { deny: refusalText(breach) }
+  })
+
+  // The tool hint (TRDD-5XMB0D22): its own matcher, since the guard's hook above hears neither the reads nor the main
+  // agent's calls. It runs the call first and changes nothing of it: the line goes into the result's context. The tools
+  // whose calls only read or search, Bash too when the command does (spotted). A RegExp, written here so that claude
+  // plugin validate shows it: the string form takes only the names of this build, and Claude Code 2.1.358 has no Grep and
+  // no Glob (its types, and the tool list of a session, 2026-12-26); they stay for a build that has them.
+  on('tool.call', { tool: /^(?:Read|Grep|Glob|Bash)$/ }, async ($, e, next) => {
+    const result = await next(e)
+    if (result.deny !== undefined || result.isError === true) return result
+    try {
+      const line = await hintFor($, e.tool, e as unknown as Record<string, unknown>, result.text ?? '', result.isReadOnly === true, e.agentId)
+      if (line === undefined) return result
+      logEvent($, MOD, `${MOD}: the result of ${e.tool} of ${e.agentId === undefined ? 'the main agent' : `subagent ${e.agentId}`} names the tool that reads it`, { to: 'debug' })
+      return { ...result, context: [...(result.context ?? []), line] }
+    } catch (error) {
+      logEvent($, MOD, `${MOD}: the tool hint failed, and the call is left as it was: ${messageOf(error)}`, { to: 'debug' })
+      return result
+    }
+  }).catch(async ($, e, next) => {
+    // Out of time or thrown: the call stands as it ran, or runs now when it had not (next is replay-safe here).
+    return next(e)
   })
 }

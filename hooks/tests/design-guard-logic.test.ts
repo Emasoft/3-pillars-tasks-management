@@ -26,6 +26,7 @@ import {
   userRootsOf,
   within,
 } from '../design-guard/logic'
+import { binOf, hintText, spotted, zoneOf } from '../design-guard/hint'
 import { SLOW } from './slow'
 
 const FACTS = { cwd: '/work/proj/src', root: '/work/proj', home: '/home/tester' }
@@ -563,4 +564,84 @@ test("messagedIds: a subagent's message takes the exemption from the agent it re
   expect(messagedIds(['m1', 'm2', 'm3'], rows, 'main')).toEqual([])
   // With no list to look in, any of them may be the one meant.
   expect(messagedIds(['m1', 'm2'], undefined, 'main')).toEqual(['m1', 'm2'])
+})
+
+// ---- The tool hint (TRDD-5XMB0D22) ---------------------------------------------------------------------------------
+
+const HINT_ROOTS = ['/home/tester/.claude/3-pillars/design', '/work/proj/design']
+const BIN = '/home/tester/.claude/plugins/data/3-pillars-tasks-management-emasoft-plugins/bin'
+
+describe('tool hint', () => {
+  test('zoneOf: the zone of a corpus path, or every zone for the corpus itself or a glob over it', () => {
+    expect(zoneOf('/work/proj/design/requirements/PRRD.md', HINT_ROOTS)).toEqual({ zone: 'rules', corpus: '/work/proj/design' })
+    expect(zoneOf('/work/proj/design/specs', HINT_ROOTS)).toEqual({ zone: 'specs', corpus: '/work/proj/design' })
+    for (const zone of ['tasks', 'proposals', 'archived']) expect(zoneOf(`/work/proj/design/${zone}/TRDD-1.md`, HINT_ROOTS)).toEqual({ zone: 'tasks', corpus: '/work/proj/design' })
+    expect(zoneOf('/work/proj/DESIGN/Requirements', HINT_ROOTS)).toEqual({ zone: 'rules', corpus: '/work/proj/DESIGN' })
+    expect(zoneOf('/work/proj/design', HINT_ROOTS)).toEqual({ zone: 'all', corpus: '/work/proj/design' })
+    expect(zoneOf('/work/proj/design/**', HINT_ROOTS)).toEqual({ zone: 'all', corpus: '/work/proj/design' })
+    expect(zoneOf('/work/proj/.claude/local/design/tasks/TRDD-2.md', HINT_ROOTS)).toEqual({ zone: 'tasks', corpus: '/work/proj/.claude/local/design' })
+    expect(zoneOf('/home/tester/.claude/3-pillars/design/specs/a.md', HINT_ROOTS)).toEqual({ zone: 'specs', corpus: '/home/tester/.claude/3-pillars/design' })
+    // A design folder of another project counts by the zone in its path, as placeOf counts it.
+    expect(zoneOf('/work/other/packages/a/design/specs/x.md', HINT_ROOTS)).toEqual({ zone: 'specs', corpus: '/work/other/packages/a/design' })
+    // No tool of the plugin answers these, or they are no corpus: no line.
+    for (const path of [
+      '/work/proj/design/README.md',
+      '/work/proj/design/handoffs/a.md',
+      '/work/proj/design/requirements-drafts/a.md',
+      '/work/proj/design_dev/design/tasks/a.md',
+      '/work/proj/src/design/button.css',
+      '/work/proj/designer/tasks/a.md',
+      '/work/other/design',
+    ])
+      expect([path, zoneOf(path, HINT_ROOTS)]).toEqual([path, undefined])
+  })
+
+  test('spotted: a read or a search that names a design path, or a search whose hits are in one; text only', () => {
+    expect(spotted('Read', { file_path: '/work/proj/design/requirements/PRRD.md' }, '1\tx', true)).toEqual(['/work/proj/design/requirements'])
+    expect(spotted('Read', { file_path: '/work/proj/src/a.ts' }, '1\tdesign/tasks/x.md', true)).toBeUndefined()
+    expect(spotted('Grep', { pattern: 'password', path: 'design/requirements' }, 'Found 1 file', true)).toEqual(['design/requirements'])
+    expect(spotted('Glob', { pattern: 'design/specs/*.md' }, '', true)).toEqual(['design/specs'])
+    expect(spotted('Glob', { pattern: '*.md', path: '/work/proj/design' }, '', true)).toEqual(['/work/proj/design/*.md'])
+    // A search of the root: the hits it returns name the zone.
+    const hits = '/work/proj/design/requirements/PRRD.md:12:- **G3.1** never log a password\n/work/proj/src/a.ts:4:password'
+    expect(spotted('Grep', { pattern: 'password' }, hits, true)).toEqual(['/work/proj/design/requirements'])
+    expect(spotted('Bash', { command: 'grep -rn password .' }, './design/specs/auth.md:3:password\n./src/a.ts:1:password', true)).toEqual(['design/specs'])
+    expect(spotted('Glob', { pattern: '**/*.md' }, '/work/proj/design/tasks/TRDD-1.md\n/work/proj/README.md', true)).toEqual(['/work/proj/design/tasks'])
+    // A command that names design/: its own paths count, and the lines it prints do not.
+    expect(spotted('Bash', { command: 'grep -rn password design/requirements' }, 'design/specs/a.md:1:password', true)).toEqual(['./design/requirements'])
+    // Lines that do not start with a path are no hits: what git status prints.
+    expect(spotted('Bash', { command: 'git status' }, 'On branch main\n\tmodified:   design/tasks/TRDD-1.md\n M design/specs/a.md', true)).toBeUndefined()
+    // Never for a call that runs one of the four tools, nor for a command that may write.
+    expect(spotted('Bash', { command: 'trddgrep password' }, 'design/tasks/TRDD-1.md', true)).toBeUndefined()
+    expect(spotted('Bash', { command: '/x/bin/prrdgrep password; cat design/requirements/PRRD.md' }, '', true)).toBeUndefined()
+    expect(spotted('Bash', { command: 'kanbangrep --all' }, 'design/tasks/TRDD-1.md', true)).toBeUndefined()
+    expect(spotted('Bash', { command: 'cat design/requirements/PRRD.md' }, 'x', false)).toBeUndefined()
+    expect(spotted('Bash', { command: 'cat design/requirements/PRRD.md > /tmp/a' }, '', true)).toBeUndefined()
+    // Other tools, and calls with no design path anywhere.
+    expect(spotted('Write', { file_path: '/work/proj/design/tasks/a.md' }, '', true)).toBeUndefined()
+    expect(spotted('Grep', { pattern: 'x', path: '/work/proj/src' }, '/work/proj/src/a.ts:1:x', true)).toBeUndefined()
+  })
+
+  test('hintText: one line under 200 characters that names the tool by the path the rules give', () => {
+    expect(hintText(new Set(['rules']), BIN)).toBe(`3-pillars: rules are read with ${BIN}/prrdgrep "word", a ranked search of the PRRD.`)
+    expect(hintText(new Set(['specs']), BIN)).toBe(`3-pillars: specs are read with ${BIN}/specgrep "word", a ranked search.`)
+    expect(hintText(new Set(['tasks']), BIN)).toBe(`3-pillars: tasks are read with ${BIN}/trddgrep "word", trddgrep cat <id>, trddgrep next.`)
+    expect(hintText(new Set(['tasks', 'rules', 'specs']), BIN)).toBe(`3-pillars tools in ${BIN}/: prrdgrep "word" (rules), specgrep "word" (specs), trddgrep "word" (tasks).`)
+    expect(hintText(new Set(['tasks', 'rules']), BIN)).toBe(`3-pillars tools in ${BIN}/: prrdgrep "word" (rules), trddgrep "word" (tasks).`)
+    // A long home folder or marketplace name: past 200 characters the line names the tools bare, as the shim folder on PATH answers them.
+    const long = `/Users/${'n'.repeat(40)}/.claude/plugins/data/3-pillars-tasks-management-a-marketplace-with-a-long-name/bin`
+    for (const zones of [['rules'], ['specs'], ['tasks'], ['rules', 'specs', 'tasks']] as const) {
+      expect(hintText(new Set(zones), BIN).length).toBeLessThan(200)
+      expect(hintText(new Set(zones), long).length).toBeLessThan(200)
+    }
+    expect(hintText(new Set(['rules', 'specs', 'tasks']), long)).toBe('3-pillars tools: prrdgrep "word" (rules), specgrep "word" (specs), trddgrep "word" (tasks).')
+    expect(hintText(new Set(['rules']), undefined)).toBe('3-pillars: rules are read with prrdgrep "word", a ranked search of the PRRD.')
+  })
+
+  test('binOf: the shim folder in the plugin data folder, quoted for a shell as the rules write it', () => {
+    const installed = '/home/tester/.claude/plugins/cache/emasoft-plugins/3-pillars-tasks-management/0.5.0'
+    expect(binOf('/home/tester/.claude', '3-pillars-tasks-management', installed)).toBe(BIN)
+    expect(binOf('/home/tester/.claude', '3-pillars-tasks-management', '/work/checkout')).toBe('/home/tester/.claude/plugins/data/3-pillars-tasks-management-inline/bin')
+    expect(binOf('/home/my user/.claude', '3-pillars-tasks-management', '/work/checkout')).toBe("'/home/my user/.claude/plugins/data/3-pillars-tasks-management-inline/bin'")
+  })
 })

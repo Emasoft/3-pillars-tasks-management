@@ -964,6 +964,16 @@ test('path: nothing in a session of the AI Maestro harness, and AID_AUTH is neve
   expect(w.envGets).not.toContain('AID_AUTH')
 })
 
+// The launcher of AI Maestro (Emasoft/ai-maestro pull request 193) runs this plugin's tools when AIM_AGENT_NAME is empty
+// or unset ([ -z "${AIM_AGENT_NAME:-}" ]): an empty value is no harness session there, so it is none here either.
+test('path: an AIM_AGENT_NAME set to an empty text is no harness session: the shim folder goes first on PATH', SLOW, async ($, on) => {
+  const w = pathWorld(on)
+  w.env.AIM_AGENT_NAME = ''
+  await fire($, w)
+  expect(w.envSets).toEqual([['PATH', `${BIN}:${PATH}`]])
+  expect(w.envGets).toContain('AIM_AGENT_NAME')
+})
+
 test('path: nothing when the shims function left a tool without its shim, stopped, or is switched off', SLOW, async ($, on) => {
   const w = pathWorld(on)
   // A file of somebody else under the name of a tool: the shims function leaves it, so the bare name would run it.
