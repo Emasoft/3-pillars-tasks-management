@@ -44,7 +44,7 @@ def test_node_suite(npm_args: list[str]) -> None:
         pytest.skip("claude is not on PATH, so `claude plugin test` cannot run the hooks kit tests")
     npm = shutil.which("npm")
     assert npm is not None, "npm is not on PATH, so the Node suite cannot run"
-    assert (ROOT / "node_modules").is_dir(), "node_modules/ is missing: run `npm ci` first"
+    assert (ROOT / "node_modules").is_dir(), "node_modules/ is missing: run `npm ci --ignore-scripts` first"
     with own_temp_folder() as env:
         result = subprocess.run(
             [npm, *npm_args],

@@ -158,7 +158,7 @@ jobs:
           cache: npm
 
       - name: Install Node dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       # Cross-run CPV scan-cache (optional, big win for fix loops).
       # The cache key includes the hash of .cpv-self-hashes.json so any
@@ -292,7 +292,7 @@ jobs:
           cache: npm
 
       - name: Install Node dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       # TRDD-HDBB2NNO: the mods kit tests under hooks/tests/*.test.ts run only under
       # `claude plugin test`, which npm test and publish.py never called, so a mod
