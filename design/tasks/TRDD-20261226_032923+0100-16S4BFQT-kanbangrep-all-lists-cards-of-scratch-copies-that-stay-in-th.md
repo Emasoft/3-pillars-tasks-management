@@ -4,7 +4,7 @@ title: kanbangrep --all lists cards of scratch copies that stay in the registry
 column: backburner
 status: tasked
 created: 2026-12-26T03:29:23+0100
-updated: 2026-12-26T03:29:23+0100
+updated: 2026-12-26T03:47:36+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -21,7 +21,7 @@ approval-datetime: 2026-12-26T03:29:23+0100
 
 # kanbangrep --all lists cards of scratch copies that stay in the registry
 
-Seen on 2026-12-26: kanbangrep --all lists 483 cards of this project twice. A copy of the project under reports_dev/, made by a worker in November, stands in the registry of projects and is never dropped, and ten smaller scratch projects under reports_dev/ and tests_dev/ with it. TRDD-44VKC4GW stops new ones from being registered; the old entries need the same rule.
+Seen on 2026-12-26: kanbangrep --all lists 483 cards of this project twice. A copy of the project under reports_dev/, made by a worker in November, stands in the registry of projects and is never dropped, and nine smaller scratch projects under reports_dev/ and tests_dev/ with it. TRDD-44VKC4GW stops new ones from being registered; the old entries need the same rule.
 
 ## Acceptance
 

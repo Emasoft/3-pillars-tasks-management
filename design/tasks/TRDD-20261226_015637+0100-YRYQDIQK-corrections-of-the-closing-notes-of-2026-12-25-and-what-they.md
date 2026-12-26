@@ -4,7 +4,7 @@ title: corrections of the closing notes of 2026-12-25 and what they left open
 column: backburner
 status: tasked
 created: 2026-12-26T01:56:37+0100
-updated: 2026-12-26T03:29:16+0100
+updated: 2026-12-26T03:47:44+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -47,6 +47,8 @@ Corrections of what the main agent wrote on 2026-12-25, when 39 TRDDs were close
 - 2026-12-26: the whole Node suite ran on the tree with the corrected id form: 1,825 of 1,828 passed, tests/documented-commands.test.mjs with them. The three that failed were pins of what had changed on 2026-12-25 (stdin for a lone dash, the new lines of env, a column filter that a search honours); an empty stdin was accepted as a text and is refused now.
 - 2026-12-26: box 1 was ticked too early and is open again: the one whole run gave 1,825 of 1,828, and after the corrections only the five files concerned ran. It is ticked when a whole run on the committed tree is green.
 - 2026-12-26: questions that a TRDD left to the USER and that the main agent answered on 2026-12-26 in the USER's place, on the order of 2026-12-25 to decide all issues on verified facts: TRDD-R3QPDBAM (may the main session close a TRDD about its own breach of a USER ruling alone: answered yes; does the answer about MEMORY.md stand: yes), TRDD-QDXML127 (a slip without effect needs no TRDD), TRDD-3ADY4QB5 (an archived parent keeps its finding), TRDD-JEYSRYVK (the nine values of task-type stay). The USER was told of them on 2026-12-26 and can change each; a change gets a new TRDD, because these are archived.
+- 2026-12-26: the list above was not complete. Also answered in the USER's place: TRDD-B96KOJGE (no verb redacts a path in an archived TRDD; the USER may still choose one of its two verbs) and the review of the rule text of TRDD-JEYSRYVK, which waited for the USER's word on the wording. The answer about MEMORY.md on TRDD-R3QPDBAM rests on the text of the memory rules; whether a hook refuses such an edit was not tried. The finding that TRDD-3ADY4QB5 leaves is an error of lint, not a warning: lint of this project ends with exit 1 until the open prerequisite of the archived TRDD is finished.
+- 2026-12-26: answers in the USER's place inside the running batch of small fixes, not merged yet: TRDD-HR2XXX8C (a draft of a deleted worktree goes with its repository, when that still exists), TRDD-4V38JD1B (a rule with a created stamp in the future can still be changed, and lint reports the stamp), TRDD-J29UO1OT (no session id is read while handoffs.save is off). Still open for the USER: TRDD-53PCVAL1 (does the observation go to the owner of the review plugin) and TRDD-44VKC4GW (what becomes of the registered 8jxc-probe folder).
 
 ## Approval log
 
