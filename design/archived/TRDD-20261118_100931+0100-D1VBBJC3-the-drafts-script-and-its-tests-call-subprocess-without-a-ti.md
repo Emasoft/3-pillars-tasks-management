@@ -1,10 +1,10 @@
 ---
 trdd-id: D1VBBJC3
 title: The drafts script and its tests call subprocess without a timeout
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T10:09:31+0100
-updated: 2026-11-18T10:09:31+0100
+updated: 2026-12-26T05:50:25+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T10:09:31+0100
+implementation-commits: [ccc10f95]
 ---
 
 # The drafts script and its tests call subprocess without a timeout
@@ -29,8 +30,13 @@ Decide whether the script gets a timeout on its git call and what it does when t
 
 ## Acceptance
 
-- [ ] The decision is on this card; if a timeout is added, a test shows the error path.
+- [x] The decision is on this card; if a timeout is added, a test shows the error path.
+
+## Notes
+
+- 2026-12-26: decided: 30 s for the git call, one error line and exit 2; a test with a git that never answers shows it.
 
 ## Approval log
 
 - 2026-11-18T10:09:31+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-26T05:50:25+0100 — COMPLETE by main-agent@3-pillars-tasks-management. built and checked by a second agent in a copy, diff read by the main agent, tests of the touched files pass. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).

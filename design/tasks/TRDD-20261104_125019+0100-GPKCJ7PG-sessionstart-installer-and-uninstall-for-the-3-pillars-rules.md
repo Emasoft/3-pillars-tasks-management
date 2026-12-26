@@ -4,7 +4,7 @@ title: SessionStart installer and uninstall for the 3-pillars rules
 column: todo
 status: tasked
 created: 2026-11-04T12:50:19+0100
-updated: 2026-11-29T10:45:14+0100
+updated: 2026-12-26T05:53:03+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -78,7 +78,7 @@ Rejected, no change: the outside model's suggestion that a missing rules/known-j
 - [ ] Known limitation (README too): a USER who deliberately installs an older version keeps the shim on the newer cache dir until Claude Code removes it; fixed only by the deferred installed_plugins.json shim.
 - Note (not a task): 69c96b7's message says "three review rounds"; rounds 1-2 were reviewed before the commit and round 3 after it. c16d702's "Lint shows no finding on this card" refers to a lint run before those boxes were added.
 - [ ] the D7 takeover into ~/.claude/rules-reference/ (when it lands) sits behind PRESENT and the installPath self-check
-- [ ] uninstall is tested with no <cfg>/rules dir
+- [x] uninstall is tested with no <cfg>/rules dir
 - Measurement behind the self check (2026-11-04): the janitor's user-scope installPath equals the expanded ${CLAUDE_PLUGIN_ROOT} of its skills, also after realpath; 103 user-scope keys, all boolean in enabledPlugins.
 - Post-install check: after the user-scope install, the SessionStart additionalContext must say the rules were written, not "this copy is not the user-scope install".
 - Disposition (2026-11-04, accepted): two copies at different versions sharing one DATA dir, both CANNOT TELL, re-announce the notice on alternating sessions. Rare, and it repeats a true notice.

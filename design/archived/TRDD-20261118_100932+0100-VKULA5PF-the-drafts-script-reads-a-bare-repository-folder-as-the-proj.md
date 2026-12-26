@@ -1,10 +1,10 @@
 ---
 trdd-id: VKULA5PF
 title: The drafts script reads a bare repository folder as the project
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T10:09:32+0100
-updated: 2026-11-18T10:09:32+0100
+updated: 2026-12-26T05:50:41+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T10:09:32+0100
+implementation-commits: [ccc10f95]
 ---
 
 # The drafts script reads a bare repository folder as the project
@@ -29,8 +30,13 @@ Run the script and, when a live load is allowed, the mod in a bare repository wi
 
 ## Acceptance
 
-- [ ] A test builds that layout under `tmp_path` and asserts what the script reads; the mod's answer is recorded, or the card says it waits for a live load.
+- [x] A test builds that layout under `tmp_path` and asserts what the script reads; the mod's answer is recorded, or the card says it waits for a live load.
+
+## Notes
+
+- 2026-12-26: the script reads the working directory in that layout, held by a test. What the mod reads there waits for a live load; both SKILL.md name the limit.
 
 ## Approval log
 
 - 2026-11-18T10:09:32+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-26T05:50:41+0100 — COMPLETE by main-agent@3-pillars-tasks-management. built and checked by a second agent in a copy, diff read by the main agent, tests of the touched files pass. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).

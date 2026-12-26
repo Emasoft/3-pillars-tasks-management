@@ -1,10 +1,10 @@
 ---
 trdd-id: Q0AVK8RH
 title: One Python test writes its probe under TMPDIR or tmp instead of tmp_path
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T10:09:30+0100
-updated: 2026-11-18T10:09:30+0100
+updated: 2026-12-26T05:50:08+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T10:09:30+0100
+implementation-commits: [ccc10f95]
 ---
 
 # One Python test writes its probe under TMPDIR or tmp instead of tmp_path
@@ -29,8 +30,13 @@ Give the test the `tmp_path` argument and build its paths from it, as the other 
 
 ## Acceptance
 
-- [ ] The test writes only under `tmp_path`; the file passes, run alone.
+- [x] The test writes only under `tmp_path`; the file passes, run alone.
+
+## Notes
+
+- 2026-12-26: the draft and its project path lie under tmp_path.
 
 ## Approval log
 
 - 2026-11-18T10:09:30+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-26T05:50:08+0100 — COMPLETE by main-agent@3-pillars-tasks-management. built and checked by a second agent in a copy, diff read by the main agent, tests of the touched files pass. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).

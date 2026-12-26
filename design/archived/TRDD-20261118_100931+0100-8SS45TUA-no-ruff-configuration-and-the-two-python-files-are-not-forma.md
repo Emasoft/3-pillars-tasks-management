@@ -1,10 +1,10 @@
 ---
 trdd-id: 8SS45TUA
 title: No ruff configuration and the two Python files are not format clean
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T10:09:31+0100
-updated: 2026-11-18T10:09:31+0100
+updated: 2026-12-26T05:50:17+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T10:09:31+0100
+implementation-commits: [ccc10f95]
 ---
 
 # No ruff configuration and the two Python files are not format clean
@@ -29,8 +30,13 @@ Decide the line length of the Python files of this plugin and write it down in o
 
 ## Acceptance
 
-- [ ] One ruff configuration exists; `ruff check` and `ruff format --check` are clean on both files; the test file passes, run alone.
+- [x] One ruff configuration exists; `ruff check` and `ruff format --check` are clean on both files; the test file passes, run alone.
+
+## Notes
+
+- 2026-12-26: .ruff.toml is the one configuration; both files are clean under check and format, and the test file passes.
 
 ## Approval log
 
 - 2026-11-18T10:09:31+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-26T05:50:17+0100 — COMPLETE by main-agent@3-pillars-tasks-management. built and checked by a second agent in a copy, diff read by the main agent, tests of the touched files pass. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).

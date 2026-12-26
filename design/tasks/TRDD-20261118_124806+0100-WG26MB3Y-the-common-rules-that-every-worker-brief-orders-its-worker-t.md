@@ -4,7 +4,7 @@ title: The common rules that every worker brief orders its worker to read live o
 column: backburner
 status: tasked
 created: 2026-11-18T12:48:06+0100
-updated: 2026-11-18T12:48:06+0100
+updated: 2026-12-26T05:51:32+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -35,6 +35,10 @@ The two points for the USER about the closing of TRDD-NCEASESC have a TRDD of th
 
 - [ ] The rules are in a tracked file without machine paths, and a brief reads them from there.
 - [x] The two points about TRDD-NCEASESC have a TRDD of their own.
+
+## Notes
+
+- 2026-12-26: the rules are in docs/worker-common-rules.md, without a machine path. The box stays open until a brief has read them from there.
 
 ## Approval log
 

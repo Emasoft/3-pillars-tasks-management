@@ -1,10 +1,10 @@
 ---
 trdd-id: M2U9S8TR
 title: The rule paragraph of the TRDD reference points to numbered steps that the reference does not have
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T10:55:10+0100
-updated: 2026-11-18T10:55:10+0100
+updated: 2026-12-26T05:47:32+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -15,6 +15,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T10:55:10+0100
+implementation-commits: [ccc10f95]
 ---
 
 # The rule paragraph of the TRDD reference points to numbered steps that the reference does not have
@@ -29,8 +30,13 @@ Point the two places at the sections of the reference, or at the steps "of the r
 
 ## Acceptance
 
-- [ ] The paragraph of the reference names only places that exist, and the two statements are in the reference.
+- [x] The paragraph of the reference names only places that exist, and the two statements are in the reference.
+
+## Notes
+
+- 2026-12-26: the reference names sections that exist and holds both statements; tests/rules-text.test.mjs checks it.
 
 ## Approval log
 
 - 2026-11-18T10:55:10+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-26T05:47:32+0100 — COMPLETE by main-agent@3-pillars-tasks-management. built and checked by a second agent in a copy, diff read by the main agent, tests of the touched files pass. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).
