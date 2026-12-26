@@ -4,7 +4,7 @@ title: a guarantor contract lets any agent identity system vouch for agent ident
 column: design
 status: tasked
 created: 2026-11-19T00:25:18+0100
-updated: 2026-12-26T20:14:39+0100
+updated: 2026-12-26T20:27:05+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -56,3 +56,4 @@ USER, 2026-12-07, verbatim: "i approve the draft only if it passes the audit of 
 
 2026-11-19 (main session): the USER decision on approval tokens stays open here. TRDD-XMSRU7BZ (archived, f875870) only reworded APPROVAL-NO-TOKEN to an interim text: this plugin mints no tokens, so the warning cannot be cleared on a standalone corpus. Whether the lint stays, goes, or becomes the guarantor check is the USER's call on this card.
 2026-12-26: revision 2 of the spec answers every finding of the audit of 2026-12-07. It lies in design_dev/guarantor-contract (sha256 22503f7b1007..., not tracked) and goes to design/specs only after the Fable audit, which runs now. The main agent decided the open questions by default, on the order of the USER of 2026-12-25 to decide all issues: O-1 self-declared approval in Standalone; O-2 an ORCHESTRATOR assigns approved work only; O-3 older approvals count only through one envelope of the USER; O-4 one set of USER keys, copied to other machines for checking; O-5 no passkeys in version 1; O-6 macOS signs first, other systems check; O-7 directive titles need an OS user or sandbox of their own; O-8 from the directive: when the server is away, approved work goes on in the same instance only; O-9 one guarantor for a project at a time. The USER may change each.
+2026-12-26, the audited draft: sha256 22503f7b10075befc6d14a60f2ce4c71e9123ef7a352c757da288bb46323f922. The main agent has read two of its clauses so far, 3P-GC-01 and 3P-GC-45, and reads the rest before it goes to design/specs. For the USER beside O-1 to O-9: work while the server is away has no time limit; the credential of the USER needs an OS user or sandbox in which no agent runs. Choices of the author: unpin, uncover, void and root-retire stay possible while the server is away, because they only withdraw trust; proofs lie in design/proofs. Main risks that remain by section 12: a program that runs as the OS user of the checker; a server that lies; a script that a subagent runs; and T-23, an archive without git, a clone of an orphan branch or a design folder at a new path, on a machine with no trust store, reads as an ordinary project without a warning.
