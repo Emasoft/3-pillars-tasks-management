@@ -4,7 +4,7 @@ title: a session without a hint does not reach for the tools of the 3 pillars
 column: backburner
 status: tasked
 created: 2026-12-26T17:06:40+0100
-updated: 2026-12-26T20:07:36+0100
+updated: 2026-12-26T20:11:32+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -42,6 +42,7 @@ The first run of each of the first three kinds (6, 4 and 4) had a list of permis
 2026-12-26, a second set: ten requests written by a session that knew only what the four programs are for. The rules of 0.5.0 reached the right tool in 6 of 10 (one run, Haiku). The table was rewritten after the main agent had read these requests, so they cannot judge it either. The table stays as it is in reports_dev/tool-probe/table2.md; the next set is not read before the run. The run was stopped, because it slowed the tests of the release.
 2026-12-26, two unseen sets of ten requests, one run each, Haiku, table2.md unchanged since before the sets were made: rules of 0.5.0 5 and 7 of 10, with the table 7 and 8. The mark of the first box, nine of ten in two runs, is missed, and single runs of ten do not show a sure gain. The scorer now also counts kanbangrep without --all for a request about this project, so these numbers do not compare with the earlier ones; the 9 and 10 belong to another text of the table and to requests that were known.
 2026-12-26, where it fails: all five misses with the table are questions about a rule or a spec that the session answered with grep in design/. All twelve requests about tasks reached the tool, among them the six that change something; with the rules alone one change (one task waits for another) did not. So the table is not added on these numbers. The next idea to try is a hint at the moment itself: the mod that already looks at each call says once which tool answers, when a session searches or reads design/ directly. A changed table or a hint needs a new unseen set, and one round with the model of the USER's sessions.
+2026-12-26, the five missed sessions read whole: each searched the files with grep or cat, design/ among them, and none opened git history alone. Four answers were right all the same, because the small project holds nothing on the subject; one said that the PRRD does not seem to exist, though it does, so searching by hand did mislead once. For comparison, the rules alone reached the tool in ten of the twelve requests about tasks, the table in twelve. The score counts a call of the tool: of the six requests for a change, three ended in a change with the rules and four with the table, and the others named tasks that the small project does not have. The pointer to the skill is out of the three rules again.
 
 ## Approval log
 
