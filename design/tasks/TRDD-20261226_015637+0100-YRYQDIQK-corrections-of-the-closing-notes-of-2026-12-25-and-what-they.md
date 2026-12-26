@@ -1,0 +1,51 @@
+---
+trdd-id: YRYQDIQK
+title: corrections of the closing notes of 2026-12-25 and what they left open
+column: backburner
+status: tasked
+created: 2026-12-26T01:56:37+0100
+updated: 2026-12-26T03:09:25+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: bugfix
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: manager
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-12-26T01:56:37+0100
+---
+
+# corrections of the closing notes of 2026-12-25 and what they left open
+
+Corrections of what the main agent wrote on 2026-12-25, when 39 TRDDs were closed in one evening. They stand here because an archived TRDD takes no change.
+
+- TRDD-DXKVPO0J says that the header holds the bare id. The shipped reference shows `TRDD-<ID>` in npt, eht, derived-trdds and parent-trdd, and the bare form broke `new --derived` for every parent from commit ec344c24 on: the parent could not list the new TRDD, so it was not made. No release has that commit. Since 2026-12-26 `set` and `new` write the documented form, and a test makes derived TRDDs of both kinds.
+- The message of commit ec344c24 says that the new tests passed, 20 of 20 in four files. A fifth new file, tests/documented-commands.test.mjs, had last run before its fixture and the README were changed.
+- The message of commit 9f1064aa says thirty TRDDs; it was 27, and three followed in the next commit.
+- TRDD-7UVVT1Q8 says that the main agent made the review it waited for. On 2026-12-25 only its ticked boxes and two test files had been looked at.
+- TRDD-IYUI457P has a box "The USER has said whether the four issues are filed and fixed". The USER had not said it of these four. The main agent ticked it on the word of the USER of 2026-11-28, "decide yourself on the remaining issues" (quoted on TRDD-FUPWC09X).
+- TRDD-GSRPMTMG asked for a corrected command in each refusal over the command line. Built was the case of one misspelled option or column. A wrong --rule, --min-severity, --task-type or --zone gave none.
+- TRDD-2O8HNC2Y asked for a check of the stated exit code. The documents state no exit code beside a command, so the test checks that the tool understands the command.
+- TRDD-J8K7NWG5 names an env of kanbangrep. There is none, on purpose: it has no index, no registry entry and no state that would need explaining.
+- docs/header-guard.md said that every part of the guard had been taken out with a test failing each time. On the committed guard two of 22 removals went unnoticed at first; one has a case of its own since 2026-12-26, the other is held by tests/write-verbs-locks.test.mjs.
+
+## Acceptance
+
+- [x] new --derived works for both kinds and every spelling of the parent, held by a test, and the whole Node suite passes
+- [x] tests/documented-commands.test.mjs has run on the committed tree and passes
+- [x] the review of TRDD-7UVVT1Q8 is made and its result stands here
+- [x] a misspelled value of --rule, --min-severity, --task-type and --zone ends with the corrected command too
+- [x] docs/header-guard.md says what the removals of 2026-12-26 showed
+
+## Notes
+
+- 2026-12-26, the review of TRDD-7UVVT1Q8, each point against the code of today: (1) tests/gray-matter-single-import.test.mjs forbids a second import; (2) package.json and the lock file name 4.0.3 exactly; (3) refuseLanguageFence strips unprintable characters before it names the language; (4) tests/frontmatter-no-exec.test.mjs, which passes; (5) and (6) tried: show --json gives 1, true, a date and 0x10 as text and keeps gh:x/y#3, TRDD-12 and other:TRDD-BBBB2222 as written; (7) line 60 of the help. All seven hold.
+- 2026-12-26: the whole Node suite ran on the tree with the corrected id form: 1,825 of 1,828 passed, tests/documented-commands.test.mjs with them. The three that failed were pins of what had changed on 2026-12-25 (stdin for a lone dash, the new lines of env, a column filter that a search honours); an empty stdin was accepted as a text and is refused now.
+
+## Approval log
+
+- 2026-12-26T01:56:37+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.

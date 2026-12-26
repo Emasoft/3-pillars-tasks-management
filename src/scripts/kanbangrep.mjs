@@ -98,7 +98,7 @@ const listOf = (value, legal, flag) => {
   const names = value.split(',').map((s) => s.trim())
   const bad = names.find((name) => !legal.includes(name))
   if (bad !== undefined) {
-    correctFrom('kanbangrep', OPTIONS, [valueOf(flag, value, legal)])
+    correctFrom('kanbangrep', OPTIONS, [valueOf(flag, value, legal, bad)])
     refuse(`${flag} takes ${legal.join(', ')}, not ${JSON.stringify(bad)}`)
   }
   return names

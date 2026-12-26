@@ -284,7 +284,7 @@ test('search: several words are one phrase — unquoted = quoted, flags never en
   assert.equal(quoted.stdout, unquoted.stdout, 'quoted vs unquoted stdout')
   assert.equal(quoted.stderr, unquoted.stderr, 'quoted vs unquoted stderr')
   // A flag and its value, between or after the words, are stripped before the join: same answer, same pattern.
-  for (const args of [['alpha', '--limit', '5', 'beta'], ['alpha', 'beta', '--column', 'dev'], ['alpha', '--porcelain', 'beta'], ['alpha', '--no-index', 'beta']]) {
+  for (const args of [['alpha', '--limit', '5', 'beta'], ['alpha', 'beta', '--column', 'backburner'], ['alpha', '--porcelain', 'beta'], ['alpha', '--no-index', 'beta']]) {
     const r = cli(args)
     ok(r, args.join(' '))
     assert.ok(r.stdout.includes('PHRA1111') && !r.stdout.includes('FRST2222'), `${args.join(' ')}: ${r.stdout}`)

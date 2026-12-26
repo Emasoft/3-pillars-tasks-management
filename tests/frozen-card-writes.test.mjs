@@ -17,8 +17,8 @@ const picked = spawnSync("bash", ["-c", `. "${ROOT}/scripts/find-node.sh"; pick_
 const NODE = picked.stdout.trim()
 let T, DD
 
-function cli(args) {
-  const r = spawnSync(NODE, [DIST, "--design-dir", DD, ...args], { encoding: "utf8", env: { ...process.env, HOME: T, NO_COLOR: "1" } })
+function cli(args, input) {
+  const r = spawnSync(NODE, [DIST, "--design-dir", DD, ...args], { encoding: "utf8", input, env: { ...process.env, HOME: T, NO_COLOR: "1" } })
   // eslint-disable-next-line no-control-regex -- strips the ANSI colour codes the CLI prints, on purpose
   const strip = (s) => s.replace(/\x1b\[[0-9;]*m/g, "")
   return { ...r, stdout: strip(r.stdout), stderr: strip(r.stderr) }
@@ -397,8 +397,11 @@ test("append: a code fence or an HTML opener under the Approval log of a finishe
 test("append: a heading or a setext underline under the Approval log of a finished card is refused", () => {
   const id = finishedCard("append heading card")
   for (const text of ["## Anything", "# Title", "  ### indented", "---", "===", "-"]) {
-    assertRefused(id, () => cli(["append", id, "Approval log", text]))
+    // A lone `-` as an argument stands for stdin (TRDD-GBWYK8AD), so the texts arrive that way too, and an empty stdin is refused.
+    if (text !== "-") assertRefused(id, () => cli(["append", id, "Approval log", text]))
+    assertRefused(id, () => cli(["append", id, "Approval log", "-"], `${text}\n`))
   }
+  assertRefused(id, () => cli(["append", id, "Approval log", "-"], ""))
 })
 
 test("append: a normal \"- ...\" line still appends to the Approval log of a finished card", () => {

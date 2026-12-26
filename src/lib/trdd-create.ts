@@ -22,7 +22,7 @@ import path from 'path'
 import os from 'os'
 import { TRDD_ZONES, isoLocal, type TrddZone } from './trdd-store'
 import {
-  AUTHORITY_RANK, VALID_COLUMNS, expectedZone, statusForZone, parseTrddIdentity, TRDD_IDENTITY_FORMS, addsUnsafeText, bareId, findUnsafeText,
+  AUTHORITY_RANK, VALID_COLUMNS, expectedZone, statusForZone, parseTrddIdentity, TRDD_IDENTITY_FORMS, addsUnsafeText, bareId, findUnsafeText, writtenId,
 } from './trdd-vocabulary'
 import { LOCAL_SCOPE_SUFFIX, scopeOfDesignDir, trddSlugFromTitle } from './pillar/kinds'
 import { ensurePatternIgnored, LOCAL_SCOPE_FILE_IGNORE_PATTERN, type InitStep } from './pillar/prrd-init'
@@ -31,7 +31,7 @@ import { mainAgentProjectMismatch } from './trdd-identity'
 import { keyPhraseRefusal, keyPhrasesValue } from './trdd-key-phrases'
 import { readProjectId } from './trdd-project-id'
 import { columnLookup, dependencyProblem } from './trdd-dependency-lookup'
-import { DEPENDENCY_FORMS, dependencyEdits, dependencyList, dependencyValue, openDependencies } from './trdd-dependencies'
+import { DEPENDENCY_FORMS, dependencyEdits, dependencyList, dependencyValue, idList, openDependencies } from './trdd-dependencies'
 import { userDesignRoot } from './pillar/user-design-root'
 import { classedError } from './pillar/finish'
 import { parseFrontmatter } from './gray-matter-nocache'
@@ -89,7 +89,7 @@ const isoNow = () => isoLocal()
 
 export { readProjectId } from './trdd-project-id'
 
-const TASK_TYPES = new Set(['feature', 'bugfix', 'refactor', 'docs', 'infra', 'security', 'artifact', 'spike', 'audit'])
+export const TASK_TYPES: ReadonlySet<string> = new Set(['feature', 'bugfix', 'refactor', 'docs', 'infra', 'security', 'artifact', 'spike', 'audit'])
 
 export interface CreateTrddOpts {
   title: string
@@ -177,7 +177,7 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
   // The grammar is also the injection guard this line used to be — it admits no colon, no
   // whitespace and no control character, so no value can forge a second frontmatter line.
   if (!parseTrddIdentity(author)) throw classedError('AUTHOR', `author must be an identity — ${TRDD_IDENTITY_FORMS} (got "${author.slice(0, 40)}")`)
-  // An id is written TRDD-ABCD1234 everywhere else, and lower case names the same TRDD; the header holds the bare one (TRDD-DXKVPO0J).
+  // An id is written TRDD-ABCD1234 everywhere else, and lower case names the same TRDD (TRDD-DXKVPO0J).
   opts = { ...opts, parent: opts.parent && bareId(opts.parent), npt: opts.npt?.map(bareId), eht: opts.eht?.map(bareId) }
   const idShape = /^[A-Z0-9]{8}$/
   for (const [field, val] of [['parent', opts.parent ? [opts.parent] : []], ['npt', opts.npt ?? []], ['eht', opts.eht ?? []]] as const) {
@@ -351,14 +351,14 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
     lines.push(`depends-on: ${dependencyValue(deps)}`)
     for (const [key, value] of dependency.edits) if (key !== 'column') lines.push(`${key}: ${value}`)
   }
-  if (opts.parent) lines.push(`parent-trdd: ${opts.parent}`)
+  if (opts.parent) lines.push(`parent-trdd: ${writtenId(opts.parent)}`)
   // The other half of the platelet invariant — this card is listed in the PARENT's
   // npt:/eht: — is NOT done here: createTrdd only ever writes the file it mints,
   // never touches a second file. Confirmed by reading the whole function above: no
   // parent-file read/write exists anywhere in this module.
   if (opts.derivedKind) lines.push('derived: true', `derived-kind: ${opts.derivedKind}`)
-  if (opts.npt?.length) lines.push(`npt: [${opts.npt.join(', ')}]`)
-  if (opts.eht?.length) lines.push(`eht: [${opts.eht.join(', ')}]`)
+  if (opts.npt?.length) lines.push(`npt: ${idList(opts.npt)}`)
+  if (opts.eht?.length) lines.push(`eht: ${idList(opts.eht)}`)
   lines.push('---', '', `# ${title}`, '')
   const mandateLine = isMandate
     ? `- ${iso} — MANDATE issued by ${author} (min-approval-requirement: ${minApproval}). ` +

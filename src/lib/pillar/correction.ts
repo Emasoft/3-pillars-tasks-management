@@ -32,10 +32,11 @@ const LONGEST = 300
 /** A word of the command line that has to be one of a list: every option, and the arguments the tool names. */
 export type Fixed = { index: number; words: readonly string[] }
 
-/** The value of an option as such a word, whether it was typed `--column dev` or `--column=dev`. */
-export function valueOf(option: string, value: string, words: readonly string[], args: readonly string[] = process.argv.slice(2)): Fixed {
+/** The value of an option as such a word, whether it was typed `--column dev` or `--column=dev`. Of a list `dev,testng` only the wrong entry is one. */
+export function valueOf(option: string, value: string, words: readonly string[], wrong = value, args: readonly string[] = process.argv.slice(2)): Fixed {
+  const meant = words.map((word) => value.split(',').map((entry) => (entry.trim() === wrong ? word : entry)).join(','))
   const joined = args.indexOf(`${option}=${value}`)
-  return joined >= 0 ? { index: joined, words: words.map((word) => `${option}=${word}`) } : { index: args.indexOf(option) + 1, words }
+  return joined >= 0 ? { index: joined, words: meant.map((word) => `${option}=${word}`) } : { index: args.indexOf(option) + 1, words: meant }
 }
 
 /** Registers what this run could have meant. `options` are all that this verb takes, with their dashes. */

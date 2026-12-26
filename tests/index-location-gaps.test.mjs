@@ -511,11 +511,14 @@ test('prrdgrep env and specgrep env on a specs-only design/: pinned output, noth
     const flag = run(tool, ['--design-dir', dd, 'env'])
     assert.equal(flag.status, 0, flag.stdout + flag.stderr)
     assert.equal(flag.stderr, '')
-    assert.deepEqual(lines(flag.stdout), [`corpus=${path.join(dd, sub)}`, 'corpus_rule=flag'], tool)
+    // The copy that runs, and another one that the bare name would run, follow (TRDD-J8K7NWG5): the second depends on the PATH of the machine.
+    const corpusLines = (r) => lines(r.stdout).filter((line) => !/^(binary|shadowed-by)=/.test(line))
+    assert.match(flag.stdout, new RegExp(`^binary=.*${tool}\\.mjs$`, 'm'))
+    assert.deepEqual(corpusLines(flag), [`corpus=${path.join(dd, sub)}`, 'corpus_rule=flag'], tool)
     const cwd = run(tool, ['env'], { cwd: proj })
     assert.equal(cwd.status, 0, cwd.stdout + cwd.stderr)
     assert.equal(cwd.stderr, '')
-    assert.deepEqual(lines(cwd.stdout), [`corpus=${path.join(fs.realpathSync(dd), sub)}`, 'corpus_rule=cwd'], tool)
+    assert.deepEqual(corpusLines(cwd), [`corpus=${path.join(fs.realpathSync(dd), sub)}`, 'corpus_rule=cwd'], tool)
   }
   assert.deepEqual(everything(T), before, 'env writes nothing')
 })

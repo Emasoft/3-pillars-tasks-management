@@ -4146,7 +4146,6 @@ __export(trdd_vocabulary_exports, {
   WORKING_COLUMNS: () => WORKING_COLUMNS,
   addsUnsafeText: () => addsUnsafeText,
   bareId: () => bareId,
-  bareIdList: () => bareIdList,
   blockedWithoutBlockerViolation: () => blockedWithoutBlockerViolation,
   bodyClaimVerdict: () => bodyClaimVerdict,
   decisionBlockerViolation: () => decisionBlockerViolation,
@@ -4169,7 +4168,9 @@ __export(trdd_vocabulary_exports, {
   statusForZone: () => statusForZone,
   supersededByFlowList: () => supersededByFlowList,
   supersededByListRefusal: () => supersededByListRefusal,
-  unquoteRef: () => unquoteRef
+  unquoteRef: () => unquoteRef,
+  writtenId: () => writtenId,
+  writtenIdList: () => writtenIdList
 });
 function isFlockChildOpen(column) {
   return !TERMINAL_DONE.has(column);
@@ -4289,9 +4290,9 @@ function refValues(v) {
   const single = one(v);
   return single === null ? [] : [single];
 }
-function bareIdList(value) {
+function writtenIdList(value) {
   const entries2 = splitFlowList(value);
-  return entries2.length > 0 && entries2.every((entry3) => TRDD_ID.test(entry3)) ? `[${entries2.map(bareId).join(", ")}]` : value;
+  return entries2.length > 0 && entries2.every((entry3) => TRDD_ID.test(entry3)) ? `[${entries2.map(writtenId).join(", ")}]` : value;
 }
 function splitFlowList(raw) {
   if (raw !== null && typeof raw === "object") return refValues(raw);
@@ -4369,7 +4370,7 @@ function supersededByListRefusal(raw) {
 function supersededByFlowList(id) {
   return /^[0-9]+$/.test(id) || /^[0-9]+E[0-9]+$/.test(id) ? `["${id}"]` : `[${id}]`;
 }
-var V1_STATUS_TO_COLUMN, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, DEFINITIVE_COLUMNS, SHIPPED, BRACKET_COLUMNS, VALID_COLUMNS, WORKING_COLUMNS, AUTHORITY_RANK, TIER_TO_REQUIREMENT, TRDD_STATUSES, ZONE_TO_STATUS, MAIN_AGENT_IDENTITY, AGENT_IDENTITY, TRDD_IDENTITY_FORMS, DECISION_BLOCKER_PREFIX, TRDD_ID, bareId, ONE_LINE_REFUSED, HIDDEN_CLASS, HIDDEN, DOCUMENT_REFUSED, FIELD_KEY_GRAMMAR;
+var V1_STATUS_TO_COLUMN, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, DEFINITIVE_COLUMNS, SHIPPED, BRACKET_COLUMNS, VALID_COLUMNS, WORKING_COLUMNS, AUTHORITY_RANK, TIER_TO_REQUIREMENT, TRDD_STATUSES, ZONE_TO_STATUS, MAIN_AGENT_IDENTITY, AGENT_IDENTITY, TRDD_IDENTITY_FORMS, DECISION_BLOCKER_PREFIX, TRDD_ID, bareId, writtenId, ONE_LINE_REFUSED, HIDDEN_CLASS, HIDDEN, DOCUMENT_REFUSED, FIELD_KEY_GRAMMAR;
 var init_trdd_vocabulary = __esm({
   "src/lib/trdd-vocabulary.ts"() {
     init_task();
@@ -4459,6 +4460,7 @@ var init_trdd_vocabulary = __esm({
     DECISION_BLOCKER_PREFIX = "decision:";
     TRDD_ID = /^\s*(?:TRDD-)?([A-Z0-9]{8})\s*$/i;
     bareId = (text2) => TRDD_ID.exec(text2)?.[1].toUpperCase() ?? text2;
+    writtenId = (text2) => TRDD_ID.test(text2) ? `TRDD-${bareId(text2)}` : text2;
     ONE_LINE_REFUSED = /[\u0000-\u001F\u007F-\u009F\u{2028}\u{2029}\u{FFFE}\u{FFFF}\uD800-\uDFFF]/u;
     HIDDEN_CLASS = String.raw`\u{AD}\u{34F}\u{115F}\u{1160}\u{17B4}\u{17B5}\u{180E}\u{200B}\u{202A}-\u{202E}\u{2060}-\u{206F}\u{3164}\u{FEFF}\u{FFA0}\u{FFF9}-\u{FFFB}\u{1BCA0}-\u{1BCA3}\u{1D173}-\u{1D17A}\u{E0000}-\u{E0FFF}`;
     HIDDEN = new RegExp(`[${HIDDEN_CLASS}]`, "u");
@@ -10574,8 +10576,8 @@ function setTrddFieldOnly(designDir2, id, field, value, opts) {
       if (bad) return { ok: false, status: 400, error: `refusing the set \u2014 ${bad}` };
       value = keyPhrasesValue(value);
     }
-    if (field === "parent-trdd") value = bareId(value);
-    if (field === "npt" || field === "eht" || field === "derived-trdds") value = bareIdList(value);
+    if (field === "parent-trdd") value = writtenId(value);
+    if (field === "npt" || field === "eht" || field === "derived-trdds") value = writtenIdList(value);
     const named2 = field === "depends-on" || field === "npt" ? await namedDependencies(designDir2, trdd, field, value) : null;
     if (named2 && !named2.ok) return { ok: false, status: 409, error: `refusing the set \u2014 ${named2.error}; nothing was changed` };
     const derived = field === "npt" || field === "eht" || field === "derived-trdds" ? derivedEdits(designDir2, trdd, field, value) : null;
@@ -11668,9 +11670,10 @@ function nearest(typed2, words) {
   const near = [...new Set(words)].map((word) => [slips(typed2, word), word]).filter(([n]) => n > 0 && n <= allowed).sort(([a], [b]) => a - b);
   return near.length > 0 && near[0][0] !== near[1]?.[0] ? near[0][1] : null;
 }
-function valueOf(option, value, words, args = process3.argv.slice(2)) {
+function valueOf(option, value, words, wrong = value, args = process3.argv.slice(2)) {
+  const meant = words.map((word) => value.split(",").map((entry3) => entry3.trim() === wrong ? word : entry3).join(","));
   const joined = args.indexOf(`${option}=${value}`);
-  return joined >= 0 ? { index: joined, words: words.map((word) => `${option}=${word}`) } : { index: args.indexOf(option) + 1, words };
+  return joined >= 0 ? { index: joined, words: meant.map((word) => `${option}=${word}`) } : { index: args.indexOf(option) + 1, words: meant };
 }
 function correctFrom(tool, options, fixed = [], args = process3.argv.slice(2)) {
   offerCorrection(() => {
@@ -14544,6 +14547,7 @@ var init_trdd_identity = __esm({
 // src/lib/trdd-create.ts
 var trdd_create_exports = {};
 __export(trdd_create_exports, {
+  TASK_TYPES: () => TASK_TYPES,
   collisionRoots: () => collisionRoots,
   createTrdd: () => createTrdd,
   idTaken: () => idTaken,
@@ -14711,10 +14715,10 @@ function createTrdd(designDir2, opts) {
     lines.push(`depends-on: ${dependencyValue(deps)}`);
     for (const [key, value] of dependency.edits) if (key !== "column") lines.push(`${key}: ${value}`);
   }
-  if (opts.parent) lines.push(`parent-trdd: ${opts.parent}`);
+  if (opts.parent) lines.push(`parent-trdd: ${writtenId(opts.parent)}`);
   if (opts.derivedKind) lines.push("derived: true", `derived-kind: ${opts.derivedKind}`);
-  if (opts.npt?.length) lines.push(`npt: [${opts.npt.join(", ")}]`);
-  if (opts.eht?.length) lines.push(`eht: [${opts.eht.join(", ")}]`);
+  if (opts.npt?.length) lines.push(`npt: ${idList(opts.npt)}`);
+  if (opts.eht?.length) lines.push(`eht: ${idList(opts.eht)}`);
   lines.push("---", "", `# ${title}`, "");
   const mandateLine = isMandate ? `- ${iso} \u2014 MANDATE issued by ${author} (min-approval-requirement: ${minApproval}). Pre-approved: issuer authority >= required approver. No approval request was sent.` : null;
   const logHeading = /^## Approval log[ \t]*$/m;
@@ -14903,7 +14907,9 @@ function parseVerbArgs(verb, tokens, { switches = [], valued = [], positionals, 
 function textFrom(source) {
   try {
     if (source === "-" && process4.stdin.isTTY) throw new Error("nothing is piped into it");
-    return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(fs22.readFileSync(source === "-" ? 0 : source)).replace(/\n+$/, "");
+    const text2 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(fs22.readFileSync(source === "-" ? 0 : source)).replace(/\n+$/, "");
+    if (text2 === "") throw new Error("it is empty");
+    return text2;
   } catch (err) {
     console.error(`trddgrep: could not read the text from ${source === "-" ? "stdin" : source} - ${/** @type {Error} */
     err.message}`);
@@ -15107,6 +15113,7 @@ if (minSeverityVal !== void 0 || ruleVal !== void 0) {
   const { SEVERITIES: SEVERITIES2, LINT_RULE_CODES: LINT_RULE_CODES2 } = await Promise.resolve().then(() => (init_trdd_doctor(), trdd_doctor_exports));
   const severityRank = Object.fromEntries(SEVERITIES2.map((s, i) => [s, i]));
   if (minSeverityVal !== void 0 && !Object.hasOwn(severityRank, minSeverityVal)) {
+    correctFrom2("trddgrep", OPTIONS2, [valueOf2("--min-severity", minSeverityVal, SEVERITIES2)]);
     console.error(`trddgrep: --min-severity takes ${SEVERITIES2.join("|")}, not ${JSON.stringify(minSeverityVal)}`);
     finish2(2, "USAGE");
   }
@@ -15119,6 +15126,7 @@ if (minSeverityVal !== void 0 || ruleVal !== void 0) {
     }
     const unknown = entries2.filter((s) => !LINT_RULE_CODES2.has(s));
     if (unknown.length > 0) {
+      if (unknown.length === 1) correctFrom2("trddgrep", OPTIONS2, [valueOf2("--rule", ruleVal, [...LINT_RULE_CODES2], unknown[0])]);
       console.error(
         `trddgrep: --rule: unknown rule code(s) ${unknown.join(", ")} \u2014 valid codes (LINT_RULE_CODES in lib/trdd-doctor.ts): ` + [...LINT_RULE_CODES2].sort().join(", ")
       );
@@ -16131,7 +16139,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
   // that library never had, which is why the tools looked like they had no create verb.
   case "new":
     {
-      const { createTrdd: createTrdd2, readProjectId: readProjectId2 } = await Promise.resolve().then(() => (init_trdd_create(), trdd_create_exports));
+      const { createTrdd: createTrdd2, readProjectId: readProjectId2, TASK_TYPES: TASK_TYPES2 } = await Promise.resolve().then(() => (init_trdd_create(), trdd_create_exports));
       const { candidateFrontmatter: candidateFrontmatter2, validateTrddCandidate: validateTrddCandidate2 } = await Promise.resolve().then(() => (init_trdd_candidate(), trdd_candidate_exports));
       const { parseTrddFile: parseTrddFile3 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
       let list = argv.slice(1);
@@ -16179,6 +16187,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
         console.error("trddgrep: `new` needs --task-type (feature|bugfix|refactor|docs|infra|security|artifact|spike|audit)");
         finish2(2, "USAGE");
       }
+      if (!TASK_TYPES2.has(taskType)) correctFrom2("trddgrep", OPTIONS2, [valueOf2("--task-type", taskType, [...TASK_TYPES2])]);
       await refuseUnknownColumn([]);
       if (columnVal === "blocked") {
         console.error(

@@ -475,7 +475,16 @@ test("a broken line that can hold a protected value is left to a person, and the
   no(damaged, sub("  stray: indented", "# stray: indented", damaged), /can hold the value of guarded field\(s\) created-by .* a person has to repair it by hand/)
 })
 
-// Each of the next three is refused by one rule alone, so taking that rule out of the guard cannot go unseen.
+// Each of the next four is refused by one rule alone, so taking that rule out of the guard cannot go unseen. (The rule for a broken line that cuts
+// rows off, in its other direction, is held by tests/write-verbs-locks.test.mjs: without a closing line the text below may still be corrected.)
+test("damaged edit mode: a protected field may not appear while the header is broken, in a spelling that only the parser knows", () => {
+  const damaged = sub("x-probe: a", "x-probe: a\nzz: \"broken")
+  // Left in, the next step, which repairs the broken line, would take the planted field for one that the TRDD had held before.
+  for (const planted of ["<<: {approval-judge: forged}", String.raw`"\x61pproval-judge": forged`, "&a approval-judge: forged"]) {
+    no(damaged, sub("x-probe: a", planted, damaged), /can hold the value of guarded field\(s\) approval-judge/)
+  }
+})
+
 test("damaged edit mode: of two protected lines that disagree neither may go, because nobody can tell which one holds", () => {
   const two = sub("x-probe: a", "approved: true\napproved: false")
   no(two, sub("\napproved: false", "", two), /guarded line\(s\) approved/)

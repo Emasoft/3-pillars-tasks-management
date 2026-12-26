@@ -1,6 +1,6 @@
 // Text and ids that go through a command line unharmed. TRDD-2TLAWBAP: `cat` prints a TRDD byte for byte. TRDD-GBWYK8AD: `new` and `append` take
 // their text from a file or from stdin, so that no shell changes it. TRDD-DXKVPO0J: an id is accepted in each spelling that names it, and the
-// header holds one. TRDD-J8K7NWG5: `env` names the copy that runs, and the other one that the bare name would run.
+// header holds the documented one. TRDD-J8K7NWG5: `env` names the copy that runs, and the other one that the bare name would run.
 import { test, before, beforeEach, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -100,20 +100,28 @@ test('append takes its line from stdin, and still one line only', () => {
   refused(/one line/, ['append', A, 'Notes', '-'], { input: 'one\ntwo\n' })
 })
 
-test('an id may have its prefix and lower case letters, and the header holds the bare one', () => {
-  const low = `trdd-${A.toLowerCase()}`
-  passes(mint('--npt', low, '--parent', `TRDD-${B}`))
+test('an id may have its prefix and lower case letters, and the header holds the documented form TRDD-<id>', () => {
+  const low = (id) => `trdd-${id.toLowerCase()}`
+  passes(mint('--npt', low(A), '--eht', B, '--parent', B))
   const header = minted()
-  assert.match(header, new RegExp(`^npt: \\[${A}\\]$`, 'm'))
-  assert.match(header, new RegExp(`^parent-trdd: ${B}$`, 'm'))
-  assert.match(header, new RegExp(`^depends-on: \\[TRDD-${A}\\]$`, 'm'))
-  const { out } = passes(['set', B, 'npt', `[${low}]`])
-  assert.match(String(out), new RegExp(`${B}  npt: \\[${A}\\]`))
-  assert.equal(field(B, 'npt'), `[${A}]`)
-  passes(['set', A, 'parent-trdd', `TRDD-${B}`])
-  assert.equal(field(A, 'parent-trdd'), B)
+  for (const line of [`npt: [TRDD-${A}]`, `eht: [TRDD-${B}]`, `parent-trdd: TRDD-${B}`, `depends-on: [TRDD-${A}]`]) assert.ok(header.includes(`\n${line}\n`), line)
+  assert.match(String(passes(['set', B, 'npt', `[${low(A)}]`]).out), new RegExp(`${B}  npt: \\[TRDD-${A}\\]`))
+  assert.equal(field(B, 'npt'), `[TRDD-${A}]`)
+  passes(['set', A, 'parent-trdd', B.toLowerCase()])
+  assert.equal(field(A, 'parent-trdd'), `TRDD-${B}`)
   // What is no id is not made into one.
   refused(/npt entries must be 8-char/, mint('--npt', 'TRDD-ABC'))
+})
+
+test('a derived TRDD is made and listed in its parent, whatever the spelling of the parent, and so is a second one', () => {
+  for (const [parent, kind] of [[A, 'eht'], [`trdd-${A.toLowerCase()}`, 'eht'], [`TRDD-${B}`, 'npt']]) {
+    const made = /created (\w{8})/.exec(String(passes(mint('--parent', parent, '--derived', kind)).out))[1]
+    const id = parent.slice(-8).toUpperCase()
+    for (const list of ['derived-trdds', kind]) assert.ok(field(id, list).includes(`TRDD-${made}`), `${list}: ${field(id, list)}`)
+    const file = fs.readdirSync(path.join(DD, 'tasks')).find((name) => name.includes(made))
+    assert.match(fs.readFileSync(path.join(DD, 'tasks', file), 'utf8'), new RegExp(`^parent-trdd: TRDD-${id}$`, 'm'))
+  }
+  assert.match(field(A, 'derived-trdds'), /^\[TRDD-\w{8}, TRDD-\w{8}\]$/)
 })
 
 test('env names the copy that runs, and another one only when the bare name would run it', () => {

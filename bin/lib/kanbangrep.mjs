@@ -4028,7 +4028,6 @@ __export(trdd_vocabulary_exports, {
   WORKING_COLUMNS: () => WORKING_COLUMNS,
   addsUnsafeText: () => addsUnsafeText,
   bareId: () => bareId,
-  bareIdList: () => bareIdList,
   blockedWithoutBlockerViolation: () => blockedWithoutBlockerViolation,
   bodyClaimVerdict: () => bodyClaimVerdict,
   decisionBlockerViolation: () => decisionBlockerViolation,
@@ -4051,7 +4050,9 @@ __export(trdd_vocabulary_exports, {
   statusForZone: () => statusForZone,
   supersededByFlowList: () => supersededByFlowList,
   supersededByListRefusal: () => supersededByListRefusal,
-  unquoteRef: () => unquoteRef
+  unquoteRef: () => unquoteRef,
+  writtenId: () => writtenId,
+  writtenIdList: () => writtenIdList
 });
 function isFlockChildOpen(column) {
   return !TERMINAL_DONE.has(column);
@@ -4171,9 +4172,9 @@ function refValues(v) {
   const single = one(v);
   return single === null ? [] : [single];
 }
-function bareIdList(value) {
+function writtenIdList(value) {
   const entries2 = splitFlowList(value);
-  return entries2.length > 0 && entries2.every((entry2) => TRDD_ID.test(entry2)) ? `[${entries2.map(bareId).join(", ")}]` : value;
+  return entries2.length > 0 && entries2.every((entry2) => TRDD_ID.test(entry2)) ? `[${entries2.map(writtenId).join(", ")}]` : value;
 }
 function splitFlowList(raw) {
   if (raw !== null && typeof raw === "object") return refValues(raw);
@@ -4251,7 +4252,7 @@ function supersededByListRefusal(raw) {
 function supersededByFlowList(id) {
   return /^[0-9]+$/.test(id) || /^[0-9]+E[0-9]+$/.test(id) ? `["${id}"]` : `[${id}]`;
 }
-var V1_STATUS_TO_COLUMN, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, DEFINITIVE_COLUMNS, SHIPPED, BRACKET_COLUMNS, VALID_COLUMNS, WORKING_COLUMNS, AUTHORITY_RANK, TIER_TO_REQUIREMENT, TRDD_STATUSES, ZONE_TO_STATUS, MAIN_AGENT_IDENTITY, AGENT_IDENTITY, TRDD_IDENTITY_FORMS, DECISION_BLOCKER_PREFIX, TRDD_ID, bareId, ONE_LINE_REFUSED, HIDDEN_CLASS, HIDDEN, DOCUMENT_REFUSED, FIELD_KEY_GRAMMAR;
+var V1_STATUS_TO_COLUMN, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, DEFINITIVE_COLUMNS, SHIPPED, BRACKET_COLUMNS, VALID_COLUMNS, WORKING_COLUMNS, AUTHORITY_RANK, TIER_TO_REQUIREMENT, TRDD_STATUSES, ZONE_TO_STATUS, MAIN_AGENT_IDENTITY, AGENT_IDENTITY, TRDD_IDENTITY_FORMS, DECISION_BLOCKER_PREFIX, TRDD_ID, bareId, writtenId, ONE_LINE_REFUSED, HIDDEN_CLASS, HIDDEN, DOCUMENT_REFUSED, FIELD_KEY_GRAMMAR;
 var init_trdd_vocabulary = __esm({
   "src/lib/trdd-vocabulary.ts"() {
     init_task();
@@ -4341,6 +4342,7 @@ var init_trdd_vocabulary = __esm({
     DECISION_BLOCKER_PREFIX = "decision:";
     TRDD_ID = /^\s*(?:TRDD-)?([A-Z0-9]{8})\s*$/i;
     bareId = (text3) => TRDD_ID.exec(text3)?.[1].toUpperCase() ?? text3;
+    writtenId = (text3) => TRDD_ID.test(text3) ? `TRDD-${bareId(text3)}` : text3;
     ONE_LINE_REFUSED = /[\u0000-\u001F\u007F-\u009F\u{2028}\u{2029}\u{FFFE}\u{FFFF}\uD800-\uDFFF]/u;
     HIDDEN_CLASS = String.raw`\u{AD}\u{34F}\u{115F}\u{1160}\u{17B4}\u{17B5}\u{180E}\u{200B}\u{202A}-\u{202E}\u{2060}-\u{206F}\u{3164}\u{FEFF}\u{FFA0}\u{FFF9}-\u{FFFB}\u{1BCA0}-\u{1BCA3}\u{1D173}-\u{1D17A}\u{E0000}-\u{E0FFF}`;
     HIDDEN = new RegExp(`[${HIDDEN_CLASS}]`, "u");
@@ -9205,8 +9207,8 @@ function setTrddFieldOnly(designDir, id, field, value, opts) {
       if (bad) return { ok: false, status: 400, error: `refusing the set \u2014 ${bad}` };
       value = keyPhrasesValue(value);
     }
-    if (field === "parent-trdd") value = bareId(value);
-    if (field === "npt" || field === "eht" || field === "derived-trdds") value = bareIdList(value);
+    if (field === "parent-trdd") value = writtenId(value);
+    if (field === "npt" || field === "eht" || field === "derived-trdds") value = writtenIdList(value);
     const named2 = field === "depends-on" || field === "npt" ? await namedDependencies(designDir, trdd, field, value) : null;
     if (named2 && !named2.ok) return { ok: false, status: 409, error: `refusing the set \u2014 ${named2.error}; nothing was changed` };
     const derived = field === "npt" || field === "eht" || field === "derived-trdds" ? derivedEdits(designDir, trdd, field, value) : null;
@@ -9815,9 +9817,10 @@ function nearest(typed2, words2) {
   const near = [...new Set(words2)].map((word) => [slips(typed2, word), word]).filter(([n]) => n > 0 && n <= allowed).sort(([a], [b]) => a - b);
   return near.length > 0 && near[0][0] !== near[1]?.[0] ? near[0][1] : null;
 }
-function valueOf(option, value, words2, args = process3.argv.slice(2)) {
+function valueOf(option, value, words2, wrong = value, args = process3.argv.slice(2)) {
+  const meant = words2.map((word) => value.split(",").map((entry2) => entry2.trim() === wrong ? word : entry2).join(","));
   const joined = args.indexOf(`${option}=${value}`);
-  return joined >= 0 ? { index: joined, words: words2.map((word) => `${option}=${word}`) } : { index: args.indexOf(option) + 1, words: words2 };
+  return joined >= 0 ? { index: joined, words: meant.map((word) => `${option}=${word}`) } : { index: args.indexOf(option) + 1, words: meant };
 }
 function correctFrom(tool, options2, fixed = [], args = process3.argv.slice(2)) {
   offerCorrection(() => {
@@ -9969,7 +9972,7 @@ var listOf = (value, legal, flag) => {
   const names = value.split(",").map((s) => s.trim());
   const bad = names.find((name) => !legal.includes(name));
   if (bad !== void 0) {
-    correctFrom2("kanbangrep", OPTIONS, [valueOf2(flag, value, legal)]);
+    correctFrom2("kanbangrep", OPTIONS, [valueOf2(flag, value, legal, bad)]);
     refuse(`${flag} takes ${legal.join(", ")}, not ${JSON.stringify(bad)}`);
   }
   return names;

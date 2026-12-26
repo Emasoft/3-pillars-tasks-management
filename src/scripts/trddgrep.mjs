@@ -280,7 +280,10 @@ function parseVerbArgs(verb, tokens, { switches = [], valued = [], positionals, 
 function textFrom(source) {
   try {
     if (source === '-' && process.stdin.isTTY) throw new Error('nothing is piped into it')
-    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(fs.readFileSync(source === '-' ? 0 : source)).replace(/\n+$/, '')
+    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(fs.readFileSync(source === '-' ? 0 : source)).replace(/\n+$/, '')
+    // A command that failed in front of the pipe sends nothing, and an empty text would be written as if it had been meant.
+    if (text === '') throw new Error('it is empty')
+    return text
   } catch (err) {
     console.error(`trddgrep: could not read the text from ${source === '-' ? 'stdin' : source} - ${/** @type {Error} */ (err).message}`)
     finish(2, 'USAGE')
@@ -673,6 +676,7 @@ if (minSeverityVal !== undefined || ruleVal !== undefined) {
   const { SEVERITIES, LINT_RULE_CODES } = await import('../lib/trdd-doctor.ts')
   const severityRank = Object.fromEntries(SEVERITIES.map((s, i) => [s, i]))
   if (minSeverityVal !== undefined && !Object.hasOwn(severityRank, minSeverityVal)) {
+    correctFrom('trddgrep', OPTIONS, [valueOf('--min-severity', minSeverityVal, SEVERITIES)])
     console.error(`trddgrep: --min-severity takes ${SEVERITIES.join('|')}, not ${JSON.stringify(minSeverityVal)}`)
     finish(2, 'USAGE')
   }
@@ -685,6 +689,7 @@ if (minSeverityVal !== undefined || ruleVal !== undefined) {
     }
     const unknown = entries.filter((s) => !LINT_RULE_CODES.has(s))
     if (unknown.length > 0) {
+      if (unknown.length === 1) correctFrom('trddgrep', OPTIONS, [valueOf('--rule', ruleVal, [...LINT_RULE_CODES], unknown[0])])
       console.error(
         `trddgrep: --rule: unknown rule code(s) ${unknown.join(', ')} — valid codes (LINT_RULE_CODES in lib/trdd-doctor.ts): ` +
           [...LINT_RULE_CODES].sort().join(', '),
@@ -2023,7 +2028,7 @@ switch (cmd) {
   // TRDD-40DYBI4T. Nothing of that is reimplemented here — this verb is the CLI surface
   // that library never had, which is why the tools looked like they had no create verb.
   case 'new': {
-    const { createTrdd, readProjectId } = await import('../lib/trdd-create.ts')
+    const { createTrdd, readProjectId, TASK_TYPES } = await import('../lib/trdd-create.ts')
     const { candidateFrontmatter, validateTrddCandidate } = await import('../lib/pillar/trdd-candidate.ts')
     const { parseTrddFile } = await import('../lib/trdd-store.ts')
 
@@ -2084,6 +2089,7 @@ switch (cmd) {
       console.error('trddgrep: `new` needs --task-type (feature|bugfix|refactor|docs|infra|security|artifact|spike|audit)')
       finish(2, 'USAGE')
     }
+    if (!TASK_TYPES.has(taskType)) correctFrom('trddgrep', OPTIONS, [valueOf('--task-type', taskType, [...TASK_TYPES])])
     await refuseUnknownColumn([])
     // `blocked` is never asked for (3P-FLD-203): `--depends-on` decides it, and --column says where the TRDD returns.
     if (columnVal === 'blocked') {

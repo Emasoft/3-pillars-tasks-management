@@ -648,12 +648,13 @@ export function refValues(v: unknown): string[] {
 }
 
 const TRDD_ID = /^\s*(?:TRDD-)?([A-Z0-9]{8})\s*$/i
-/** An id as `npt`, `eht`, `derived-trdds` and `parent-trdd` hold it: `trdd-abcd1234` is ABCD1234 (TRDD-DXKVPO0J). What is no id stays as it is. */
+/** The eight characters of an id in any spelling: `trdd-abcd1234` is ABCD1234 (TRDD-DXKVPO0J). What is no id stays as it is. */
 export const bareId = (text: string): string => TRDD_ID.exec(text)?.[1].toUpperCase() ?? text
-/** The same for a list value. One entry that is no id leaves the whole text to the checks behind this. */
-export function bareIdList(value: string): string {
+/** An id, or a list of them, as `npt`, `eht`, `derived-trdds` and `parent-trdd` hold it. One entry that is no id leaves the text to the checks behind this. */
+export const writtenId = (text: string): string => (TRDD_ID.test(text) ? `TRDD-${bareId(text)}` : text)
+export function writtenIdList(value: string): string {
   const entries = splitFlowList(value)
-  return entries.length > 0 && entries.every((entry) => TRDD_ID.test(entry)) ? `[${entries.map(bareId).join(', ')}]` : value
+  return entries.length > 0 && entries.every((entry) => TRDD_ID.test(entry)) ? `[${entries.map(writtenId).join(', ')}]` : value
 }
 
 /**
