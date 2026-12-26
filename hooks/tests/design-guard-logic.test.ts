@@ -194,6 +194,36 @@ describe('readCommand', () => {
     expect(readCommand('OUT=/tmp/a; echo x > "$OUT"').unsure).toBe(false)
   })
 
+  // TRDD-GKQV3AF2: the two commands of 2026-12-26 that edited only files of a scratch copy of the project, cut to what
+  // decides. Inline code is read for the paths it names and never run, so a path it writes cannot be told from a path it
+  // holds as text: code that writes and names a design path stays refused as unsure, wherever it really writes. A command
+  // whose own words name the file it writes is read exactly, whatever text it carries.
+  test('inline code that writes and names a design path stays unsure; a write whose own words name its path does not', () => {
+    const facts = { cwd: '/work/proj', root: '/work/proj', home: '/home/tester' }
+    const roots = [...USER_ROOT, ...projectDesignsOf(['/work/proj'])]
+    const placesOf = (paths: Iterable<string>) => [...paths].map((path) => placeOf(folded(absolute(path, facts)), roots))
+    const refused = [
+      `cd /tmp/copy; python3 -I - <<'EOF'\nd='skills/x/scripts/'\ns=open(d+'drafts.py').read()\nopen(d+'drafts.py','w').write(s.replace('a','DRAFTS_FOLDER = "design/requirements-drafts"'))\nEOF`,
+      `python3 -I - <<'EOF'\np='/tmp/copy/tests/registry.test.mjs'\ns=open(p).read()\nopen(p,'w').write(s.replace("test('x","test('bootstrap in a specs-only design/:"))\nEOF`,
+    ]
+    for (const command of refused) {
+      const read = readCommand(command)
+      expect(read.unsure).toBe(true)
+      expect(placesOf(read.names)).toContain('corpus')
+    }
+    const passed: Array<[string, string]> = [
+      [`fastedit edit /tmp/copy/skills/x/scripts/drafts.py --replace DRAFTS_FOLDER --snippet 'DRAFTS_FOLDER = "design/requirements-drafts"'`, '/tmp/copy/skills/x/scripts/drafts.py'],
+      [`fastedit create /tmp/copy/tests/registry.test.mjs <<'EOF'\ntest('bootstrap in a specs-only design/:', () => {})\nEOF`, '/tmp/copy/tests/registry.test.mjs'],
+    ]
+    for (const [command, path] of passed) {
+      const read = readCommand(command)
+      expect({ unsure: read.unsure, cli: read.cli, session: read.session, starts: read.starts, writes: read.writes.map((write) => write.path) }).toEqual({ unsure: false, cli: undefined, session: false, starts: undefined, writes: [path] })
+      expect(placesOf([path])).toEqual([{ look: [] }])
+    }
+    // The same write into a design folder of the copy is still refused, by the path it names.
+    expect(placesOf(readCommand(`fastedit create /tmp/copy/design/requirements-drafts/a.md <<'EOF'\nx\nEOF`).writes.map((write) => write.path))).toEqual(['corpus'])
+  })
+
   test('a link made and written through in one command is followed', () => {
     expect(writesOf('ln -s ../../design l && touch l/a.md')).toContain('/work/design/a.md')
     expect(writesOf('ln -s /x/design l && touch l/a.md')).toContain('/x/design/a.md')
@@ -261,6 +291,14 @@ describe('what is said', () => {
       const text = refusalText(breach)
       for (const part of ['only the main agent writes in a design folder', 'design_dev/', 'report its path to the main agent', 'Reading design files is allowed.']) expect(text).toContain(part)
     }
+  })
+
+  // TRDD-GKQV3AF2: inline code is read for the paths it names and never run, so spelling a path out inside it changes
+  // nothing; the refusal names what passes instead, a write whose own words name its path.
+  test('the unsure refusal names inline code and the shape that passes', () => {
+    const text = refusalText({ why: 'unsure' })
+    for (const part of ['inline code', 'fastedit', 'read in one command and write in another']) expect(text).toContain(part)
+    expect(text).not.toContain('spell that path out')
   })
 
   test('the log line names the tool, the subagent and the reason, and nothing of the call', () => {
