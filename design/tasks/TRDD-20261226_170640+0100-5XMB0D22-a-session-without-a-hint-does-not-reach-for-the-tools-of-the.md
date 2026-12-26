@@ -4,7 +4,7 @@ title: a session without a hint does not reach for the tools of the 3 pillars
 column: backburner
 status: tasked
 created: 2026-12-26T17:06:40+0100
-updated: 2026-12-26T17:06:40+0100
+updated: 2026-12-26T17:27:12+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -32,6 +32,11 @@ Also open: kanbangrep --all says that a project gets on the list when a tool of 
 - [ ] ten plain requests without a hint, each in a session of its own with the rules as they are installed, reach the right tool at least nine times of ten, in two runs
 - [ ] whether a rule for the tools is needed is decided by that measure, against its length
 - [ ] the message of kanbangrep names the tool that registers a project, held by a test
+
+## Notes
+
+2026-12-26, measured with sessions of a small model that could really run the tools: ten plain requests, each in a session and a copy of the project of its own; the number is how many reached the right tool. Without the three rules 6 and 6. With the rules of 0.5.0 4, 5 and 5; with the pointer to the skill added 4 and 6. With the rules loaded no session opened the skill, so the pointer of TRDD-FIHV2N9L does nothing. With a table of nine lines at the top of the kanban rule, from what is asked to the command, 9 and 10.
+The first run of each of the first three kinds (6, 4 and 4) had a list of permissions that refused the full paths of the tools; a refused call still counted as reached. The requests were known when the table was written, and two of its example words, password and retry, stand in the requests. Before the table is taken over it is tried with ten other requests.
 
 ## Approval log
 
