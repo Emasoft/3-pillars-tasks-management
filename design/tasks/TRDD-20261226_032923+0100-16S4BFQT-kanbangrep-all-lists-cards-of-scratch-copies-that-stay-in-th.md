@@ -4,7 +4,7 @@ title: kanbangrep --all lists cards of scratch copies that stay in the registry
 column: backburner
 status: tasked
 created: 2026-12-26T03:29:23+0100
-updated: 2026-12-26T03:47:36+0100
+updated: 2026-12-26T06:08:44+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -27,6 +27,10 @@ Seen on 2026-12-26: kanbangrep --all lists 483 cards of this project twice. A co
 
 - [ ] kanbangrep --all leaves out a registered folder that would not be registered today, held by a test, and lists each card of this project once
 - [ ] index-verify --prune drops such an entry
+
+## Notes
+
+- 2026-12-26: known limit: a project with a Git work tree of its own inside a *_dev folder counts as a scratch copy when a folder above it is a Git work tree too, for example a home folder kept in Git. It is then not registered, --prune drops its entry, and a dependency on it counts as open. It is kept so, because scratch clones have a work tree of their own as well and could not be told apart. Such a project is read when it is named with --design-dir.
 
 ## Approval log
 

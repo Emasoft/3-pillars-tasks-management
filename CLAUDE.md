@@ -3,6 +3,7 @@
 A Claude Code plugin: TRDD cards, the PRRD and specs, the CLIs `trddgrep`, `prrdgrep`, `specgrep` and `kanbangrep` (which only reads: the TRDDs are the kanban), and mods in `hooks/`. The README says what each part does. The cards of this project are in `design/`; read and change them only with the CLIs in `bin/`.
 
 - `bin/lib/*.mjs` is built from `src/`: run `npm run build` after a change there and commit both.
+- `docs/worker-common-rules.md` holds the rules for every worker; rules 4 to 6 (reading, searching, editing) bind the main session too. Read it before the first edit and name it in every brief.
 - `node --test tests/<file>.test.mjs` runs one test file. `npm run test:hooks` runs the tests of the mods.
 
 ## Realtime kanban page
