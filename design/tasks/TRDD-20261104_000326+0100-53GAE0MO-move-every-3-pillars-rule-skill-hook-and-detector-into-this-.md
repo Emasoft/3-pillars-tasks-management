@@ -4,7 +4,7 @@ title: Move every 3-pillars rule skill hook and detector into this plugin
 column: todo
 status: tasked
 created: 2026-11-04T00:03:26+0100
-updated: 2026-12-26T22:12:49+0100
+updated: 2026-12-26T23:01:31+0100
 current-owner: user
 created-by: user
 task-type: refactor
@@ -100,7 +100,7 @@ pre-block-column:
 
 - [ ] an inventory of every 3-pillars rule, reference, skill, hook, agent, detector and script in the janitor, ai-maestro-plugin and ai-maestro, with how each reaches agents, is recorded
 - [ ] the migration plan is reviewed and approved by the USER
-- [x] this plugin ships rules/ and its references, installed into ~/.claude at every install and update, with its marker
+- [ ] this plugin ships rules/ and its references, installed into ~/.claude at every install and update, with its marker
 - [ ] this plugin ships the skills, hooks and agents of the inventory
 - [ ] the other plugins drop their copies only after this plugin is published and installed at user scope
 - [ ] no 3-pillars rule, skill, hook or agent is left in another plugin
@@ -124,3 +124,4 @@ pre-block-column:
 ## Notes
 
 2026-12-26, measured with 0.5.0: the rules and references are installed with their marker at install and at update (tried from 0.4.0 to 0.5.0 in a scratch configuration); on this machine the three rules are refused, because the janitor 3.13.5 still ships files of the same names (TRDD-8A0PDOEK). The porcelain row is pinned by tests/janitor-contracts.test.mjs. The hand-over of the ai-maestro launcher is open as pull request 193 of that repository and waits for the USER, so the box about the tools stays open, and so do those about the other plugins.
+2026-12-26, correction: the box about the rules was ticked and is open again. It holds in a scratch configuration and not on the machine of the USER, where the three rules are refused until TRDD-8A0PDOEK is solved.

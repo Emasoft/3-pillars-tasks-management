@@ -4,7 +4,7 @@ title: make the plugin self-contained - remove all ai-maestro and janitor coupli
 column: todo
 status: tasked
 created: 2026-11-10T22:31:06+0100
-updated: 2026-12-26T22:09:54+0100
+updated: 2026-12-26T23:01:34+0100
 current-owner: user
 created-by: user
 task-type: refactor
@@ -34,7 +34,7 @@ The plugin has zero references to ai-maestro or the janitor in its source, scrip
 - [ ] 36 src/scripts/hooks files: remove or genericize ai-maestro/janitor references
 - [x] scripts/install-rules.mjs: remove janitor coexistence gate, presence test, installed_plugins.json check — install rules unconditionally
 - [x] src/lib/pillar/user-design-root.ts: remove janitor data-directory fallback
-- [x] SessionStart hook: remove ai-maestro harness detection (AIMAESTRO_AGENT etc.)
+- [ ] SessionStart hook: remove ai-maestro harness detection (AIMAESTRO_AGENT etc.)
 - [ ] README, CHANGELOG, NOTICE: zero ai-maestro/janitor mentions
 - [x] kanban viewer (read-only board render) — separate card, referenced here
 - [ ] all tests pass, typecheck clean after the sweep
@@ -67,3 +67,4 @@ The plugin has zero references to ai-maestro or the janitor in its source, scrip
 - 2026-11-19 — CORRECTIONS after a review: (1) commit 742ff9f shipped every reference sentence TRDD-PE8YA3Z1 lists (promote "undecided", `show 70` against the MUST near line 129, lines 40 and 344 on `prrd-version`), not only the one its message names; PE8YA3Z1 fixed them. (2) The 7BISPWJX acceptance rested on a seven-name grep; a generic `.py`/`.sh` sweep of `rules`, `skills`, `commands` and `README.md` finds 17 hits and 6 names, and each but `findtrdd.py` (TRDD-26FJ28AN) is one tracked file of this repository (drafts.py, ensure-deps.sh, install-rules.sh, uninstall-rules.sh, find-node.sh). (3) The main session ran the card scripts itself through spec 143, against the delegation rule for an Opus main session; from spec 144 a worker runs them. IDENTITY: the USER answered the pending identity question on 2026-11-19: do not refuse ai-maestro identities; generalize them into a contract any secure identity system can fulfil. Verbatim on the new card of mint batch 20261119bd, column design, titled "a guarantor contract lets any agent identity system vouch for agent identity and title and sign TRDD approvals".
 - 2026-11-19 — box 6: the viewer is TRDD-LMWUIMEM (column design), minted today; no card held it before (title search). Box 8 DECIDED by the main agent: the MANAGER and CHIEF-OF-STAFF tiers are KEPT, as titles that an identity system vouches for, per the USER's answer of 2026-11-19 on TRDD-BKF4CA49 (do not refuse ai-maestro identities; generalize them into a contract any secure identity system can fulfil). Standalone, with no such system pinned, the USER and the project's own Claude are the only approvers. The rule texts are rewritten to that shape only after the USER approves the BKF4CA49 spec (its phase P6); TRDD-3I95CV38 already removed the ai-maestro spec references from the kanban rule. Listed for the USER.
 - 2026-12-26 — MEASURED: install-rules.mjs, user-design-root.ts and NOTICE hold no word of another plugin; no hook looks for the ai-maestro harness except the path function of plugin-setup, which leaves PATH alone when AIM_AGENT_NAME is set, so that the launcher of that harness goes on answering there (TRDD-20HF9816). src and scripts name ai-maestro or the janitor only in comments that give the source of a rule or an incident, as issue numbers do; these stay, because a comment without its source loses its reason. The realtime kanban page also looks into the janitor data folder for USER cards and does without it when it is absent. LEFT: README lines 60 and 130 named AI Maestro again (sent to the agent that owns the file today); the overlay sentences in the three rules wait for the guarantor contract (TRDD-BKF4CA49); CHANGELOG entries of past releases stay as history; the suite run is due before the next release.
+- 2026-12-26 — CORRECTION: box 4 was ticked and is open again. The setup mod still reads AIM_AGENT_NAME at session start, to leave PATH alone where the launcher of that harness has to answer. Whether this one look is an accepted exception is asked of the USER, who owns this card.

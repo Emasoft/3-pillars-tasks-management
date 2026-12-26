@@ -4,7 +4,7 @@ title: The tasks reading of the handoffs mod can pass its bound of 2 s on this b
 column: backburner
 status: tasked
 created: 2026-11-18T13:34:13+0100
-updated: 2026-11-18T17:58:50+0100
+updated: 2026-12-26T22:23:22+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -48,3 +48,7 @@ From the report of the builder of increment 3 of TRDD-0AL0B4Z0: read in the mods
 ## Probe of the filter (2026-11-18)
 
 Measured by the probe recorded on TRDD-XHHL29MP (section "Probes owed after increment 3"): the `git grep --no-index` filter took 22 to 39 ms against 247 to 296 ms for the current pattern on a warm copy of 361 entries in the temp folder, under a 1-minute load of 15 to 16, one session and four dispatches, the current pattern through a pasted copy of the mod's functions. Its hits are a superset of the files the head reads find (30 against 29, the extra one planted with a `column:` line in the body), so it can only be a prefilter before today's head read. Exit 1 means both no match and a missing folder, so `$.fs.exists` must come first (the mod already checks it); the pathspec must be relative to the working folder (an absolute one outside it gives 128). Not measured: the external volume, a cold cache, a quiet host, a hit list near the 4 MiB limit, git absent. The decision of the Task (take the filter, batch the reads, or a larger bound) is still open; this measurement favours the filter as a prefilter, with the cut-list line kept.
+
+## Notes
+
+2026-12-26, taken over from TRDD-XHHL29MP and TRDD-VLYRJJ78: two boards of this machine hold 561 files in design/tasks, more than the 500 that the reading takes; the handoff then says that its list is partial. The git grep filter measured on TRDD-XHHL29MP (22 to 39 ms against 247 to 296 ms) finds the cards in work past that cap too.
