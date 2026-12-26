@@ -10,7 +10,7 @@
   "scripts": {
     "build": "bash -c '. scripts/find-node.sh; N=$(pick_node) || { echo \"need Node 22-26 (see scripts/find-node.sh)\" >&2; exit 1; }; \"$N\" scripts/build.mjs'",
     "check:bundles": "bash -c '. scripts/find-node.sh; N=$(pick_node) || { echo \"need Node 22-26 (see scripts/find-node.sh)\" >&2; exit 1; }; \"$N\" scripts/check-bundles.mjs'",
-    "test": "bash -c '. scripts/find-node.sh; N=$(pick_node) || { echo \"need Node 22-26 (see scripts/find-node.sh)\" >&2; exit 1; }; \"$N\" scripts/check-bundles.mjs && \"$N\" scripts/build.mjs && \"$N\" --test tests/*.test.mjs'",
+    "test": "bash -c '. scripts/find-node.sh; N=$(pick_node) || { echo \"need Node 22-26 (see scripts/find-node.sh)\" >&2; exit 1; }; \"$N\" scripts/check-bundles.mjs && \"$N\" scripts/build.mjs && \"$N\" --test --test-concurrency=\"${THREEP_TEST_FILES:-$(\"$N\" -p \"process.env.CI ? Math.max(1, os.availableParallelism() - 1) : Math.ceil(os.availableParallelism() / 2)\")}\" tests/*.test.mjs'",
     "typecheck:hooks": "bash -c '. scripts/find-node.sh; N=$(pick_node) || { echo \"need Node 22-26 (see scripts/find-node.sh)\" >&2; exit 1; }; \"$N\" scripts/typecheck-hooks.mjs \"$@\"' _",
     "typecheck": "bash -c '. scripts/find-node.sh; N=$(pick_node) || { echo \"need Node 22-26 (see scripts/find-node.sh)\" >&2; exit 1; }; \"$N\" scripts/typecheck.mjs'",
     "lint": "eslint . --quiet",
