@@ -4,7 +4,7 @@ title: Only the main agent writes in the design folder
 column: todo
 status: tasked
 created: 2026-12-07T04:02:26+0100
-updated: 2026-12-09T06:29:47+0100
+updated: 2026-12-26T23:18:27+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -46,11 +46,11 @@ The shipped rules do not say who may write in design/, and no hook stops a subag
 ## Done when
 
 - [x] the shipped rules say only the main agent writes in design, with the order of the USER quoted
-- [ ] a subagent write in a design corpus is refused, by the file tools, by the pillar CLIs and by a plain shell write; tests hold each case
+- [x] a subagent write in a design corpus is refused, by the file tools, by the pillar CLIs and by a plain shell write; tests hold each case
 - [ ] the main agent and every read pass unchanged; tests hold both
 - [ ] a subagent cannot switch the guard off
 - [ ] a subagent cannot reach design by activating a mod or harness automation; every such path of the mods of this plugin is listed and tested
-- [ ] a subagent write in design_dev passes, and a subagent move or copy from design_dev into design is refused; tests hold both
+- [x] a subagent write in design_dev passes, and a subagent move or copy from design_dev into design is refused; tests hold both
 - [ ] a janitor background agent spawned by a mod or a cron fire, and an agent spawned by a mod, pass; a janitor agent invoked from a skill or a command is refused like any subagent; an ordinary subagent cannot pass as one, and a subagent cannot start one to get in; tests hold each case
 - [ ] a live run on a named Claude Code version shows a subagent Write and Bash into design refused and the main agent passing
 - [ ] the guard denies a subagent call when its own handler throws; a test holds it; a failed handler or unloaded module is named as fail-open
@@ -81,3 +81,13 @@ The shipped rules do not say who may write in design/, and no hook stops a subag
 - USER, 2026-12-07, verbatim: "all the issues that a main agent found must be converted into TRDD (unless they are related to the janitor or to the repo maintainance, in which case just opening a janitor tiket would be enough). make sure to add this to the rules installed by the plugin." Added to step 16 of rules/trdd-design-tasks.md, which already ordered a TRDD for every issue; the exception applies where the janitor plugin is installed.
 - Guard committed fb530ff (2026-12-07). Main agent read: placeOf, exemptAs, factsOf, holdsCorpus and every tool.call, agent.spawn and turn hook with their .catch handlers in hooks/design-guard/register.ts; the 20 ubs:ignore lines (character, kind and typeof comparisons, no secret). Ran: hook suite 613/613 before the last two comment-only and dead-code edits, typecheck:hooks clean after them. The live worktree log (reports_dev/mods-expert/scratch/live/wt1-seen.jsonl) shows session root and repo root are the main checkout for a worktree subagent. The rest rests on the builder report. Open, one card each: KZX8WIU8 script and patch files, EQVOUH97 forced compaction, 8W8NR7S3 entitled agents, WMCAMA8S repo-lookup failure (owner decision). Pending owner decisions already listed above: rule 77 cron fire, item 6 plugin files. The guard is inert until a release ships and the plugin is enabled.
 - USER, 2026-12-07, verbatim: "it is not correct saying that a janitor cannot write into the design folder. it can do it if it is acting to execute maintainance operations, like repairs, etc. or to add files sent by other entitled agents like MANAGER, CHIEF-OF-STAFF and ORCHESTRATOR, when a guarantoor server is present and registered. in any case the operation must be done by the janitor via a background agent, not by a subagent spawned by the main agent. subagents must never write in the design folders. only background agents acting as executirs of tickets or mods chores or as direct execution (via mods) of entitled agents. if the mods of the janitor act autonomously and not by subagents invocation, they can also write in the design folder. in general no writing operation can be allowed if it is a direct consequence of a deliberate subagent decision. subagents must never decide anything about the project design, since that is only permitted to the main agent."
+
+## Next package (2026-12-26)
+
+Evidence for each box: reports_dev/sonnet-worker, 20261226_231056, guard-card-evidence; its claims on the golden rules, step 17, the header of logic.ts and the missing check after an agent stops were read again by the main agent. The boxes on refused writes and on design_dev are ticked; writes through a script or a patch file stay on TRDD-KZX8WIU8. For the mods-expert-developer agent, after TRDD-5XMB0D22, tests first:
+1. The check after an agent stops: when a subagent run that is not exempt ends, compare the card folders with their state at its start (names, sizes, times; no content) and tell the main agent in one line which files changed while it ran, without claiming that the subagent did it, since the main agent works at the same time. It is quiet when nothing changed, has a switch that only the main agent may turn, and costs no more than one listing of each folder at the start and one at the end.
+2. A subagent may not switch the plugin or its marketplace on or off, remove or update it through the claude command, nor write in the installed folder, the data folder or the list of installed plugins. Reads of them pass.
+3. The case that the handler of the guard itself throws: make it testable (the decision as a function that a test can call), and say in the README, in one sentence, that a guard that is not loaded protects nothing.
+4. The tests of a janitor agent and of a disguised agent pass today for another reason than the one they name, because the test kit starts every agent with the origin of the engine. Move what they mean to hold into the tests of the pure function, or say in their names what they show.
+5. A live run of the finished guard on the installed Claude Code: a file write and a shell write of a subagent refused, both of the main agent passed, and a change made while a subagent ran reported.
+By the main agent: step 17 gets what is missing of rules 70, 72, 74, 76 and 79. Left to the USER as before: an agent that the main agent starts in a turn of a cron fire is refused, against the letter of rule 77. By the heartbeat rule of the janitor its daemon launches its background agents itself, so none of them should meet this refusal; that was read, not tried.
