@@ -18,7 +18,7 @@ import type { SwitchDef } from '../switches/logic'
 export const MOD = 'permission-mode'
 /** The model calls it as mcp__<plugin name>__set_mode. */
 export const TOOL_NAME = 'set_mode'
-/** The one function of this mod (PRRD G13.1): on by default, as the USER ordered the switch. */
+/** The one function of this mod (PRRD G58.1): on by default, as the USER ordered the switch. */
 export const SET_MODE_SWITCH = 'permission-mode.set-mode'
 
 /** Every permission mode of Claude Code (types, PermissionMode), in the order the USER listed them. */
