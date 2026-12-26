@@ -4,7 +4,7 @@ title: the Exit button of the kanban page in Herdr is tried with 0.5.0
 column: backburner
 status: tasked
 created: 2026-12-26T21:57:47+0100
-updated: 2026-12-26T21:57:47+0100
+updated: 2026-12-26T22:03:46+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: spike
@@ -26,7 +26,11 @@ A correction to TRDD-DNFV62OL, archived too early on 2026-12-26: its second box 
 ## Acceptance
 
 - [ ] the page was closed with the Exit button of Herdr and nothing of it was left
-- [ ] a test holds the answer coming, or gets written
+- [x] a test holds the answer coming, or gets written
+
+## Notes
+
+2026-12-26: the state coming had a test in the helper and for --stop, none for a second call that asks for the page; tests/realtime-kanban-open.test.mjs has one now, 21 of 21 pass.
 
 ## Approval log
 

@@ -4,7 +4,7 @@ title: SessionStart installer and uninstall for the 3-pillars rules
 column: todo
 status: tasked
 created: 2026-11-04T12:50:19+0100
-updated: 2026-12-26T05:53:03+0100
+updated: 2026-12-26T22:09:51+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -73,11 +73,11 @@ Rejected, no change: the outside model's suggestion that a missing rules/known-j
 - Decided 2026-11-04 by this session: shims are written in ai-maestro harness sessions too (rules stay skipped there); the shim exports its own CLAUDE_PLUGIN_DATA and the launcher ignores an inherited one naming another plugin, because a janitor hook would otherwise pass the janitor's data dir.
 - Deferred: a static shim that reads installed_plugins.json at run time, which would follow updates and downgrades without a SessionStart; the frozen path stays the same, so it can replace the internals later.
 - Shim errors reach the USER message every session while they persist: a broken frozen path is worth repeating.
-- [ ] Launcher: anchor the cache-layout match on the LAST /plugins/cache/ segment (##*/plugins/cache/ for the root part and %/plugins/cache/* for the prefix), so a CLAUDE_CONFIG_DIR under a path containing /plugins/cache/ still derives. An installed launcher prints NOTHING about any inherited CLAUDE_PLUGIN_DATA (the earlier "note only a 3-pillars-tasks-management-* value" is dropped: a data-dir name cannot tell this plugin in marketplace "kanban-mkt" from a sibling plugin, and stderr carries the exit-3 omitted-card names consumers parse).
-- [ ] At the user-scope install: verify ~/.claude/plugins/data/ holds exactly 3-pillars-tasks-management-emasoft-plugins (the name the launcher derives) and that trddgrep through the shim loads its index; record the observed names.
+- [x] Launcher: anchor the cache-layout match on the LAST /plugins/cache/ segment (##*/plugins/cache/ for the root part and %/plugins/cache/* for the prefix), so a CLAUDE_CONFIG_DIR under a path containing /plugins/cache/ still derives. An installed launcher prints NOTHING about any inherited CLAUDE_PLUGIN_DATA (the earlier "note only a 3-pillars-tasks-management-* value" is dropped: a data-dir name cannot tell this plugin in marketplace "kanban-mkt" from a sibling plugin, and stderr carries the exit-3 omitted-card names consumers parse).
+- [x] At the user-scope install: verify ~/.claude/plugins/data/ holds exactly 3-pillars-tasks-management-emasoft-plugins (the name the launcher derives) and that trddgrep through the shim loads its index; record the observed names.
 - [ ] Known limitation (README too): a USER who deliberately installs an older version keeps the shim on the newer cache dir until Claude Code removes it; fixed only by the deferred installed_plugins.json shim.
 - Note (not a task): 69c96b7's message says "three review rounds"; rounds 1-2 were reviewed before the commit and round 3 after it. c16d702's "Lint shows no finding on this card" refers to a lint run before those boxes were added.
-- [ ] the D7 takeover into ~/.claude/rules-reference/ (when it lands) sits behind PRESENT and the installPath self-check
+- [x] the D7 takeover into ~/.claude/rules-reference/ (when it lands) sits behind PRESENT and the installPath self-check
 - [x] uninstall is tested with no <cfg>/rules dir
 - Measurement behind the self check (2026-11-04): the janitor's user-scope installPath equals the expanded ${CLAUDE_PLUGIN_ROOT} of its skills, also after realpath; 103 user-scope keys, all boolean in enabledPlugins.
 - Post-install check: after the user-scope install, the SessionStart additionalContext must say the rules were written, not "this copy is not the user-scope install".
@@ -97,3 +97,7 @@ Rejected, no change: the outside model's suggestion that a missing rules/known-j
 
 Boxes 72 (user-scope install verification), 73 (README known limitation, TRDD-M6CXTR4L), 75 (D7 takeover behind PRESENT) are publish-gated until TRDD-M6CXTR4L reaches complete or published. Boxes 71 (launcher cache-layout anchoring) and 76 (uninstall with no rules dir test) are workable without publish.
 2026-11-29: R3 and R4 above describe scripts/install-rules.mjs before commit 29a7301 removed the janitor gate and the retake; the setup mod (hooks/plugin-setup) refuses a same-named unmarked file instead. Follow-up: TRDD-8A0PDOEK.
+
+## Notes
+
+2026-12-26, open boxes measured. Launcher: anchored on the last plugins/cache segment, prints nothing about an inherited data folder; tests/launcher-entry.test.mjs holds both (the case with an outer plugins/cache, and the test of the ignored variable). Install: the data folder is 3-pillars-tasks-management-emasoft-plugins as the launcher derives it; beside it lies 3-pillars-tasks-management-inline, which Claude Code makes for sessions started with --plugin-dir, so exactly one was too strict a word; trddgrep env through the installed shim names the index of this project and the bundle of 0.5.0. Takeover of the three user files: void, the list is empty (R5) and the presence check is gone (29a7301). The README line on an older version is being written with other README work.

@@ -1,10 +1,10 @@
 ---
 trdd-id: 0L8OPJFX
 title: kanbangrep the fourth 3-pillars tool for kanban queries and a live kanban snapshot
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-05T03:36:20+0100
-updated: 2026-12-26T16:46:29+0100
+updated: 2026-12-26T22:12:50+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -34,6 +34,7 @@ The user-wide rule governance-trdd-kanban.md says "No kanban CLI, board=trddgrep
 ## Approval log
 
 - 2026-11-05T03:36:20+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-26T22:12:50+0100 — COMPLETE by main-agent@3-pillars-tasks-management. all boxes ticked; released in 0.5.0 and installed. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).
 
 ## Done when
 
@@ -43,7 +44,7 @@ The user-wide rule governance-trdd-kanban.md says "No kanban CLI, board=trddgrep
 - [x] a test shows that a call writes nothing: neither in the projects nor in the home folder
 - [x] a card that cannot be read is in every format with its reason, and the exit code is 3
 - [x] all projects of this machine are exported in under 3 s of processor time, measured and noted here
-- [ ] the launcher, the shim, the README and the help name the tool, and a release holds it
+- [x] the launcher, the shim, the README and the help name the tool, and a release holds it
 
 ## Decisions (2026-11-05)
 
@@ -76,6 +77,7 @@ Rulings of the main session, reversible, the owner may change them. (1) ORDER: P
 2026-12-26: the review bot of pull request 73 found that the export cut a dependency on another project, an issue or a decision to eight characters (other-project:TRDD-ZZZZ0009 became OTHER-PR). True on real cards as well. They are exported as written now, held by a test. It also asked for no copying of a column at each card; done.
 2026-12-26, a correction to TRDD-7E2K4H6Q, which was archived too early: its second commit 94122392 put a project of eight letters in blocked-by into capitals. Fixed after it: a bare lower-case id is read as an id only in a header older than depends-on. Tests hold both, in all four formats with fields.
 2026-12-26, more exactly: in a header older than depends-on nothing tells a project from an id, so a bare word of eight letters is still read as an id there, whatever the title of the commit says. A search of the raw headers of 5,652 cards found no project of eight letters in either field.
+2026-12-26: release 0.5.0 holds it. The launcher, the shim in the plugin data folder (kanbangrep --version prints 0.5.0), the README and its own help name the tool.
 
 ## Order of the USER, 2026-12-25
 
