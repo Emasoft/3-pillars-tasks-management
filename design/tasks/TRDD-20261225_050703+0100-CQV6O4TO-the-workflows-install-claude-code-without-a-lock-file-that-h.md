@@ -4,7 +4,7 @@ title: the workflows install Claude Code without a lock file that holds its chec
 column: backburner
 status: tasked
 created: 2026-12-25T05:07:03+0100
-updated: 2026-12-25T05:07:03+0100
+updated: 2026-12-26T17:50:22+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -31,10 +31,15 @@ Put a small folder with its own `package.json` and `package-lock.json` in the re
 
 ## Done when
 
-- [ ] Both workflows and `scripts/pinned-claude.mjs` install Claude Code from a lock file with checksums.
-- [ ] A changed checksum in the lock file makes the install fail (tried once).
-- [ ] The two code scanning alerts are closed by GitHub after the change is on `main`.
+- [x] Both workflows and `scripts/pinned-claude.mjs` install Claude Code from a lock file with checksums.
+- [x] A changed checksum in the lock file makes the install fail (tried once).
+- [x] The two code scanning alerts are closed by GitHub after the change is on `main`.
 - [ ] A user who installs the plugin does not get this folder's packages (tried with a real install).
+
+## Notes
+
+2026-12-26: GitHub closed the two alerts, 5 and 6, at 16:24:53Z, right after pull request 73 was merged.
+2026-12-26, the checksum trial: in a copy with one character changed in every checksum of the lock file, scripts/pinned-claude.mjs ended with an error of npm, EINTEGRITY, and installed nothing. Both workflows call that script.
 
 ## Approval log
 
