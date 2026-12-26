@@ -60,6 +60,23 @@ test('lint flags a card parked by hand on a done card, and one parked on an id t
   assert.ok(of('GRAPH-UNKNOWN-BLOCKER').includes(OPEN))
 })
 
+// TRDD-KTCVXKEP, TRDD-SYYDLBGN (3P-FLD-202, 3P-FLD-206): a superseded or cancelled TRDD was never completed, so it still holds.
+// The graph called a superseded blocker stale while move kept the TRDD parked on it.
+for (const col of ['superseded', 'cancelled']) {
+  test(`a ${col} blocker still holds: entering blocked is allowed, leaving is refused, lint calls it neither stale nor released`, () => {
+    card(DONE, { column: col, zone: 'archived' })
+    card(CARD, { column: 'todo', blockedBy: `[TRDD-${DONE}]` })
+    const enter = cli(['move', CARD, 'blocked'])
+    assert.equal(enter.status, 0, `${enter.stdout}${enter.stderr}`)
+    const before = read(CARD)
+    const leave = cli(['move', CARD, 'todo'])
+    assert.equal(leave.status, 2, `${leave.stdout}${leave.stderr}`)
+    assert.ok(leave.stderr.includes(`still open or unresolvable: ${DONE}`), leave.stderr)
+    assert.equal(read(CARD), before, 'refused move left bytes behind')
+    const lint = cli(['lint', '--rule', 'GRAPH-DANGLING-BLOCKER,BLOCKER-RELEASED'])
+    assert.equal(lint.status, 0, `${lint.stdout}${lint.stderr}`)
+  })
+}
 test('move <id> blocked on a card whose blocked-by names only a done card is refused', () => {
   card(DONE, { column: 'complete', zone: 'archived' })
   card(CARD, { column: 'todo', blockedBy: `[TRDD-${DONE}]` })

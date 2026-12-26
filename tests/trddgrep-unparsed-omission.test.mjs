@@ -61,6 +61,45 @@ beforeEach(() => {
 // WHY the guard: when beforeEach fails T is unset, and rmSync(undefined) would mask the real failure.
 afterEach(() => { if (T) fs.rmSync(T, { recursive: true, force: true }); T = undefined })
 
+// TRDD-FPKNRX44: the message of the parser ends with the file, and a printer that names the file itself named it twice.
+test("an unreadable header: each verb that prints the message names the file once", () => {
+  const times = (text, id) => text.split(path.basename(fileOf(id))).length - 1
+  const all = Object.keys(BROKEN)
+  for (const [args, ids] of [[["board"], all], [["next"], all], [["alpha"], all], [["show", "FENCE001"], ["FENCE001"]], [["why", "LISTTOP1"], ["LISTTOP1"]]]) {
+    for (const extra of [[], ["--no-index"]]) {
+      const r = run([...args, ...extra])
+      for (const id of ids) assert.equal(times(r.stderr, id), 1, `${args.join(" ")} ${extra}: ${r.stderr}`)
+    }
+  }
+  const rows = run(["validate"]).stdout.split("\n").filter((l) => l.includes("UNPARSEABLE"))
+  assert.equal(rows.length, all.length, rows.join("\n"))
+  for (const id of all) assert.equal(times(rows.find((l) => l.includes(id)) ?? "", id), 1, `validate: ${rows.join("\n")}`)
+  const move = run(["move", "FENCE001", "todo"])
+  assert.equal(times(move.stderr, "FENCE001"), 1, `move: ${move.stderr}`)
+  assert.ok(move.stderr.includes(fileOf("FENCE001")), `move: ${move.stderr}`)
+  for (const args of [["cat", "FENCE001"], ["cat", "YAMLBAD1"]]) {
+    const r = run(args)
+    assert.equal(times(r.stderr, args[1]), 1, `${args.join(" ")}: ${r.stderr}`)
+  }
+})
+// TRDD-UF83H9QG: a lone CR ends no line, so the whole header read as the language of the fence and was quoted run together.
+test("a header with bare CR line ends is refused with a message that says so and quotes at most 40 characters", () => {
+  const text = card("CRONLY01", "todo").replaceAll("\n", "\r")
+  fs.writeFileSync(fileOf("CRONLY01"), text)
+  for (const [args, status] of [[["show", "CRONLY01"], 3], [["move", "CRONLY01", "plan"], 2]]) {
+    const r = run(args)
+    assert.equal(r.status, status, `${args.join(" ")}: ${r.stdout}${r.stderr}`)
+    const excerpt = /the header has bare CR line ends; write them as LF \(its first line of text: (.*?)\)/.exec(r.stderr)?.[1]
+    assert.equal(excerpt, "trdd-id: CRONLY01", r.stderr)
+    assert.doesNotMatch(r.stderr, /names a language|created: 2026/, r.stderr)
+  }
+  fs.writeFileSync(fileOf("CRONLY01"), `---\rtitle: ${"long ".repeat(30)}\r---\r`)
+  const long = run(["show", "CRONLY01"]).stderr
+  assert.equal(/its first line of text: (.*?)\)/.exec(long)?.[1].length, 40, long)
+  fs.writeFileSync(fileOf("CRONLY01"), text)
+  run(["move", "CRONLY01", "plan"])
+  assert.equal(fs.readFileSync(fileOf("CRONLY01"), "utf8"), text, "a refused verb wrote")
+})
 for (const [mode, extra] of [["with the index", []], ["--no-index", ["--no-index"]]]) {
   test(`board, --porcelain and next print every readable row, omit each broken card and exit 3 (${mode})`, () => {
     const board = run(["board", ...extra])

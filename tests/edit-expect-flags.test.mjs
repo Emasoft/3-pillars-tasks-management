@@ -71,6 +71,12 @@ beforeEach(() => {
 // WHY the guard: when beforeEach fails (no Node 22-26) T is unset, and rmSync(undefined) would throw a TypeError that masks the real failure.
 afterEach(() => { if (T) fs.rmSync(T, { recursive: true, force: true }); T = undefined })
 
+// TRDD-P9IH2CVH: the comparison itself is pinned by the CRLF tests below; this pins that the help says it.
+test("trddgrep help says how --expect treats a CRLF line", () => {
+  const result = cli("trddgrep", ["help"])
+  assert.equal(result.status, 0, result.stdout + result.stderr)
+  assert.ok(result.stdout.includes("In a CRLF file the CR belongs to the line ending: leave it out of X and Y and the line keeps it"), result.stdout)
+})
 test("trddgrep help describes the one-edit-per-line limit", () => {
   const result = cli("trddgrep", ["help"])
   assert.equal(result.status, 0)

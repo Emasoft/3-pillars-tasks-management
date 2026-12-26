@@ -473,7 +473,9 @@ export function missingFlockChildren(
 }
 
 /**
- * The `npt:` refs of a card that resolve to a card still OPEN (column not terminal-done).
+ * The `npt:` refs of a card that resolve to a card that is not completed: its column is not in `SHIPPED`.
+ *
+ * WHY not `isFlockChildOpen`: an npt card must be completed, and a superseded one never was (3P-FLD-206, 3P-FLD-207, TRDD-KTCVXKEP).
  *
  * ONE predicate, two callers (TRDD-JFD6K4RP): lint's ORDER-NPT-VIOLATED in lib/trdd-doctor.ts and
  * the move gate `nptGateRefusal` in lib/trdd-store.ts, so `move` refuses exactly what lint would
@@ -487,13 +489,14 @@ export function openNptRefs(
 ): string[] {
   return refList(npt).filter((k) => {
     const n = lookup(k)
-    return Boolean(n) && isFlockChildOpen(n!.column)
+    return Boolean(n) && !SHIPPED.has(n!.column)
   })
 }
 
 /**
  * The LOCAL card refs of a `blocked-by:` value that cannot hold a block: a ref that resolves to NO
- * card (`unresolved`) or to a card already in a `TERMINAL_DONE` column (`done`).
+ * card (`unresolved`) or to a completed card (`done`): a column of `SHIPPED`. A superseded or cancelled card was never completed, so
+ * it still holds (3P-FLD-206, TRDD-KTCVXKEP, TRDD-SYYDLBGN).
  *
  * ONE predicate for the entering-blocked gate of `advanceColumn` in lib/trdd-store.ts (TRDD-UALRVLPL,
  * owner golden rule 83). It makes the same per-ref judgement as this module's own `unknownBlocker` and
@@ -511,7 +514,7 @@ export function closedBlockerRefs(
   for (const ref of localRefList('blocked-by', blockedBy)) {
     const n = lookup(ref)
     if (!n) out.push({ ref, reason: 'unresolved' })
-    else if (TERMINAL_DONE.has(n.column)) out.push({ ref, reason: 'done', column: n.column })
+    else if (SHIPPED.has(n.column)) out.push({ ref, reason: 'done', column: n.column })
   }
   return out
 }
@@ -686,7 +689,8 @@ export function checkTrddInvariants(nodes: TrddNode[], designDir?: string): Trdd
       for (const b of n.blockedBy) {
         const bd = refOf(b) // cross-root (TRDD-SEDTR2J8): a LOCAL card may be blocked by a PROJECT card
         if (!bd) v.push({ kind: 'unknownBlocker', id: n.id, detail: `blocked-by ${b}, which does not exist`, related: [b] })
-        else if (!archived && TERMINAL_DONE.has(bd.column)) {
+        // TRDD-KTCVXKEP, TRDD-SYYDLBGN: SHIPPED, the set the leave gate of `move` uses. A superseded blocker still holds.
+        else if (!archived && SHIPPED.has(bd.column)) {
           v.push({ kind: 'danglingBlocker', id: n.id, detail: `blocked-by ${b}, which is ${bd.column} — stale`, related: [bd.id] })
         }
       }

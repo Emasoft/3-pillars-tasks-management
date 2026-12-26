@@ -101,6 +101,7 @@ __export(kinds_exports, {
   LOCAL_SCOPE_SUFFIX: () => LOCAL_SCOPE_SUFFIX,
   PRRD_DECLARATION_RE: () => PRRD_DECLARATION_RE,
   PRRD_DOCUMENT_NAME: () => PRRD_DOCUMENT_NAME,
+  PRRD_EARLIER_TIER_HEADING: () => PRRD_EARLIER_TIER_HEADING,
   PRRD_KIND: () => PRRD_KIND,
   PRRD_META_BOOLEAN_KEYS: () => PRRD_META_BOOLEAN_KEYS,
   PRRD_META_DATE_KEYS: () => PRRD_META_DATE_KEYS,
@@ -119,6 +120,7 @@ __export(kinds_exports, {
   defaultDesignDirFor: () => defaultDesignDirFor,
   isLocalScopeName: () => isLocalScopeName,
   projectDesignDirForLocal: () => projectDesignDirForLocal,
+  prrdTierOfHeading: () => prrdTierOfHeading,
   scopeOfDesignDir: () => scopeOfDesignDir,
   splitTrddFilename: () => splitTrddFilename,
   trddIdFromFilename: () => trddIdFromFilename,
@@ -152,6 +154,11 @@ function splitTrddFilename(name) {
   if (v1) return { prefix: v1[1], ...splitLocalSuffix(v1[3]) };
   return null;
 }
+function prrdTierOfHeading(line) {
+  if (!/^##\s/.test(line)) return null;
+  const word = /GOLDEN|SILVER/i.exec(line)?.[0].toUpperCase();
+  return word === "GOLDEN" ? "golden" : word === "SILVER" ? "silver" : null;
+}
 function defaultDesignDirFor(cwd = process.cwd()) {
   return path4.join(cwd, DESIGN_DIRNAME);
 }
@@ -181,7 +188,7 @@ function scopeOfDesignDir(designDir, env = process.env, home) {
   }
   return "project";
 }
-var TRDD_V2_STAMP, TRDD_V2_FILENAME_RE, TRDD_V2_SHAPE_RE, TRDD_V1_FILENAME_RE, LOCAL_SCOPE_SUFFIX, TRDD_ZONES, TRDD_KIND, SPEC_DECLARATION_RE, SPEC_KIND, PRRD_DECLARATION_RE, PRRD_RULE_DASH, PRRD_META_KEY, PRRD_META_VALUE, PRRD_META_ENTRY, PRRD_META_KEY_RE, PRRD_META_VALUE_RE, PRRD_META_TAIL_RE, PRRD_META_TRAILING_GROUP_RE, PRRD_META_KEY_PAIR_RE, PRRD_META_BOOLEAN_KEYS, PRRD_META_DATE_KEYS, PRRD_META_SOURCE_KEY, PRRD_DOCUMENT_NAME, PRRD_TIER_HEADING, PRRD_KIND, DESIGN_DIRNAME;
+var TRDD_V2_STAMP, TRDD_V2_FILENAME_RE, TRDD_V2_SHAPE_RE, TRDD_V1_FILENAME_RE, LOCAL_SCOPE_SUFFIX, TRDD_ZONES, TRDD_KIND, SPEC_DECLARATION_RE, SPEC_KIND, PRRD_DECLARATION_RE, PRRD_RULE_DASH, PRRD_META_KEY, PRRD_META_VALUE, PRRD_META_ENTRY, PRRD_META_KEY_RE, PRRD_META_VALUE_RE, PRRD_META_TAIL_RE, PRRD_META_TRAILING_GROUP_RE, PRRD_META_KEY_PAIR_RE, PRRD_META_BOOLEAN_KEYS, PRRD_META_DATE_KEYS, PRRD_META_SOURCE_KEY, PRRD_DOCUMENT_NAME, PRRD_TIER_HEADING, PRRD_EARLIER_TIER_HEADING, PRRD_KIND, DESIGN_DIRNAME;
 var init_kinds = __esm({
   "src/lib/pillar/kinds.ts"() {
     init_corpus_identity();
@@ -245,6 +252,10 @@ var init_kinds = __esm({
     PRRD_META_SOURCE_KEY = "source-draft";
     PRRD_DOCUMENT_NAME = "PRRD.md";
     PRRD_TIER_HEADING = {
+      golden: "## \u{1F947} GOLDEN \u2014 orders of the USER, changed only on the USER's order",
+      silver: "## \u{1F948} SILVER \u2014 derived safeguards, revisable without USER approval"
+    };
+    PRRD_EARLIER_TIER_HEADING = {
       golden: "## \u{1F947} GOLDEN \u2014 set by the USER (immutable to any agent)",
       silver: "## \u{1F948} SILVER \u2014 revisable without USER approval"
     };
@@ -1897,6 +1908,18 @@ function isRealCalendarDate(iso) {
   const day = Number(iso.slice(8, 10));
   const rolled = new Date(Date.UTC(year, month - 1, day));
   return rolled.getUTCFullYear() === year && rolled.getUTCMonth() === month - 1 && rolled.getUTCDate() === day;
+}
+function updatedStampFor(prevLine, now) {
+  const created = splitMeta(prevLine)?.entries.find((e) => e.key === "created")?.value;
+  const createdAt = instantOf(created);
+  const nowAt = instantOf(now);
+  return created !== void 0 && createdAt !== void 0 && nowAt !== void 0 && createdAt > nowAt ? created : now;
+}
+function futureCreatedViolation(line, nowMs = Date.now()) {
+  const created = splitMeta(line)?.entries.find((e) => e.key === "created")?.value;
+  const createdAt = instantOf(created);
+  if (createdAt === void 0 || createdAt <= nowMs) return null;
+  return `metadata key "created" is later than now: it is ${JSON.stringify(created)} \u2014 it is write-once, so this finding stays until that time`;
 }
 function instantOf(value) {
   if (value === void 0 || !ISO_OFFSET_RE.test(value) || !isRealCalendarDate(value)) return void 0;
@@ -5424,7 +5447,7 @@ var require_gray_matter = __commonJS({
 // src/lib/gray-matter-nocache.ts
 import path8 from "node:path";
 function isFenceRefusal(message) {
-  return typeof message === "string" && message.startsWith(FENCE_REFUSAL);
+  return typeof message === "string" && (message.startsWith(FENCE_REFUSAL) || message.startsWith(CR_REFUSAL));
 }
 function refuseLanguageFence(raw, filePath) {
   const text = raw.charCodeAt(0) === 65279 ? raw.slice(1) : raw;
@@ -5432,6 +5455,10 @@ function refuseLanguageFence(raw, filePath) {
   const eol = text.search(/\r?\n/);
   const rest = text.slice(3, eol < 0 ? void 0 : eol).replace(/[ \t\r]+$/, "");
   if (rest === "") return;
+  if (rest.includes("\r")) {
+    const first = rest.split("\r").map((line) => line.replace(UNPRINTABLE, "").trim()).find(Boolean) ?? "";
+    throw new Error(`${CR_REFUSAL}; write them as LF (its first line of text: ${Array.from(first).slice(0, 40).join("")}) \u2014 ${filePath.replace(UNPRINTABLE, "")}`);
+  }
   const language = rest.replace(UNPRINTABLE, "").trim();
   throw new Error(`${FENCE_REFUSAL} (${language}); only a bare --- is allowed \u2014 ${filePath.replace(UNPRINTABLE, "")}`);
 }
@@ -5536,7 +5563,7 @@ function yamlFragmentParses(text) {
     return false;
   }
 }
-var import_gray_matter, import_js_yaml, yaml, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, UNPRINTABLE, isFenceLine, CARD_LINE, TEXT_START, DISPLACED_REFUSAL, STRAY_REFUSAL, LOST_REFUSAL, UNOPENED_REFUSAL, CARD_LINE_IN, UNTYPED_OPTIONS;
+var import_gray_matter, import_js_yaml, yaml, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, CR_REFUSAL, UNPRINTABLE, isFenceLine, CARD_LINE, TEXT_START, DISPLACED_REFUSAL, STRAY_REFUSAL, LOST_REFUSAL, UNOPENED_REFUSAL, CARD_LINE_IN, UNTYPED_OPTIONS;
 var init_gray_matter_nocache = __esm({
   "src/lib/gray-matter-nocache.ts"() {
     import_gray_matter = __toESM(require_gray_matter(), 1);
@@ -5556,6 +5583,7 @@ var init_gray_matter_nocache = __esm({
       }
     };
     FENCE_REFUSAL = "frontmatter fence names a language";
+    CR_REFUSAL = "the header has bare CR line ends";
     UNPRINTABLE = /[\p{Cc}\p{Cf}]/gu;
     isFenceLine = (line) => line !== void 0 && line.replace(/^\uFEFF/, "").trimEnd() === "---";
     CARD_LINE = new RegExp(`^["']?(?:${[...TRDD_FIELDS, ...UNDECIDED_FIELDS].join("|")}|approval-[a-z-]+)["']?\\s*:`);
@@ -6548,18 +6576,22 @@ function lintPillarLines(kind, lines, opts) {
   const at = (line, message) => findings.push({ filePath: opts.filePath, line, message });
   if (kind.name === "prrd") {
     let section = null;
+    let quoted;
+    const fenced = fencedLineMask(lines);
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
+      if (!fenced[i]) quoted = void 0;
       if (/^##\s/.test(line)) {
-        const bare = line.replace(/\r$/, "");
-        section = bare === PRRD_TIER_HEADING.golden ? "golden" : bare === PRRD_TIER_HEADING.silver ? "silver" : null;
+        if (fenced[i]) quoted = prrdTierOfHeading(line);
+        else section = prrdTierOfHeading(line);
       }
+      const tier = quoted === void 0 ? section : quoted;
       const id = declIdAt(line);
       if (id) {
         for (const v of metaViolations(line)) at(i + 1, v);
-        const expected = section === "golden" ? "G" : section === "silver" ? "S" : null;
+        const expected = tier === "golden" ? "G" : tier === "silver" ? "S" : null;
         if (expected !== null && id[0] !== expected) {
-          at(i + 1, `rule ${id} carries letter ${id[0]} but sits under the ${section === "golden" ? "GOLDEN" : "SILVER"} section \u2014 a letter must match its section: move the line into its section, or flip the letter with promote or demote`);
+          at(i + 1, `rule ${id} carries letter ${id[0]} but sits under the ${tier === "golden" ? "GOLDEN" : "SILVER"} section \u2014 a letter must match its section: move the line into its section, or flip the letter with promote or demote`);
         }
       } else if (PRRD_NEAR_MISS_STATIC_RE.test(line)) {
         at(i + 1, `malformed rule declaration \u2014 a digit-bearing bold bullet that does not parse as \`- **[GS]<n>.<v>** \u2014 \u2026\``);
@@ -6608,6 +6640,27 @@ function lintPillarLines(kind, lines, opts) {
   }
   return findings;
 }
+function lintPrrdUpkeep(kind, lines, filePath) {
+  if (kind.name !== "prrd" || kind.source.mode !== "per-line") return [];
+  const { declarationRe, idFromMatch } = kind.source;
+  const findings = [];
+  const at = (line, message) => findings.push({ filePath, line, message });
+  lines.forEach((line, i) => {
+    const early = declarationRe.test(line) ? futureCreatedViolation(line) : null;
+    if (early !== null) at(i + 1, early);
+  });
+  try {
+    const record2 = readNumberRecord(lines);
+    const highest = highestDeclaredNumber(lines, declarationRe, idFromMatch);
+    if (record2 && record2.value < highest) {
+      at(record2.index + 1, `highest-rule-number is ${record2.value}, below the highest declared rule number ${highest} \u2014 raise it with \`${toolCommand("prrdgrep")} init --upgrade\``);
+    }
+  } catch (err) {
+    if (!(err instanceof NumberRecordError)) throw err;
+    at(1, err.message);
+  }
+  return findings;
+}
 function lintPillarCorpus(root, kind) {
   const corpusRecords = [...walkRecords(root, kind)];
   const findings = [];
@@ -6618,7 +6671,8 @@ function lintPillarCorpus(root, kind) {
       findings.push({ filePath: doc.filePath, line: 1, message: `frontmatter does not parse: ${doc.parseError}` });
     }
     const raw = fs6.readFileSync(doc.filePath, "utf-8");
-    findings.push(...lintPillarLines(kind, raw.split("\n"), { filePath: doc.filePath, corpusRecords }));
+    const lines = raw.split("\n");
+    findings.push(...lintPillarLines(kind, lines, { filePath: doc.filePath, corpusRecords }), ...lintPrrdUpkeep(kind, lines, doc.filePath));
   }
   return { documents, records: corpusRecords.length, findings };
 }
@@ -6936,7 +6990,8 @@ function parsePrrdValidationSnapshot(bytes) {
   let fence = null;
   for (const original of parsed.content.split(/\r?\n/)) {
     const line = original.trimEnd();
-    const heading = line === PRRD_TIER_HEADING.golden ? "golden" : line === PRRD_TIER_HEADING.silver ? "silver" : null;
+    const written = [PRRD_TIER_HEADING, PRRD_EARLIER_TIER_HEADING];
+    const heading = written.some((h) => line === h.golden) ? "golden" : written.some((h) => line === h.silver) ? "silver" : null;
     const declaration = PRRD_DECLARATION_RE.test(line);
     const fenceLine = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
     if (fence) {
@@ -7446,15 +7501,13 @@ function noPrrdHint(missing2, rule) {
   return `no PRRD yet (${missing2} does not exist) \u2014 \`${toolCommand("prrdgrep")} init --scope ${scope}\` creates an empty one (the design/ tree and a PRRD.md with no rules; scopes: project, local, user). Until then the project has no project rules.`;
 }
 function tierInsertion(lines, tier, newLine) {
-  const wanted = tier === "golden" ? /GOLDEN/i : /SILVER/i;
   const fenced = fencedLineMask(lines);
-  const isTierHeading = (i, re) => !fenced[i] && /^##\s/.test(lines[i]) && re.test(lines[i]);
   const blankBefore = (at) => at > 0 && lines[at - 1].trim() !== "" ? [""] : [];
   const place = (index, block) => ({ index, lines: block });
-  const findHeading = (re) => lines.findIndex((_, i) => isTierHeading(i, re));
-  const headingIdx = findHeading(wanted);
+  const findHeading = (of) => lines.findIndex((l, i) => !fenced[i] && prrdTierOfHeading(l) === of);
+  const headingIdx = findHeading(tier);
   if (headingIdx < 0) {
-    const silverIdx = tier === "golden" ? findHeading(/SILVER/i) : -1;
+    const silverIdx = tier === "golden" ? findHeading("silver") : -1;
     if (silverIdx >= 0) return place(silverIdx, [...blankBefore(silverIdx), PRRD_TIER_HEADING.golden, "", newLine, ""]);
     return place(lines.length, [...blankBefore(lines.length), PRRD_TIER_HEADING[tier], "", newLine]);
   }
@@ -7855,7 +7908,7 @@ async function runPillarCli(kind, argv) {
         const iso = isoLocalNow();
         try {
           newLine = setMetaKey(rec.text, setKey, setValue);
-          if (!noBump && setKey !== "updated" && newLine !== rec.text) newLine = setMetaKey(newLine, "updated", iso);
+          if (!noBump && setKey !== "updated" && newLine !== rec.text) newLine = setMetaKey(newLine, "updated", updatedStampFor(rec.text, iso));
         } catch (e) {
           if (e instanceof MetaSetError) throw new UsageError(e.message);
           throw e;
@@ -8240,7 +8293,7 @@ function updatedStampEdits(kind, lines, edits, iso) {
     const wasUpdated = splitMeta(before)?.entries.find((m) => m.key === "updated");
     const nowUpdated = splitMeta(after)?.entries.find((m) => m.key === "updated");
     if (!wasUpdated || !nowUpdated || nowUpdated.value !== wasUpdated.value) continue;
-    stamps.push({ line: e.line, expect: after, replace: setMetaKey(after, "updated", iso), fold: true });
+    stamps.push({ line: e.line, expect: after, replace: setMetaKey(after, "updated", updatedStampFor(before, iso)), fold: true });
   }
   return stamps;
 }
@@ -8416,8 +8469,9 @@ ${kind.name === "prrd" ? `
       (created, updated, implemented, converted-to-trdd, need-specs, specs-written, any other
       lowercase kebab-case key). Replaces the value, appends the key, or creates the block. The
       rule text, its id and its version do not change. Unless --no-bump (or the key is updated) it
-      also sets updated to the local time now; created is never invented and never changed once
-      present. A golden rule needs --user. Same lock, same staleness guard and same gate as edit.
+      also sets updated to the local time now, or to created when that is later; created is never
+      invented and never changed once present. A golden rule needs --user. Same lock, same
+      staleness guard and same gate as edit.
   ${C.c(`${cmd} promote <number> [--user] [--porcelain]`)}
   ${C.c(`${cmd} demote <number> [--user] [--porcelain]`)}
       Move ONE rule to the other tier: promote makes a SILVER rule GOLDEN, demote makes a GOLDEN rule SILVER. The letter
@@ -8447,7 +8501,9 @@ ${kind.name === "prrd" ? `
 ` : ""}
 
   ${C.c(`${cmd} lint`)}                 grammar + uniqueness over the whole corpus
-      (alias: validate) \u2014 the same predicates the edit gate enforces pre-write.
+      (alias: validate) \u2014 the same predicates the edit gate enforces pre-write.${kind.name === "prrd" ? `
+      Two findings refuse no write: a created later than now, and a highest-rule-number
+      below the highest declared number (init --upgrade raises it).` : ""}
       0 clean \xB7 1 findings \xB7 2 could not run (an EMPTY corpus is a 2, not a clean).
 
   ${C.c(`${cmd} env`)}                  which corpus this is, and why

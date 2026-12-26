@@ -222,7 +222,7 @@ export function countDesignDividers(body: string): number {
 }
 
 import { SHIPPED, isArchivedUndelivered } from './trdd-vocabulary'
-import { headerTitle } from './gray-matter-nocache'
+import { headerTitle, withoutFile } from './gray-matter-nocache'
 import { finishedColumnsIn, restorableColumn } from './pillar/trdd-candidate'
 import { LOCAL_SCOPE_SUFFIX, isLocalScopeName, scopeOfDesignDir, type CorpusScope } from './pillar/kinds'
 import { IgnoreNotAchievedError, ensureLocalCardIgnored } from './pillar/prrd-init'
@@ -639,7 +639,7 @@ export function lintCorpus(designDir: string): DoctorReport {
       severity: 'error',
       id: c.id,
       filePath: c.filePath,
-      message: `frontmatter does not parse (${c.parseError}) — every field reads as ABSENT, so the board sees a card with no column and no title while the real ones sit in the file. Repair the YAML by hand: an autofix here would insert a SECOND copy of each missing field and do it again on every run`,
+      message: `frontmatter does not parse (${withoutFile(c.parseError, c.filePath)}) — every field reads as ABSENT, so the board sees a card with no column and no title while the real ones sit in the file. Repair the YAML by hand: an autofix here would insert a SECOND copy of each missing field and do it again on every run`,
       autofixable: false,
     })
   }

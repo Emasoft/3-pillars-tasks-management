@@ -97,9 +97,9 @@ Interim ruling of the main agent of this project, 2026-12-07: write with the plu
 - move a card through the columns in the order of `rules/universal-kanban.md`, with the exceptions both rule files name: `design_human_review` is skipped when `min-approval-requirement: none`, the branch after `complete` follows `release-via:`, and `blocked`, `failed`, `superseded` and `cancelled` may be entered from any column;
 - expect the release copy to create `design/.gitignore` and to add the corpus to the user registry on first use. A comment by an earlier agent of this project on issue 37 says that file is meant to be committed.
 
-## Requests received from the consumer session, not yet decided
+## Requests received from the consumer session
 
-- A compare-and-set form of `set` and of `move`: change the field only if its current value is the expected one, else exit non-zero and write nothing. For every field but `column`, `edit <id> --at-line N --expect '<whole line>' --replace '<whole line>'` already does it: a wrong `--expect` exits 2 and writes nothing (M, 0.2.4 release). Never `edit` the `column:` line: that is half a move. For `move`, undecided; a project with one writer, its main agent, has no such race between sessions.
+- A compare-and-set form of `set` and of `move`: change the field only if its current value is the expected one, else exit non-zero and write nothing. For every field but `column`, `edit <id> --at-line N --expect '<whole line>' --replace '<whole line>'` already does it: a wrong `--expect` exits 2 and writes nothing (M, 0.2.4 release). Never `edit` the `column:` line: that is half a move. For `move`, `--expect-column C` does it since the release after 0.4.0 (TRDD-TP2D0KV5): the column is compared under the lock of the TRDD, and a TRDD that stands elsewhere is refused with class STALE, exit 2, nothing written.
 
 ## Still untested
 

@@ -77,6 +77,25 @@ test('fix: --dry-run before or after the id targets the card; a missing, extra o
   refused(['fix', '--path', fileOf('AAAA1111'), 'BBBB2222'], 'unrecognised argument(s) on `fix`: BBBB2222', '--path + id')
 })
 
+// TRDD-ERDX17AL: --path is read by `fix` alone. Every other verb dropped it and worked on the corpus of the folder.
+test('--path is refused on every verb but fix, naming the verb, and nothing is written', () => {
+  const before = IDS.map(read)
+  const other = fileOf('BBBB2222')
+  const runs = [
+    [['edit', 'AAAA1111', '--at-line', '3', '--expect', 'title: positional probe', '--replace', 'title: one', '--path', other], 'edit'],
+    [['set', 'AAAA1111', 'title', 'one', `--path=${other}`], 'set'],
+    [['show', 'AAAA1111', '--path', other], 'show'],
+    [['lint', '--path', other], 'lint'],
+    [['--path', other], 'board'],
+    [['probe', '--path', other], 'a search'],
+  ]
+  for (const [args, verb] of runs) {
+    const r = cli(args)
+    assert.equal(r.status, 2, `${args.join(' ')}: ${r.stdout}${r.stderr}`)
+    assert.ok(r.stderr.includes(`--path applies only to fix, not to ${verb}`), `${args.join(' ')}: ${r.stderr}`)
+  }
+  assert.deepEqual(IDS.map(read), before, 'a refused command wrote')
+})
 test("edit requires a line for each edit before corpus or target checks", () => {
   const missing = ["edit", "ZZZZ9999", "--expect", "X", "--replace", "Y"]
   const missingRoot = path.join(T, "missing-design")

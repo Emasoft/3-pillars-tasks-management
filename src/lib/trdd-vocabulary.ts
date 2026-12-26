@@ -114,8 +114,8 @@ export const NPT_GATED_COLUMNS: readonly string[] = [
  * WHY NO ZONE HALF: an archived card keeps the column it had (D2, TRDD-MQE5D28T), and the USER made an archived card
  * cancelled (quote of 2026-09-24), which is not a closing column. With a zone half, a parent could complete by
  * cancelling its own children, and lint (ORDER-NPT-VIOLATED, which reads the column) then flagged the archived
- * parent with a finding no verb can clear. One predicate, so the move gate, GRAPH-FALSE-COMPLETE and
- * ORDER-NPT-VIOLATED agree.
+ * parent with a finding no verb can clear. One predicate, so the move gate and GRAPH-FALSE-COMPLETE agree. ORDER-NPT-VIOLATED
+ * and its gate ask whether an npt card is completed, which a superseded one is not (`openNptRefs`, TRDD-KTCVXKEP).
  */
 export function isFlockChildOpen(column: string): boolean {
   return !TERMINAL_DONE.has(column)

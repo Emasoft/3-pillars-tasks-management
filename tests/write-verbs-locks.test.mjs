@@ -77,6 +77,25 @@ async function lib(name, copy = '') {
 }
 const dependencyLock = () => path.join(DD, '.trdd-lock-DEPENDSO.lock')
 
+// The CLI also refuses a stale expectation on its own read. That is not enough: only the read under the lock settles a race.
+test('TRDD-TP2D0KV5: every transition that move can take compares expectColumn on the read of the store', async () => {
+  const store = await lib('trdd-store')
+  const iso = '2026-12-21T12:00:00+0100'
+  card(A)
+  card(B, { zone: 'proposals', column: 'proposal' })
+  const was = tree()
+  const stale = [
+    () => store.advanceColumn(DD, A, 'dev', { iso, expectColumn: 'plan' }),
+    () => store.archiveTrdd(DD, A, { approver: 'user', state: 'completed', iso, expectColumn: 'plan' }),
+    () => store.promoteTrdd(DD, B, { approver: 'user', iso, expectColumn: 'plan' }),
+    () => store.refuseTrdd(DD, B, { approver: 'user', iso, expectColumn: 'plan' }),
+  ]
+  for (const call of stale) {
+    const r = await call()
+    assert.equal(r.errorClass, 'STALE', JSON.stringify(r))
+  }
+  assert.deepEqual(tree(), was)
+})
 test('TRDD-YFM05I67: a lock that is still in use is not taken for an abandoned one, and an abandoned one is', async () => {
   const [one, two] = [await lib('json-io', 'one'), await lib('json-io', 'two')]
   const file = path.join(T, 'x')

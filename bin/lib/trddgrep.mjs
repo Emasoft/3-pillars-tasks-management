@@ -208,6 +208,7 @@ __export(kinds_exports, {
   LOCAL_SCOPE_SUFFIX: () => LOCAL_SCOPE_SUFFIX,
   PRRD_DECLARATION_RE: () => PRRD_DECLARATION_RE,
   PRRD_DOCUMENT_NAME: () => PRRD_DOCUMENT_NAME,
+  PRRD_EARLIER_TIER_HEADING: () => PRRD_EARLIER_TIER_HEADING,
   PRRD_KIND: () => PRRD_KIND,
   PRRD_META_BOOLEAN_KEYS: () => PRRD_META_BOOLEAN_KEYS,
   PRRD_META_DATE_KEYS: () => PRRD_META_DATE_KEYS,
@@ -226,6 +227,7 @@ __export(kinds_exports, {
   defaultDesignDirFor: () => defaultDesignDirFor,
   isLocalScopeName: () => isLocalScopeName,
   projectDesignDirForLocal: () => projectDesignDirForLocal,
+  prrdTierOfHeading: () => prrdTierOfHeading,
   scopeOfDesignDir: () => scopeOfDesignDir,
   splitTrddFilename: () => splitTrddFilename,
   trddIdFromFilename: () => trddIdFromFilename,
@@ -259,6 +261,11 @@ function splitTrddFilename(name) {
   if (v1) return { prefix: v1[1], ...splitLocalSuffix(v1[3]) };
   return null;
 }
+function prrdTierOfHeading(line) {
+  if (!/^##\s/.test(line)) return null;
+  const word = /GOLDEN|SILVER/i.exec(line)?.[0].toUpperCase();
+  return word === "GOLDEN" ? "golden" : word === "SILVER" ? "silver" : null;
+}
 function defaultDesignDirFor(cwd = process.cwd()) {
   return path4.join(cwd, DESIGN_DIRNAME);
 }
@@ -288,7 +295,7 @@ function scopeOfDesignDir(designDir2, env = process.env, home) {
   }
   return "project";
 }
-var TRDD_V2_STAMP, TRDD_V2_FILENAME_RE, TRDD_V2_SHAPE_RE, TRDD_V1_FILENAME_RE, LOCAL_SCOPE_SUFFIX, TRDD_ZONES, TRDD_KIND, SPEC_DECLARATION_RE, SPEC_KIND, PRRD_DECLARATION_RE, PRRD_RULE_DASH, PRRD_META_KEY, PRRD_META_VALUE, PRRD_META_ENTRY, PRRD_META_KEY_RE, PRRD_META_VALUE_RE, PRRD_META_TAIL_RE, PRRD_META_TRAILING_GROUP_RE, PRRD_META_KEY_PAIR_RE, PRRD_META_BOOLEAN_KEYS, PRRD_META_DATE_KEYS, PRRD_META_SOURCE_KEY, PRRD_DOCUMENT_NAME, PRRD_TIER_HEADING, PRRD_KIND, DESIGN_DIRNAME;
+var TRDD_V2_STAMP, TRDD_V2_FILENAME_RE, TRDD_V2_SHAPE_RE, TRDD_V1_FILENAME_RE, LOCAL_SCOPE_SUFFIX, TRDD_ZONES, TRDD_KIND, SPEC_DECLARATION_RE, SPEC_KIND, PRRD_DECLARATION_RE, PRRD_RULE_DASH, PRRD_META_KEY, PRRD_META_VALUE, PRRD_META_ENTRY, PRRD_META_KEY_RE, PRRD_META_VALUE_RE, PRRD_META_TAIL_RE, PRRD_META_TRAILING_GROUP_RE, PRRD_META_KEY_PAIR_RE, PRRD_META_BOOLEAN_KEYS, PRRD_META_DATE_KEYS, PRRD_META_SOURCE_KEY, PRRD_DOCUMENT_NAME, PRRD_TIER_HEADING, PRRD_EARLIER_TIER_HEADING, PRRD_KIND, DESIGN_DIRNAME;
 var init_kinds = __esm({
   "src/lib/pillar/kinds.ts"() {
     init_corpus_identity();
@@ -352,6 +359,10 @@ var init_kinds = __esm({
     PRRD_META_SOURCE_KEY = "source-draft";
     PRRD_DOCUMENT_NAME = "PRRD.md";
     PRRD_TIER_HEADING = {
+      golden: "## \u{1F947} GOLDEN \u2014 orders of the USER, changed only on the USER's order",
+      silver: "## \u{1F948} SILVER \u2014 derived safeguards, revisable without USER approval"
+    };
+    PRRD_EARLIER_TIER_HEADING = {
       golden: "## \u{1F947} GOLDEN \u2014 set by the USER (immutable to any agent)",
       silver: "## \u{1F948} SILVER \u2014 revisable without USER approval"
     };
@@ -3891,6 +3902,7 @@ var init_trdd_fields = __esm({
 // src/lib/gray-matter-nocache.ts
 var gray_matter_nocache_exports = {};
 __export(gray_matter_nocache_exports, {
+  CR_REFUSAL: () => CR_REFUSAL,
   DISPLACED_REFUSAL: () => DISPLACED_REFUSAL,
   FENCE_REFUSAL: () => FENCE_REFUSAL,
   LOST_REFUSAL: () => LOST_REFUSAL,
@@ -3903,11 +3915,12 @@ __export(gray_matter_nocache_exports, {
   parseFrontmatterUntyped: () => parseFrontmatterUntyped,
   refuseLanguageFence: () => refuseLanguageFence,
   titleSurvivesHeader: () => titleSurvivesHeader,
+  withoutFile: () => withoutFile,
   yamlFragmentParses: () => yamlFragmentParses
 });
 import path5 from "node:path";
 function isFenceRefusal(message2) {
-  return typeof message2 === "string" && message2.startsWith(FENCE_REFUSAL);
+  return typeof message2 === "string" && (message2.startsWith(FENCE_REFUSAL) || message2.startsWith(CR_REFUSAL));
 }
 function refuseLanguageFence(raw, filePath) {
   const text2 = raw.charCodeAt(0) === 65279 ? raw.slice(1) : raw;
@@ -3915,8 +3928,16 @@ function refuseLanguageFence(raw, filePath) {
   const eol = text2.search(/\r?\n/);
   const rest2 = text2.slice(3, eol < 0 ? void 0 : eol).replace(/[ \t\r]+$/, "");
   if (rest2 === "") return;
+  if (rest2.includes("\r")) {
+    const first = rest2.split("\r").map((line) => line.replace(UNPRINTABLE, "").trim()).find(Boolean) ?? "";
+    throw new Error(`${CR_REFUSAL}; write them as LF (its first line of text: ${Array.from(first).slice(0, 40).join("")}) \u2014 ${filePath.replace(UNPRINTABLE, "")}`);
+  }
   const language = rest2.replace(UNPRINTABLE, "").trim();
   throw new Error(`${FENCE_REFUSAL} (${language}); only a bare --- is allowed \u2014 ${filePath.replace(UNPRINTABLE, "")}`);
+}
+function withoutFile(message2, filePath) {
+  const end = ` \u2014 ${filePath.replace(UNPRINTABLE, "")}`;
+  return message2.endsWith(end) ? message2.slice(0, -end.length) : message2;
 }
 function titleSurvivesHeader(title) {
   try {
@@ -4030,7 +4051,7 @@ function yamlFragmentParses(text2) {
     return false;
   }
 }
-var import_gray_matter, import_js_yaml, yaml, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, UNPRINTABLE, isFenceLine, CARD_LINE, TEXT_START, DISPLACED_REFUSAL, STRAY_REFUSAL, LOST_REFUSAL, UNOPENED_REFUSAL, CARD_LINE_IN, UNTYPED_OPTIONS;
+var import_gray_matter, import_js_yaml, yaml, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, CR_REFUSAL, UNPRINTABLE, isFenceLine, CARD_LINE, TEXT_START, DISPLACED_REFUSAL, STRAY_REFUSAL, LOST_REFUSAL, UNOPENED_REFUSAL, CARD_LINE_IN, UNTYPED_OPTIONS;
 var init_gray_matter_nocache = __esm({
   "src/lib/gray-matter-nocache.ts"() {
     import_gray_matter = __toESM(require_gray_matter(), 1);
@@ -4050,6 +4071,7 @@ var init_gray_matter_nocache = __esm({
       }
     };
     FENCE_REFUSAL = "frontmatter fence names a language";
+    CR_REFUSAL = "the header has bare CR line ends";
     UNPRINTABLE = /[\p{Cc}\p{Cf}]/gu;
     isFenceLine = (line) => line !== void 0 && line.replace(/^\uFEFF/, "").trimEnd() === "---";
     CARD_LINE = new RegExp(`^["']?(?:${[...TRDD_FIELDS, ...UNDECIDED_FIELDS].join("|")}|approval-[a-z-]+)["']?\\s*:`);
@@ -4939,6 +4961,18 @@ function isRealCalendarDate(iso) {
   const rolled = new Date(Date.UTC(year, month - 1, day));
   return rolled.getUTCFullYear() === year && rolled.getUTCMonth() === month - 1 && rolled.getUTCDate() === day;
 }
+function updatedStampFor(prevLine, now) {
+  const created = splitMeta(prevLine)?.entries.find((e) => e.key === "created")?.value;
+  const createdAt = instantOf(created);
+  const nowAt = instantOf(now);
+  return created !== void 0 && createdAt !== void 0 && nowAt !== void 0 && createdAt > nowAt ? created : now;
+}
+function futureCreatedViolation(line, nowMs = Date.now()) {
+  const created = splitMeta(line)?.entries.find((e) => e.key === "created")?.value;
+  const createdAt = instantOf(created);
+  if (createdAt === void 0 || createdAt <= nowMs) return null;
+  return `metadata key "created" is later than now: it is ${JSON.stringify(created)} \u2014 it is write-once, so this finding stays until that time`;
+}
 function instantOf(value) {
   if (value === void 0 || !ISO_OFFSET_RE.test(value) || !isRealCalendarDate(value)) return void 0;
   const ms = Date.parse(value.replace(/([+-]\d{2})(\d{2})$/, "$1:$2"));
@@ -5449,8 +5483,8 @@ function validateTrddFieldEdits(fields, current, resolveId, zone) {
       error: `"column" value "${fields["column"]}" is not in the ratified vocabulary [${VALID_COLUMNS.join(", ")}]`
     };
   }
-  const columnChanged = resultColumn !== currentColumn;
-  if (columnChanged) {
+  const columnChanged2 = resultColumn !== currentColumn;
+  if (columnChanged2) {
     const wantZone = expectedZone(resultColumn, merged);
     if (wantZone && wantZone !== zone) {
       return {
@@ -5640,6 +5674,7 @@ var init_trdd_key_phrases = __esm({
 import { existsSync } from "fs";
 import { readFile, rename, mkdir, rm, open, readdir, unlink, stat, utimes } from "fs/promises";
 import { AsyncLocalStorage } from "async_hooks";
+import { randomBytes } from "crypto";
 import { join, basename, dirname } from "path";
 async function readJson(path29) {
   if (!existsSync(path29)) return { ok: false, reason: "missing" };
@@ -5729,13 +5764,29 @@ async function withJsonLock(filePath, fn, opts = {}) {
     if (inProcessQueue.get(filePath) === mine) inProcessQueue.delete(filePath);
   }
 }
-async function fsyncWrite(path29, raw) {
-  const fh = await open(path29, "w", 384);
-  try {
-    await fh.writeFile(raw, "utf-8");
-    await fh.sync();
-  } finally {
-    await fh.close();
+async function writeTemp(target, raw) {
+  for (; ; ) {
+    const tmp = `${target}.tmp-${randomBytes(8).toString("hex")}`;
+    let fh;
+    try {
+      fh = await open(tmp, "wx", 384);
+    } catch (err) {
+      if (err.code !== "EEXIST") throw err;
+      continue;
+    }
+    try {
+      try {
+        await fh.writeFile(raw, "utf-8");
+        await fh.sync();
+      } finally {
+        await fh.close();
+      }
+    } catch (err) {
+      await unlink(tmp).catch(() => {
+      });
+      throw err;
+    }
+    return tmp;
   }
 }
 function parseOrRefuse(path29, raw) {
@@ -5757,14 +5808,17 @@ async function keepBackup(path29, raw) {
   const stamp = (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "").replace("T", "_").slice(0, 17);
   const backup = `${path29}.aim-bak-${stamp}-${process.pid}-${String(++_atomicWriteCounter).padStart(6, "0")}`;
   try {
-    const tmp = `${backup}.tmp`;
-    await fsyncWrite(tmp, raw);
-    await rename(tmp, backup);
+    const tmp = await writeTemp(backup, raw);
+    await rename(tmp, backup).catch(async (err) => {
+      await unlink(tmp).catch(() => {
+      });
+      throw err;
+    });
     const dir = dirname(path29), prefix = `${basename(path29)}.aim-bak-`;
     const aged = [];
     for (const file of (await readdir(dir)).filter((f) => f.startsWith(prefix))) {
       try {
-        aged.push({ file, stamp: file.slice(prefix.length).replace(/-\d+-\d+(\.tmp)?$/, ""), mtimeMs: (await stat(join(dir, file))).mtimeMs });
+        aged.push({ file, stamp: file.slice(prefix.length).replace(/-\d+-\d+(\.tmp(-[0-9a-f]+)?)?$/, ""), mtimeMs: (await stat(join(dir, file))).mtimeMs });
       } catch {
       }
     }
@@ -5823,9 +5877,9 @@ async function updateJson(path29, mutator, opts = {}) {
         if (lost.length > 0) throw new KeyLossRefused(path29, lost);
       }
       const backupPath = rawBefore !== null ? await keepBackup(path29, rawBefore) : null;
-      const tmp = `${path29}.tmp.${process.pid}.${++_atomicWriteCounter}`;
+      let tmp = null;
       try {
-        await fsyncWrite(tmp, serialized);
+        tmp = await writeTemp(path29, serialized);
         const rawNow = await readFile(path29, "utf-8").catch(() => null);
         if (rawNow !== rawBefore) {
           await rm(tmp, { force: true });
@@ -5836,7 +5890,7 @@ async function updateJson(path29, mutator, opts = {}) {
         }
         await rename(tmp, path29);
       } catch (err) {
-        await rm(tmp, { force: true }).catch(() => {
+        if (tmp !== null) await rm(tmp, { force: true }).catch(() => {
         });
         throw err;
       }
@@ -6874,6 +6928,7 @@ var init_index_decision = __esm({
 // src/lib/pillar/registry.ts
 var registry_exports = {};
 __export(registry_exports, {
+  inScratchDevFolder: () => inScratchDevFolder,
   observeCorpus: () => observeCorpus,
   pruneMissingFromRegistry: () => pruneMissingFromRegistry,
   readRegistry: () => readRegistry,
@@ -6902,11 +6957,19 @@ function underTempRoot(key) {
     return key === root || key.startsWith(root.endsWith(path12.sep) ? root : root + path12.sep);
   });
 }
+function inScratchDevFolder(key) {
+  let devBelow = false;
+  for (let dir = key; ; dir = path12.dirname(dir)) {
+    if (devBelow && fs7.existsSync(path12.join(dir, ".git"))) return true;
+    if (path12.basename(dir).endsWith("_dev")) devBelow = true;
+    if (dir === path12.dirname(dir)) return false;
+  }
+}
 async function observeCorpus(designDir2, mode, env = process.env, home = os6.homedir()) {
   const key = corpusIdentity(designDir2);
   const cur = await readRegistry(home);
   if (!cur.ok) throw new Error(`${registryPath(home)} does not parse (${cur.error}); not touching it`);
-  const append = !(key in cur.corpora) && isCorpusRoot(designDir2) && !underTempRoot(key);
+  const append = !(key in cur.corpora) && isCorpusRoot(designDir2) && !underTempRoot(key) && !inScratchDevFolder(key);
   const flips = (corpora) => mode === "verify" ? Object.entries(corpora).filter(([k, e]) => fs7.existsSync(k) === Boolean(e.missing)) : [];
   if (!append && flips(cur.corpora).length === 0) return [];
   const scope = scopeOfDesignDir(designDir2, env, home);
@@ -6934,7 +6997,7 @@ async function pruneMissingFromRegistry(home = os6.homedir()) {
   const cur = await readRegistry(home);
   if (!cur.ok) throw new Error(`${registryPath(home)} does not parse (${cur.error}); not touching it`);
   const pruned = [];
-  const doomed = (k, e) => underTempRoot(k) || Boolean(e.missing) && !fs7.existsSync(k);
+  const doomed = (k, e) => underTempRoot(k) || inScratchDevFolder(k) || Boolean(e.missing) && !fs7.existsSync(k);
   const clearable = (k, e) => Boolean(e.missing) && fs7.existsSync(k);
   if (Object.entries(cur.corpora).every(([k, e]) => !doomed(k, e) && !clearable(k, e))) return [];
   await updateJson(registryPath(home), (data) => {
@@ -7583,7 +7646,7 @@ function missingFlockChildren(parent, lookup) {
 function openNptRefs(npt, lookup) {
   return refList(npt).filter((k) => {
     const n = lookup(k);
-    return Boolean(n) && isFlockChildOpen(n.column);
+    return Boolean(n) && !SHIPPED.has(n.column);
   });
 }
 function closedBlockerRefs(blockedBy, lookup) {
@@ -7591,7 +7654,7 @@ function closedBlockerRefs(blockedBy, lookup) {
   for (const ref of localRefList("blocked-by", blockedBy)) {
     const n = lookup(ref);
     if (!n) out.push({ ref, reason: "unresolved" });
-    else if (TERMINAL_DONE.has(n.column)) out.push({ ref, reason: "done", column: n.column });
+    else if (SHIPPED.has(n.column)) out.push({ ref, reason: "done", column: n.column });
   }
   return out;
 }
@@ -7679,7 +7742,7 @@ function checkTrddInvariants(nodes, designDir2) {
       for (const b of n.blockedBy) {
         const bd = refOf(b);
         if (!bd) v.push({ kind: "unknownBlocker", id: n.id, detail: `blocked-by ${b}, which does not exist`, related: [b] });
-        else if (!archived && TERMINAL_DONE.has(bd.column)) {
+        else if (!archived && SHIPPED.has(bd.column)) {
           v.push({ kind: "danglingBlocker", id: n.id, detail: `blocked-by ${b}, which is ${bd.column} \u2014 stale`, related: [bd.id] });
         }
       }
@@ -7849,7 +7912,7 @@ function designDirsOf(project) {
   } catch {
     return [];
   }
-  return Object.values(corpora).filter((c) => c.scope === "project" && fs11.existsSync(c.path) && projectNamesOf(c.path).includes(project)).map((c) => c.path);
+  return Object.values(corpora).filter((c) => c.scope === "project" && !inScratchDevFolder(c.path) && fs11.existsSync(c.path) && projectNamesOf(c.path).includes(project)).map((c) => c.path);
 }
 function columnLookup(designDir2) {
   const known = /* @__PURE__ */ new Map();
@@ -8062,7 +8125,7 @@ function lintCorpus(designDir2) {
       severity: "error",
       id: c.id,
       filePath: c.filePath,
-      message: `frontmatter does not parse (${c.parseError}) \u2014 every field reads as ABSENT, so the board sees a card with no column and no title while the real ones sit in the file. Repair the YAML by hand: an autofix here would insert a SECOND copy of each missing field and do it again on every run`,
+      message: `frontmatter does not parse (${withoutFile(c.parseError, c.filePath)}) \u2014 every field reads as ABSENT, so the board sees a card with no column and no title while the real ones sit in the file. Repair the YAML by hand: an autofix here would insert a SECOND copy of each missing field and do it again on every run`,
       autofixable: false
     });
   }
@@ -9447,6 +9510,7 @@ __export(trdd_store_exports, {
   archiveTrdd: () => archiveTrdd,
   assertDesignDir: () => assertDesignDir,
   checkTrddBox: () => checkTrddBox,
+  columnChanged: () => columnChanged,
   editTrdd: () => editTrdd,
   existingSectionHeadings: () => existingSectionHeadings,
   findTrdd: () => findTrdd,
@@ -9547,8 +9611,9 @@ function corpusRootOf(filePath) {
 }
 function unparsedRepairHint(trdd) {
   const parseError = trdd.parseError ?? "";
+  if (parseError.startsWith(CR_REFUSAL)) return "to repair it by hand: save that file with LF line ends";
   if (isFenceRefusal(parseError)) {
-    return `\`${toolCommand("trddgrep")} edit\` refuses a language fence as well; replace the first line of ${path17.basename(trdd.filePath)} with a bare \`---\` by hand`;
+    return `\`${toolCommand("trddgrep")} edit\` refuses a language fence as well; replace the first line of that file with a bare \`---\` by hand`;
   }
   if (parseError.startsWith(DISPLACED_REFUSAL) && finishedRepairOf(trdd.filePath) === null) {
     const edit2 = `${toolCommand("trddgrep")} edit ${trdd.id} --no-bump --at-line 1`;
@@ -9652,7 +9717,7 @@ function setFrontmatterField(content, field, value) {
   const unsafeValue = findUnsafeText(String(value));
   if (unsafeValue) throw classedError("USAGE", `refusing to set a frontmatter field: the value holds ${unsafeValue}; it must be one line of plain text`);
   const lines = content.split("\n");
-  const isFence2 = (line) => line !== void 0 && line.replace(/^\uFEFF/, "").trimEnd() === "---";
+  const isFence2 = (line2) => line2 !== void 0 && line2.replace(/^\uFEFF/, "").trimEnd() === "---";
   if (!isFence2(lines[0])) {
     throw new NoFrontmatterError("the document does not open with a `---` fence");
   }
@@ -9668,13 +9733,14 @@ function setFrontmatterField(content, field, value) {
   }
   const eol = lines[0].endsWith("\r") ? "\r" : "";
   const re = new RegExp(`^${escapeRe(field)}:`);
+  const line = `${`${field}: ${value}`.trimEnd()}${eol}`;
   for (let i = 1; i < end; i++) {
     if (re.test(lines[i])) {
-      lines.splice(i, spreadRows(lines, i, end), `${field}: ${value}${eol}`);
+      lines.splice(i, spreadRows(lines, i, end), line);
       return lines.join("\n");
     }
   }
-  lines.splice(end, 0, `${field}: ${value}${eol}`);
+  lines.splice(end, 0, line);
   return lines.join("\n");
 }
 function updatedBumpEdits(iso) {
@@ -10004,12 +10070,18 @@ function approvalRecordEdits(approval, fm, column) {
     ["approval-datetime", approval.datetime]
   ];
 }
+function columnChanged(trdd, expected) {
+  if (expected === void 0 || trdd.column === expected) return null;
+  return { ok: false, status: 409, errorClass: "STALE", error: `${trdd.id} is in ${trdd.column ? `column ${trdd.column}` : "no column"}, not ${expected} as expected; nothing was written` };
+}
 function promoteTrdd(designDir2, id, opts) {
   return withTrddLock(designDir2, id, async () => {
     const trdd = findTrdd(designDir2, id);
     if (!trdd) return { ok: false, error: "TRDD not found", status: 404 };
     const unparsed = unparsedCardRefusal(trdd, "move");
     if (unparsed) return { ok: false, status: 409, error: unparsed };
+    const moved = columnChanged(trdd, opts.expectColumn);
+    if (moved) return moved;
     const unsafe = refuseUnsafe([["approver", opts.approver], ["iso", opts.iso]], [["rationale", opts.rationale]]);
     if (unsafe) return unsafe;
     if (trdd.zone !== "proposals") {
@@ -10050,6 +10122,8 @@ function refuseTrdd(designDir2, id, opts) {
     if (!trdd) return { ok: false, error: "TRDD not found", status: 404 };
     const unparsed = unparsedCardRefusal(trdd, "move");
     if (unparsed) return { ok: false, status: 409, error: unparsed };
+    const moved = columnChanged(trdd, opts.expectColumn);
+    if (moved) return moved;
     const unsafe = refuseUnsafe([["approver", opts.approver], ["iso", opts.iso]], [["reason", opts.reason]]);
     if (unsafe) return unsafe;
     if (trdd.zone !== "proposals") {
@@ -10157,6 +10231,8 @@ function advanceColumnOnly(designDir2, id, column, opts) {
     if (!trdd) return { ok: false, error: "TRDD not found", status: 404 };
     const unparsed = unparsedCardRefusal(trdd, "move");
     if (unparsed) return { ok: false, status: 409, error: unparsed };
+    const moved = columnChanged(trdd, opts.expectColumn);
+    if (moved) return moved;
     const unsafe = refuseUnsafe([["approver", opts.approver], ["judge", opts.approval?.judge], ["iso", opts.iso]], [["note", opts.note]]);
     if (unsafe) return unsafe;
     const proposalsReproposeOnly = trdd.zone === "proposals" && column === "proposal";
@@ -10241,7 +10317,7 @@ function advanceColumnOnly(designDir2, id, column, opts) {
       const closed = dependencies ? [] : closedBlockerRefs2(trdd.frontmatter?.["blocked-by"], (k) => findTrddAcrossRoots(designDir2, k));
       if (closed.length) {
         const why = closed.map(
-          (c) => c.reason === "done" ? `${c.ref} is ${c.column} \u2014 a done card cannot hold a block (lint: danglingBlocker)` : `${c.ref} resolves to no card (lint: unknownBlocker)`
+          (c) => c.reason === "done" ? `${c.ref} is ${c.column} \u2014 a completed TRDD cannot hold a block (lint: danglingBlocker)` : `${c.ref} resolves to no card (lint: unknownBlocker)`
         );
         return {
           ok: false,
@@ -10771,6 +10847,8 @@ function archiveTrddOnly(designDir2, id, opts) {
     if (!trdd) return { ok: false, error: "TRDD not found", status: 404 };
     const unparsed = unparsedCardRefusal(trdd, "archive");
     if (unparsed) return { ok: false, status: 409, error: unparsed };
+    const moved = columnChanged(trdd, opts.expectColumn);
+    if (moved) return moved;
     let supersededId;
     if (opts.supersededBy) {
       const parsed = parseSupersededById(opts.supersededBy);
@@ -11521,18 +11599,22 @@ function lintPillarLines(kind, lines, opts) {
   const at2 = (line, message2) => findings.push({ filePath: opts.filePath, line, message: message2 });
   if (kind.name === "prrd") {
     let section = null;
+    let quoted;
+    const fenced = fencedLineMask(lines);
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
+      if (!fenced[i]) quoted = void 0;
       if (/^##\s/.test(line)) {
-        const bare = line.replace(/\r$/, "");
-        section = bare === PRRD_TIER_HEADING.golden ? "golden" : bare === PRRD_TIER_HEADING.silver ? "silver" : null;
+        if (fenced[i]) quoted = prrdTierOfHeading(line);
+        else section = prrdTierOfHeading(line);
       }
+      const tier = quoted === void 0 ? section : quoted;
       const id = declIdAt(line);
       if (id) {
         for (const v of metaViolations(line)) at2(i + 1, v);
-        const expected = section === "golden" ? "G" : section === "silver" ? "S" : null;
+        const expected = tier === "golden" ? "G" : tier === "silver" ? "S" : null;
         if (expected !== null && id[0] !== expected) {
-          at2(i + 1, `rule ${id} carries letter ${id[0]} but sits under the ${section === "golden" ? "GOLDEN" : "SILVER"} section \u2014 a letter must match its section: move the line into its section, or flip the letter with promote or demote`);
+          at2(i + 1, `rule ${id} carries letter ${id[0]} but sits under the ${tier === "golden" ? "GOLDEN" : "SILVER"} section \u2014 a letter must match its section: move the line into its section, or flip the letter with promote or demote`);
         }
       } else if (PRRD_NEAR_MISS_STATIC_RE.test(line)) {
         at2(i + 1, `malformed rule declaration \u2014 a digit-bearing bold bullet that does not parse as \`- **[GS]<n>.<v>** \u2014 \u2026\``);
@@ -11581,6 +11663,27 @@ function lintPillarLines(kind, lines, opts) {
   }
   return findings;
 }
+function lintPrrdUpkeep(kind, lines, filePath) {
+  if (kind.name !== "prrd" || kind.source.mode !== "per-line") return [];
+  const { declarationRe, idFromMatch } = kind.source;
+  const findings = [];
+  const at2 = (line, message2) => findings.push({ filePath, line, message: message2 });
+  lines.forEach((line, i) => {
+    const early = declarationRe.test(line) ? futureCreatedViolation(line) : null;
+    if (early !== null) at2(i + 1, early);
+  });
+  try {
+    const record2 = readNumberRecord(lines);
+    const highest = highestDeclaredNumber(lines, declarationRe, idFromMatch);
+    if (record2 && record2.value < highest) {
+      at2(record2.index + 1, `highest-rule-number is ${record2.value}, below the highest declared rule number ${highest} \u2014 raise it with \`${toolCommand("prrdgrep")} init --upgrade\``);
+    }
+  } catch (err) {
+    if (!(err instanceof NumberRecordError)) throw err;
+    at2(1, err.message);
+  }
+  return findings;
+}
 function lintPillarCorpus(root, kind) {
   const corpusRecords = [...walkRecords(root, kind)];
   const findings = [];
@@ -11591,7 +11694,8 @@ function lintPillarCorpus(root, kind) {
       findings.push({ filePath: doc.filePath, line: 1, message: `frontmatter does not parse: ${doc.parseError}` });
     }
     const raw = fs15.readFileSync(doc.filePath, "utf-8");
-    findings.push(...lintPillarLines(kind, raw.split("\n"), { filePath: doc.filePath, corpusRecords }));
+    const lines = raw.split("\n");
+    findings.push(...lintPillarLines(kind, lines, { filePath: doc.filePath, corpusRecords }), ...lintPrrdUpkeep(kind, lines, doc.filePath));
   }
   return { documents, records: corpusRecords.length, findings };
 }
@@ -11892,7 +11996,8 @@ function parsePrrdValidationSnapshot(bytes) {
   let fence = null;
   for (const original of parsed.content.split(/\r?\n/)) {
     const line = original.trimEnd();
-    const heading = line === PRRD_TIER_HEADING.golden ? "golden" : line === PRRD_TIER_HEADING.silver ? "silver" : null;
+    const written = [PRRD_TIER_HEADING, PRRD_EARLIER_TIER_HEADING];
+    const heading = written.some((h) => line === h.golden) ? "golden" : written.some((h) => line === h.silver) ? "silver" : null;
     const declaration = PRRD_DECLARATION_RE.test(line);
     const fenceLine = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
     if (fence) {
@@ -12402,15 +12507,13 @@ function noPrrdHint(missing2, rule) {
   return `no PRRD yet (${missing2} does not exist) \u2014 \`${toolCommand("prrdgrep")} init --scope ${scope}\` creates an empty one (the design/ tree and a PRRD.md with no rules; scopes: project, local, user). Until then the project has no project rules.`;
 }
 function tierInsertion(lines, tier, newLine) {
-  const wanted = tier === "golden" ? /GOLDEN/i : /SILVER/i;
   const fenced = fencedLineMask(lines);
-  const isTierHeading = (i, re) => !fenced[i] && /^##\s/.test(lines[i]) && re.test(lines[i]);
   const blankBefore = (at2) => at2 > 0 && lines[at2 - 1].trim() !== "" ? [""] : [];
   const place = (index, block) => ({ index, lines: block });
-  const findHeading = (re) => lines.findIndex((_, i) => isTierHeading(i, re));
-  const headingIdx = findHeading(wanted);
+  const findHeading = (of) => lines.findIndex((l, i) => !fenced[i] && prrdTierOfHeading(l) === of);
+  const headingIdx = findHeading(tier);
   if (headingIdx < 0) {
-    const silverIdx = tier === "golden" ? findHeading(/SILVER/i) : -1;
+    const silverIdx = tier === "golden" ? findHeading("silver") : -1;
     if (silverIdx >= 0) return place(silverIdx, [...blankBefore(silverIdx), PRRD_TIER_HEADING.golden, "", newLine, ""]);
     return place(lines.length, [...blankBefore(lines.length), PRRD_TIER_HEADING[tier], "", newLine]);
   }
@@ -12811,7 +12914,7 @@ async function runPillarCli(kind, argv2) {
         const iso = isoLocalNow();
         try {
           newLine = setMetaKey(rec.text, setKey, setValue);
-          if (!noBump && setKey !== "updated" && newLine !== rec.text) newLine = setMetaKey(newLine, "updated", iso);
+          if (!noBump && setKey !== "updated" && newLine !== rec.text) newLine = setMetaKey(newLine, "updated", updatedStampFor(rec.text, iso));
         } catch (e) {
           if (e instanceof MetaSetError) throw new UsageError(e.message);
           throw e;
@@ -13196,7 +13299,7 @@ function updatedStampEdits(kind, lines, edits, iso) {
     const wasUpdated = splitMeta(before)?.entries.find((m) => m.key === "updated");
     const nowUpdated = splitMeta(after)?.entries.find((m) => m.key === "updated");
     if (!wasUpdated || !nowUpdated || nowUpdated.value !== wasUpdated.value) continue;
-    stamps.push({ line: e.line, expect: after, replace: setMetaKey(after, "updated", iso), fold: true });
+    stamps.push({ line: e.line, expect: after, replace: setMetaKey(after, "updated", updatedStampFor(before, iso)), fold: true });
   }
   return stamps;
 }
@@ -13372,8 +13475,9 @@ ${kind.name === "prrd" ? `
       (created, updated, implemented, converted-to-trdd, need-specs, specs-written, any other
       lowercase kebab-case key). Replaces the value, appends the key, or creates the block. The
       rule text, its id and its version do not change. Unless --no-bump (or the key is updated) it
-      also sets updated to the local time now; created is never invented and never changed once
-      present. A golden rule needs --user. Same lock, same staleness guard and same gate as edit.
+      also sets updated to the local time now, or to created when that is later; created is never
+      invented and never changed once present. A golden rule needs --user. Same lock, same
+      staleness guard and same gate as edit.
   ${C2.c(`${cmd2} promote <number> [--user] [--porcelain]`)}
   ${C2.c(`${cmd2} demote <number> [--user] [--porcelain]`)}
       Move ONE rule to the other tier: promote makes a SILVER rule GOLDEN, demote makes a GOLDEN rule SILVER. The letter
@@ -13403,7 +13507,9 @@ ${kind.name === "prrd" ? `
 ` : ""}
 
   ${C2.c(`${cmd2} lint`)}                 grammar + uniqueness over the whole corpus
-      (alias: validate) \u2014 the same predicates the edit gate enforces pre-write.
+      (alias: validate) \u2014 the same predicates the edit gate enforces pre-write.${kind.name === "prrd" ? `
+      Two findings refuse no write: a created later than now, and a highest-rule-number
+      below the highest declared number (init --upgrade raises it).` : ""}
       0 clean \xB7 1 findings \xB7 2 could not run (an EMPTY corpus is a 2, not a clean).
 
   ${C2.c(`${cmd2} env`)}                  which corpus this is, and why
@@ -14554,12 +14660,12 @@ __export(trdd_create_exports, {
   mintTrddId: () => mintTrddId,
   readProjectId: () => readProjectId
 });
-import { randomBytes } from "crypto";
+import { randomBytes as randomBytes2 } from "crypto";
 import fs21 from "fs";
 import path27 from "path";
 import os8 from "os";
 function mintTrddId() {
-  const bytes = randomBytes(8);
+  const bytes = randomBytes2(8);
   let id = "";
   for (let i = 0; i < 8; i++) id += ID_ALPHABET[bytes[i] % 36];
   return id;
@@ -14803,7 +14909,7 @@ var ending = await Promise.resolve().then(() => (init_finish(), finish_exports))
 var finish2 = ending.finish;
 var { askForErrorClass: askForErrorClass2, classOfError: classOfError2, classOfResult: classOfResult2, ERROR_CLASSES: ERROR_CLASSES2 } = ending;
 var { TRDD_ZONES: TRDD_ZONES2, parseTrddFile: parseTrddFile2, findTrddAcrossRoots: findTrddAcrossRoots2, assertDesignDir: assertDesignDir2, STATE_HEADING_SOURCE: STATE_HEADING_SOURCE2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
-var { parseFrontmatterUntyped: parseFrontmatterUntyped2 } = await Promise.resolve().then(() => (init_gray_matter_nocache(), gray_matter_nocache_exports));
+var { parseFrontmatterUntyped: parseFrontmatterUntyped2, withoutFile: withoutFile2 } = await Promise.resolve().then(() => (init_gray_matter_nocache(), gray_matter_nocache_exports));
 var { normalizeTrddRef: normalizeTrddRef2, comparePriority: comparePriority2, classifyBlockerRef: classifyBlockerRef2 } = await Promise.resolve().then(() => (init_trdd_graph(), trdd_graph_exports));
 var { readyQueueFrom: readyQueueFrom2 } = await Promise.resolve().then(() => (init_trdd_doctor(), trdd_doctor_exports));
 var { walkCards: walkCards2, cardGraph: cardGraph2, readyQueueInput: readyQueueInput2 } = await Promise.resolve().then(() => (init_card_graph(), card_graph_exports));
@@ -15007,7 +15113,7 @@ var FIX_USAGE = `${run} fix <id> [--dry-run]  or  ${run} fix --path <file> [--dr
 var MUTATING_VERB_USAGE = /* @__PURE__ */ new Map([
   ["edit", `${run} edit <id> --at-line N --expect X --replace Y [--no-bump]`],
   ["new", `${run} new --title T --task-type X [--author W] [--assignee W] [--column C] [--allow-skip --reason TEXT] [--min-approval ROLE] [--authority ROLE] [--parent ID [--derived npt|eht]] [--key-phrases P,Q] [--depends-on TRDD-A,PROJECT] [--npt A,B] [--eht A,B] [--body TEXT | --body - | --body-file FILE] [--acceptance CHECKLIST] [--local]`],
-  ["move", `${run} move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--allow-skip] [--no-stage]`],
+  ["move", `${run} move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--allow-skip] [--no-stage] [--expect-column C]`],
   ["set", `${run} set <id> <field> <value> [--no-bump]  (min-approval-requirement also takes --approver user --reason <text>)`],
   ["append", `${run} append <id> "## Approval log" "<text>" | - [--create] [--no-bump]`],
   ["check-box", `${run} check-box <id> <1-based box number> [--uncheck] [--no-bump]`],
@@ -15047,6 +15153,11 @@ var CORPUS_VERBS = /* @__PURE__ */ new Set([
   "edit",
   "env"
 ]);
+if (pathVal !== void 0 && cmd !== "fix") {
+  const verb = CORPUS_VERBS.has(cmd) || MUTATING_VERB_USAGE.has(cmd) || cmd === "help" ? cmd : "a search";
+  console.error(`trddgrep: --path applies only to fix, not to ${verb}`);
+  finish2(2, "USAGE");
+}
 if (bodyScope !== "all" && (CORPUS_VERBS.has(cmd) || MUTATING_VERB_USAGE.has(cmd)) && !BODY_READING_VERBS.has(cmd)) {
   console.error(
     `trddgrep: --${bodyScope === "design" ? "" : "no-"}design-body narrows which prose \`show\` and the ranked search read; it has no meaning on \`${cmd}\``
@@ -15197,7 +15308,7 @@ var keep = (c) => {
 };
 var UNPRINTABLE2 = /[\p{Cc}\p{Cf}]/gu;
 var oneLine2 = (s) => String(s).replace(/\s*\n\s*/g, " ").replace(UNPRINTABLE2, "").trim();
-var unparsedLine = (c, msg) => `trddgrep: ${c.id} omitted \u2014 frontmatter does not parse: ${oneLine2(path28.resolve(c.filePath))} \u2014 ${oneLine2(msg)}`;
+var unparsedLine = (c, msg) => `trddgrep: ${c.id} omitted \u2014 frontmatter does not parse: ${oneLine2(path28.resolve(c.filePath))} \u2014 ${oneLine2(withoutFile2(String(msg), c.filePath))}`;
 function exitPartial() {
   for (const c of omitted.values()) console.error(unparsedLine(c, c.parseError));
   finish2(3, "PARTIAL");
@@ -15610,18 +15721,31 @@ ${fmt(c)}
     for (const c of cards) if (c.parseError && c.zone !== "archived") omit(c);
     if (q.length === 0) {
       const say = porcelain ? console.error : console.log;
+      if (cards.length === 0) {
+        say(C.y(`
+NOTHING IS READY \u2014 there is no TRDD under ${designDir}
+`));
+        break;
+      }
       if (columnVal !== void 0) {
         say(C.y(`
 no ready card in column ${JSON.stringify(columnVal)}
 `));
         break;
       }
-      const holdups = new Set(cards.filter((c) => c.zone !== "archived" && !done(c.id)).flatMap(openBlockers));
+      const open4 = cards.filter((c) => c.zone !== "archived" && !done(c.id));
+      const holdups = new Set(open4.flatMap(openBlockers));
+      if (holdups.size === 0) {
+        say(C.y(`
+NOTHING IS READY \u2014 ${open4.length === 0 ? "every TRDD is closed" : `no open TRDD waits on another, and none of the ${open4.length} stands in a column that work is picked from`}
+`));
+        break;
+      }
       const xroots = [...new Set([...holdups].map((k) => byId.has(k) ? null : (
         /** @type {import('../lib/pillar/card-graph.ts').OutsideCard} */
         outside(k).crossRoot
       )))];
-      if (holdups.size > 0 && !xroots.includes(null)) {
+      if (!xroots.includes(null)) {
         say(C.y(`
 NOTHING IS READY \u2014 every holdup is a card in the PROJECT root. Work that board: ${xroots.map((d) => `${run} --design-dir ${d} next`).join(" ; ")}
 `));
@@ -15771,7 +15895,7 @@ ${fmt(c)}`);
     const c = byId.get(normalizeTrddRef2(positionals[0]));
     if (!c) need(positionals[0]);
     for (const other of cards) if (other.id === c.id && other !== c) console.error(`trddgrep: ${c.id} is in another file too: ${path28.resolve(other.filePath)}`);
-    if (c.parseError) console.error(`trddgrep: the header of ${c.id} does not parse: ${c.parseError.split("\n")[0]}`);
+    if (c.parseError) console.error(`trddgrep: the header of ${c.id} does not parse: ${oneLine2(path28.resolve(c.filePath))} \u2014 ${withoutFile2(c.parseError, c.filePath).split("\n")[0]}`);
     process4.stdout.write(fs22.readFileSync(c.filePath));
     break;
   }
@@ -15962,14 +16086,14 @@ ${scanned} scanned \xB7 ${C.r(`${shownErrors} error`)} \xB7 ${C.y(`${shownWarnin
       if (all) {
         const { indexFileFor: indexFileFor3 } = await Promise.resolve().then(() => (init_state_dir(), state_dir_exports));
         const { userDesignRoot: userDesignRoot2 } = await Promise.resolve().then(() => (init_user_design_root(), user_design_root_exports));
-        const { readRegistry: readRegistry2 } = await Promise.resolve().then(() => (init_registry(), registry_exports));
+        const { inScratchDevFolder: inScratchDevFolder2, readRegistry: readRegistry2 } = await Promise.resolve().then(() => (init_registry(), registry_exports));
         const reg = await readRegistry2();
         if (!reg.ok) console.error(`trddgrep: corpus registry unreadable (${reg.error}) \u2014 sweeping this corpus and the USER one only`);
         if (reg.ok) {
           for (const [k, e] of Object.entries(reg.corpora)) if (e.missing) console.log(C.y(`registry corpus ${k} is missing (since ${e.missing})`));
         }
         const { isInTreeLocal: isInTreeLocal2 } = await Promise.resolve().then(() => (init_index_decision(), index_decision_exports));
-        const registered = reg.ok ? Object.values(reg.corpora).filter((e) => !e.missing).map((e) => e.path) : [];
+        const registered = reg.ok ? Object.values(reg.corpora).filter((e) => !e.missing && !inScratchDevFolder2(e.path)).map((e) => e.path) : [];
         const corpora = [designDir, userDesignRoot2(), ...registered].filter((c) => !isInTreeLocal2(c));
         const dirs = [...new Set(corpora.map((c) => path28.dirname(indexFileFor3(c))))];
         const rs = dirs.map((dir) => mod.runIndexVerifySweep({ dir }));
@@ -16453,7 +16577,7 @@ no index for this corpus yet \u2014 built on the first index-backed query
     {
       const mv = parseVerbArgs("move", argv.slice(1), {
         switches: ["--clear-blocker", "--allow-skip", "--no-stage"],
-        valued: ["--approver", "--reason", "--superseded-by"],
+        valued: ["--approver", "--reason", "--superseded-by", "--expect-column"],
         positionals: ["<id>", "<column>"],
         usage: MUTATING_VERB_USAGE.get("move")
       });
@@ -16461,10 +16585,11 @@ no index for this corpus yet \u2014 built on the first index-backed query
       const approver = mv.values["--approver"];
       const reason = mv.values["--reason"];
       const supersededBy = mv.values["--superseded-by"];
+      const expectColumn = mv.values["--expect-column"];
       const clearBlocker = mv.switches.has("--clear-blocker");
       const allowSkip = mv.switches.has("--allow-skip");
       const noStage = mv.switches.has("--no-stage");
-      const { findTrdd: findTrdd2, isoLocal: isoLocal2, promoteTrdd: promoteTrdd2, refuseTrdd: refuseTrdd2, advanceColumn: advanceColumn2, archiveTrdd: archiveTrdd2, unparsedCardRefusal: unparsedCardRefusal2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
+      const { findTrdd: findTrdd2, isoLocal: isoLocal2, promoteTrdd: promoteTrdd2, refuseTrdd: refuseTrdd2, advanceColumn: advanceColumn2, archiveTrdd: archiveTrdd2, unparsedCardRefusal: unparsedCardRefusal2, columnChanged: columnChanged2 } = await Promise.resolve().then(() => (init_trdd_store(), trdd_store_exports));
       const { VALID_COLUMNS: VALID_COLUMNS2, expectedZone: expectedZone2 } = await Promise.resolve().then(() => (init_trdd_vocabulary(), trdd_vocabulary_exports));
       const card = findTrdd2(designDir, mvId);
       if (!card) {
@@ -16480,6 +16605,19 @@ no index for this corpus yet \u2014 built on the first index-backed query
         correctFrom2("trddgrep", OPTIONS2, [{ index: process4.argv.slice(2).indexOf(targetColumn), words: VALID_COLUMNS2 }]);
         console.error(`trddgrep: ${JSON.stringify(targetColumn)} is not a ratified column \u2014 one of: ${VALID_COLUMNS2.join(" ")}`);
         finish2(2, "USAGE");
+      }
+      if (expectColumn !== void 0 && !VALID_COLUMNS2.includes(expectColumn)) {
+        console.error(`trddgrep: --expect-column ${JSON.stringify(expectColumn)} is not a ratified column \u2014 one of: ${VALID_COLUMNS2.join(" ")}`);
+        finish2(2, "USAGE");
+      }
+      if (supersededBy !== void 0 && targetColumn !== "superseded") {
+        console.error(`trddgrep: --superseded-by applies only to a move to superseded, not to ${targetColumn}`);
+        finish2(2, "USAGE");
+      }
+      const stale = columnChanged2(card, expectColumn);
+      if (stale && !stale.ok) {
+        console.error(`STALE trddgrep: ${stale.error}`);
+        finish2(2, "STALE");
       }
       const { iso } = isoLocal2();
       const { resolveCliIdentity: resolveCliIdentity2 } = await Promise.resolve().then(() => (init_trdd_identity(), trdd_identity_exports));
@@ -16510,18 +16648,18 @@ no index for this corpus yet \u2014 built on the first index-backed query
         ), state: (
           /** @type {import('../lib/trdd-store.ts').ArchiveState} */
           targetColumn
-        ), reason, supersededBy, iso, clearBlocker, allowSkip, worktreeOnly: noStage ? "move" : void 0, approval: namedApprover ? { judge: namedApprover } : void 0 });
+        ), reason, supersededBy, iso, clearBlocker, allowSkip, expectColumn, worktreeOnly: noStage ? "move" : void 0, approval: namedApprover ? { judge: namedApprover } : void 0 });
       } else if (targetColumn === "refused") {
         res = await refuseTrdd2(designDir, card.id, { approver: (
           /** @type {string} */
           who
-        ), reason, iso });
+        ), reason, iso, expectColumn });
       } else if (targetColumn === "proposal") {
         if (card.zone !== "proposals") {
           console.error(`trddgrep: moving a card BACK to column 'proposal' is not a supported transition \u2014 a card that left proposals/ was approved, and un-approving it is a governance decision, not a move`);
           finish2(2, "RULE");
         }
-        res = await advanceColumn2(designDir, card.id, targetColumn, { iso, note: reason, approver: who, clearBlocker, allowSkip, approval: namedApprover ? { judge: namedApprover } : void 0 });
+        res = await advanceColumn2(designDir, card.id, targetColumn, { iso, note: reason, approver: who, clearBlocker, allowSkip, expectColumn, approval: namedApprover ? { judge: namedApprover } : void 0 });
       } else if (card.zone === "proposals") {
         if (targetColumn !== "planned") {
           console.error(`trddgrep: ${card.id} is a proposal \u2014 approve it first with \`${run} move ${card.id} planned\`, then advance it to ${targetColumn}`);
@@ -16530,12 +16668,12 @@ no index for this corpus yet \u2014 built on the first index-backed query
         res = await promoteTrdd2(designDir, card.id, { approver: (
           /** @type {string} */
           who
-        ), rationale: reason, iso });
+        ), rationale: reason, iso, expectColumn });
       } else {
-        res = await advanceColumn2(designDir, card.id, targetColumn, { iso, note: reason, approver: who, clearBlocker, allowSkip, approval: namedApprover ? { judge: namedApprover } : void 0 });
+        res = await advanceColumn2(designDir, card.id, targetColumn, { iso, note: reason, approver: who, clearBlocker, allowSkip, expectColumn, approval: namedApprover ? { judge: namedApprover } : void 0 });
       }
       if (!res.ok) {
-        console.error(`trddgrep: ${res.error}`);
+        console.error(`${classOfResult2(res) === "STALE" ? "STALE " : ""}trddgrep: ${res.error}`);
         finish2(res.status === 404 ? 1 : 2, classOfResult2(res));
       }
       const moved = res.from && res.to && res.from !== res.to;
@@ -16633,6 +16771,10 @@ no index for this corpus yet \u2014 built on the first index-backed query
       const asStateNorm = asState === void 0 ? void 0 : asState.toLowerCase();
       if (asStateNorm !== void 0 && !ARCHIVABLE_STATES2.has(asStateNorm)) {
         console.error(`trddgrep: --as must be one of ${[...ARCHIVABLE_STATES2].join(" | ")} (got '${asState}'). To archive a failed card, omit --as \u2014 it is archived as-is, keeping 'failed' (definitive).`);
+        finish2(2, "USAGE");
+      }
+      if (supersededBy !== void 0 && asStateNorm !== "superseded") {
+        console.error("trddgrep: --superseded-by applies only to archive --as superseded");
         finish2(2, "USAGE");
       }
       const pid = readProjectId2(designDir);
@@ -16801,6 +16943,8 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
 
   ${C.c(`${run} move <id> <column>`)}   the column edit AND the zone git-mv, as ONE operation
   ${C.d("  --approver W --reason TEXT --superseded-by ID --clear-blocker --allow-skip")}
+  ${C.d("  --expect-column C: move only if the TRDD still stands in column C, compared under its lock. Elsewhere it is")}
+  ${C.d("  refused with class STALE, exit 2, and nothing is written. Use it when another session may move the same TRDD.")}
   ${C.d("  A move that skips a column is REFUSED and names it: the order is backburner, approval, design,")}
   ${C.d("  design_ai_review, design_human_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review,")}
   ${C.d("  human_review, complete, then what release-via names. A column that does not apply to the card is not asked")}
@@ -16826,6 +16970,7 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.c(`${run} edit <id> --at-line N --expect X --replace Y`)}   [--no-bump]
   ${C.d("  Pass the entire text of line N as X, excluding the line ending; replace it with Y.")}
   ${C.d("  If X does not match the whole line under the document lock, no edit is made (STALE, exit 2).")}
+  ${C.d("  In a CRLF file the CR belongs to the line ending: leave it out of X and Y and the line keeps it.")}
   ${C.d("  --at-line is REQUIRED: a TRDD record spans the whole document, so there is no line")}
   ${C.d("  to default to. Repeat the triple for a batch; a batch is ALL-OR-NOTHING.")}
   ${C.d("  A batch accepts at most one edit per line. Re-read before editing the same line again.")}
@@ -16850,7 +16995,7 @@ ${C.b("trddgrep")} \u2014 query, CREATE, MOVE AND validate the TRDD corpus (offl
   ${C.d("             HAZARD: other processes with the index open can corrupt the rebuilt index (a connection held on the")}
   ${C.d("             old index can unlink the rebuilt index -wal and -shm by path when it closes). Stop every other process that has this index open, then run the command again.")}
   ${C.d("  --all      the index files of this corpus, the USER corpus and every non-missing registry corpus, detect-only")}
-  ${C.d("  --prune    deletes registry entries whose corpus is gone (and any temp-root entry), and clears a mark whose corpus returned")}
+  ${C.d("  --prune    deletes registry entries whose corpus is gone (and any of a temp root or a scratch *_dev folder), and clears a mark whose corpus returned")}
 
   ${C.d("Exit: 0 clean \xB7 1 findings \xB7 2 THE CHECK COULD NOT RUN. 2 outranks 1 \u2014 grep's own")}
   ${C.d(`precedence. So never write \`${run} validate || \u2026\`: that collapses "found`)}

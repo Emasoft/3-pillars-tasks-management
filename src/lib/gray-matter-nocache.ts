@@ -90,10 +90,12 @@ const MATTER_OPTIONS = {
  * refused fence (never serve that file) from an ordinary YAML error (TRDD-7UVVT1Q8).
  */
 export const FENCE_REFUSAL = 'frontmatter fence names a language'
+/** The start of the refusal of a header whose line ends are bare CR (TRDD-UF83H9QG). It stands where a fence stands, so it counts as one. */
+export const CR_REFUSAL = 'the header has bare CR line ends'
 
 /** Was this parse error the language-fence refusal of `refuseLanguageFence`? */
 export function isFenceRefusal(message: string | undefined): boolean {
-  return typeof message === 'string' && message.startsWith(FENCE_REFUSAL)
+  return typeof message === 'string' && (message.startsWith(FENCE_REFUSAL) || message.startsWith(CR_REFUSAL))
 }
 
 // Control (\p{Cc}) AND format (\p{Cf}) characters are stripped from everything a refusal echoes (TRDD-7UVVT1Q8): the
@@ -112,11 +114,26 @@ export function refuseLanguageFence(raw: string, filePath: string): void {
   const eol = text.search(/\r?\n/)
   const rest = text.slice(3, eol < 0 ? undefined : eol).replace(/[ \t\r]+$/, '')
   if (rest === '') return
+  // TRDD-UF83H9QG: a CR with no LF after it ends no line for the reader of a header, so the whole header read as the language
+  // of the fence and was quoted run together. Only the first line that holds text is quoted, at most 40 characters of it.
+  if (rest.includes('\r')) {
+    const first = rest.split('\r').map((line) => line.replace(UNPRINTABLE, '').trim()).find(Boolean) ?? ''
+    throw new Error(`${CR_REFUSAL}; write them as LF (its first line of text: ${Array.from(first).slice(0, 40).join('')}) — ${filePath.replace(UNPRINTABLE, '')}`)
+  }
   // Language FIRST, path last: `trddgrep lint` clips a grouped message at 150 chars, and a long absolute path in front
   // would clip the language away. The path stays in the message because `show <id> --json` prints only the id plus
   // this text. The strip runs BEFORE the trim, so a stripped character cannot leave a trailing space behind.
   const language = rest.replace(UNPRINTABLE, '').trim()
   throw new Error(`${FENCE_REFUSAL} (${language}); only a bare --- is allowed — ${filePath.replace(UNPRINTABLE, '')}`)
+}
+
+/**
+ * A parse error without the file at its end, for a message that names the file itself (TRDD-FPKNRX44). Two refusals carry the
+ * file, because `show <id> --json` prints only the id and the text; every other printer would name it twice.
+ */
+export function withoutFile(message: string, filePath: string): string {
+  const end = ` — ${filePath.replace(UNPRINTABLE, '')}`
+  return message.endsWith(end) ? message.slice(0, -end.length) : message
 }
 
 /** True when a `title: <title>` line is read back as that same string. A title such as `123`, `true` or a date is read as

@@ -3800,7 +3800,7 @@ var init_trdd_fields = __esm({
 // src/lib/gray-matter-nocache.ts
 import path5 from "node:path";
 function isFenceRefusal(message2) {
-  return typeof message2 === "string" && message2.startsWith(FENCE_REFUSAL);
+  return typeof message2 === "string" && (message2.startsWith(FENCE_REFUSAL) || message2.startsWith(CR_REFUSAL));
 }
 function refuseLanguageFence(raw, filePath) {
   const text3 = raw.charCodeAt(0) === 65279 ? raw.slice(1) : raw;
@@ -3808,8 +3808,16 @@ function refuseLanguageFence(raw, filePath) {
   const eol = text3.search(/\r?\n/);
   const rest = text3.slice(3, eol < 0 ? void 0 : eol).replace(/[ \t\r]+$/, "");
   if (rest === "") return;
+  if (rest.includes("\r")) {
+    const first = rest.split("\r").map((line) => line.replace(UNPRINTABLE, "").trim()).find(Boolean) ?? "";
+    throw new Error(`${CR_REFUSAL}; write them as LF (its first line of text: ${Array.from(first).slice(0, 40).join("")}) \u2014 ${filePath.replace(UNPRINTABLE, "")}`);
+  }
   const language = rest.replace(UNPRINTABLE, "").trim();
   throw new Error(`${FENCE_REFUSAL} (${language}); only a bare --- is allowed \u2014 ${filePath.replace(UNPRINTABLE, "")}`);
+}
+function withoutFile(message2, filePath) {
+  const end = ` \u2014 ${filePath.replace(UNPRINTABLE, "")}`;
+  return message2.endsWith(end) ? message2.slice(0, -end.length) : message2;
 }
 function titleSurvivesHeader(title) {
   try {
@@ -3915,7 +3923,7 @@ function yamlFragmentParses(text3) {
     return false;
   }
 }
-var import_gray_matter, import_js_yaml, yaml, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, UNPRINTABLE, isFenceLine, CARD_LINE, TEXT_START, DISPLACED_REFUSAL, STRAY_REFUSAL, LOST_REFUSAL, UNOPENED_REFUSAL, CARD_LINE_IN, UNTYPED_OPTIONS;
+var import_gray_matter, import_js_yaml, yaml, refuseEngine, MATTER_OPTIONS, FENCE_REFUSAL, CR_REFUSAL, UNPRINTABLE, isFenceLine, CARD_LINE, TEXT_START, DISPLACED_REFUSAL, STRAY_REFUSAL, LOST_REFUSAL, UNOPENED_REFUSAL, CARD_LINE_IN, UNTYPED_OPTIONS;
 var init_gray_matter_nocache = __esm({
   "src/lib/gray-matter-nocache.ts"() {
     import_gray_matter = __toESM(require_gray_matter(), 1);
@@ -3935,6 +3943,7 @@ var init_gray_matter_nocache = __esm({
       }
     };
     FENCE_REFUSAL = "frontmatter fence names a language";
+    CR_REFUSAL = "the header has bare CR line ends";
     UNPRINTABLE = /[\p{Cc}\p{Cf}]/gu;
     isFenceLine = (line) => line !== void 0 && line.replace(/^\uFEFF/, "").trimEnd() === "---";
     CARD_LINE = new RegExp(`^["']?(?:${[...TRDD_FIELDS, ...UNDECIDED_FIELDS].join("|")}|approval-[a-z-]+)["']?\\s*:`);
@@ -4925,8 +4934,8 @@ function validateTrddFieldEdits(fields, current, resolveId, zone) {
       error: `"column" value "${fields["column"]}" is not in the ratified vocabulary [${VALID_COLUMNS.join(", ")}]`
     };
   }
-  const columnChanged = resultColumn !== currentColumn;
-  if (columnChanged) {
+  const columnChanged2 = resultColumn !== currentColumn;
+  if (columnChanged2) {
     const wantZone = expectedZone(resultColumn, merged);
     if (wantZone && wantZone !== zone) {
       return {
@@ -5108,6 +5117,7 @@ var init_trdd_key_phrases = __esm({
 import { existsSync } from "fs";
 import { readFile, rename, mkdir, rm, open, readdir, unlink, stat, utimes } from "fs/promises";
 import { AsyncLocalStorage } from "async_hooks";
+import { randomBytes } from "crypto";
 import { join, basename, dirname } from "path";
 async function readJson(path17) {
   if (!existsSync(path17)) return { ok: false, reason: "missing" };
@@ -5197,13 +5207,29 @@ async function withJsonLock(filePath, fn, opts = {}) {
     if (inProcessQueue.get(filePath) === mine) inProcessQueue.delete(filePath);
   }
 }
-async function fsyncWrite(path17, raw) {
-  const fh = await open(path17, "w", 384);
-  try {
-    await fh.writeFile(raw, "utf-8");
-    await fh.sync();
-  } finally {
-    await fh.close();
+async function writeTemp(target, raw) {
+  for (; ; ) {
+    const tmp = `${target}.tmp-${randomBytes(8).toString("hex")}`;
+    let fh;
+    try {
+      fh = await open(tmp, "wx", 384);
+    } catch (err) {
+      if (err.code !== "EEXIST") throw err;
+      continue;
+    }
+    try {
+      try {
+        await fh.writeFile(raw, "utf-8");
+        await fh.sync();
+      } finally {
+        await fh.close();
+      }
+    } catch (err) {
+      await unlink(tmp).catch(() => {
+      });
+      throw err;
+    }
+    return tmp;
   }
 }
 function parseOrRefuse(path17, raw) {
@@ -5225,14 +5251,17 @@ async function keepBackup(path17, raw) {
   const stamp = (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "").replace("T", "_").slice(0, 17);
   const backup = `${path17}.aim-bak-${stamp}-${process.pid}-${String(++_atomicWriteCounter).padStart(6, "0")}`;
   try {
-    const tmp = `${backup}.tmp`;
-    await fsyncWrite(tmp, raw);
-    await rename(tmp, backup);
+    const tmp = await writeTemp(backup, raw);
+    await rename(tmp, backup).catch(async (err) => {
+      await unlink(tmp).catch(() => {
+      });
+      throw err;
+    });
     const dir = dirname(path17), prefix = `${basename(path17)}.aim-bak-`;
     const aged = [];
     for (const file of (await readdir(dir)).filter((f) => f.startsWith(prefix))) {
       try {
-        aged.push({ file, stamp: file.slice(prefix.length).replace(/-\d+-\d+(\.tmp)?$/, ""), mtimeMs: (await stat(join(dir, file))).mtimeMs });
+        aged.push({ file, stamp: file.slice(prefix.length).replace(/-\d+-\d+(\.tmp(-[0-9a-f]+)?)?$/, ""), mtimeMs: (await stat(join(dir, file))).mtimeMs });
       } catch {
       }
     }
@@ -5291,9 +5320,9 @@ async function updateJson(path17, mutator, opts = {}) {
         if (lost.length > 0) throw new KeyLossRefused(path17, lost);
       }
       const backupPath = rawBefore !== null ? await keepBackup(path17, rawBefore) : null;
-      const tmp = `${path17}.tmp.${process.pid}.${++_atomicWriteCounter}`;
+      let tmp = null;
       try {
-        await fsyncWrite(tmp, serialized);
+        tmp = await writeTemp(path17, serialized);
         const rawNow = await readFile(path17, "utf-8").catch(() => null);
         if (rawNow !== rawBefore) {
           await rm(tmp, { force: true });
@@ -5304,7 +5333,7 @@ async function updateJson(path17, mutator, opts = {}) {
         }
         await rename(tmp, path17);
       } catch (err) {
-        await rm(tmp, { force: true }).catch(() => {
+        if (tmp !== null) await rm(tmp, { force: true }).catch(() => {
         });
         throw err;
       }
@@ -5873,6 +5902,7 @@ var init_index_decision = __esm({
 // src/lib/pillar/registry.ts
 var registry_exports = {};
 __export(registry_exports, {
+  inScratchDevFolder: () => inScratchDevFolder,
   observeCorpus: () => observeCorpus,
   pruneMissingFromRegistry: () => pruneMissingFromRegistry,
   readRegistry: () => readRegistry,
@@ -5901,11 +5931,19 @@ function underTempRoot(key) {
     return key === root || key.startsWith(root.endsWith(path10.sep) ? root : root + path10.sep);
   });
 }
+function inScratchDevFolder(key) {
+  let devBelow = false;
+  for (let dir = key; ; dir = path10.dirname(dir)) {
+    if (devBelow && fs6.existsSync(path10.join(dir, ".git"))) return true;
+    if (path10.basename(dir).endsWith("_dev")) devBelow = true;
+    if (dir === path10.dirname(dir)) return false;
+  }
+}
 async function observeCorpus(designDir, mode, env = process.env, home = os4.homedir()) {
   const key = corpusIdentity(designDir);
   const cur = await readRegistry(home);
   if (!cur.ok) throw new Error(`${registryPath(home)} does not parse (${cur.error}); not touching it`);
-  const append = !(key in cur.corpora) && isCorpusRoot(designDir) && !underTempRoot(key);
+  const append = !(key in cur.corpora) && isCorpusRoot(designDir) && !underTempRoot(key) && !inScratchDevFolder(key);
   const flips = (corpora) => mode === "verify" ? Object.entries(corpora).filter(([k, e]) => fs6.existsSync(k) === Boolean(e.missing)) : [];
   if (!append && flips(cur.corpora).length === 0) return [];
   const scope = scopeOfDesignDir(designDir, env, home);
@@ -5933,7 +5971,7 @@ async function pruneMissingFromRegistry(home = os4.homedir()) {
   const cur = await readRegistry(home);
   if (!cur.ok) throw new Error(`${registryPath(home)} does not parse (${cur.error}); not touching it`);
   const pruned = [];
-  const doomed = (k, e) => underTempRoot(k) || Boolean(e.missing) && !fs6.existsSync(k);
+  const doomed = (k, e) => underTempRoot(k) || inScratchDevFolder(k) || Boolean(e.missing) && !fs6.existsSync(k);
   const clearable = (k, e) => Boolean(e.missing) && fs6.existsSync(k);
   if (Object.entries(cur.corpora).every(([k, e]) => !doomed(k, e) && !clearable(k, e))) return [];
   await updateJson(registryPath(home), (data) => {
@@ -6214,7 +6252,7 @@ function missingFlockChildren(parent, lookup) {
 function openNptRefs(npt, lookup) {
   return refList(npt).filter((k) => {
     const n = lookup(k);
-    return Boolean(n) && isFlockChildOpen(n.column);
+    return Boolean(n) && !SHIPPED.has(n.column);
   });
 }
 function closedBlockerRefs(blockedBy, lookup) {
@@ -6222,7 +6260,7 @@ function closedBlockerRefs(blockedBy, lookup) {
   for (const ref of localRefList("blocked-by", blockedBy)) {
     const n = lookup(ref);
     if (!n) out.push({ ref, reason: "unresolved" });
-    else if (TERMINAL_DONE.has(n.column)) out.push({ ref, reason: "done", column: n.column });
+    else if (SHIPPED.has(n.column)) out.push({ ref, reason: "done", column: n.column });
   }
   return out;
 }
@@ -6310,7 +6348,7 @@ function checkTrddInvariants(nodes, designDir) {
       for (const b of n.blockedBy) {
         const bd = refOf(b);
         if (!bd) v.push({ kind: "unknownBlocker", id: n.id, detail: `blocked-by ${b}, which does not exist`, related: [b] });
-        else if (!archived && TERMINAL_DONE.has(bd.column)) {
+        else if (!archived && SHIPPED.has(bd.column)) {
           v.push({ kind: "danglingBlocker", id: n.id, detail: `blocked-by ${b}, which is ${bd.column} \u2014 stale`, related: [bd.id] });
         }
       }
@@ -6480,7 +6518,7 @@ function designDirsOf(project) {
   } catch {
     return [];
   }
-  return Object.values(corpora).filter((c) => c.scope === "project" && fs9.existsSync(c.path) && projectNamesOf(c.path).includes(project)).map((c) => c.path);
+  return Object.values(corpora).filter((c) => c.scope === "project" && !inScratchDevFolder(c.path) && fs9.existsSync(c.path) && projectNamesOf(c.path).includes(project)).map((c) => c.path);
 }
 function columnLookup(designDir) {
   const known = /* @__PURE__ */ new Map();
@@ -6693,7 +6731,7 @@ function lintCorpus(designDir) {
       severity: "error",
       id: c.id,
       filePath: c.filePath,
-      message: `frontmatter does not parse (${c.parseError}) \u2014 every field reads as ABSENT, so the board sees a card with no column and no title while the real ones sit in the file. Repair the YAML by hand: an autofix here would insert a SECOND copy of each missing field and do it again on every run`,
+      message: `frontmatter does not parse (${withoutFile(c.parseError, c.filePath)}) \u2014 every field reads as ABSENT, so the board sees a card with no column and no title while the real ones sit in the file. Repair the YAML by hand: an autofix here would insert a SECOND copy of each missing field and do it again on every run`,
       autofixable: false
     });
   }
@@ -8078,6 +8116,7 @@ __export(trdd_store_exports, {
   archiveTrdd: () => archiveTrdd,
   assertDesignDir: () => assertDesignDir,
   checkTrddBox: () => checkTrddBox,
+  columnChanged: () => columnChanged,
   editTrdd: () => editTrdd,
   existingSectionHeadings: () => existingSectionHeadings,
   findTrdd: () => findTrdd,
@@ -8178,8 +8217,9 @@ function corpusRootOf(filePath) {
 }
 function unparsedRepairHint(trdd) {
   const parseError = trdd.parseError ?? "";
+  if (parseError.startsWith(CR_REFUSAL)) return "to repair it by hand: save that file with LF line ends";
   if (isFenceRefusal(parseError)) {
-    return `\`${toolCommand("trddgrep")} edit\` refuses a language fence as well; replace the first line of ${path14.basename(trdd.filePath)} with a bare \`---\` by hand`;
+    return `\`${toolCommand("trddgrep")} edit\` refuses a language fence as well; replace the first line of that file with a bare \`---\` by hand`;
   }
   if (parseError.startsWith(DISPLACED_REFUSAL) && finishedRepairOf(trdd.filePath) === null) {
     const edit2 = `${toolCommand("trddgrep")} edit ${trdd.id} --no-bump --at-line 1`;
@@ -8283,7 +8323,7 @@ function setFrontmatterField(content, field, value) {
   const unsafeValue = findUnsafeText(String(value));
   if (unsafeValue) throw classedError("USAGE", `refusing to set a frontmatter field: the value holds ${unsafeValue}; it must be one line of plain text`);
   const lines = content.split("\n");
-  const isFence2 = (line) => line !== void 0 && line.replace(/^\uFEFF/, "").trimEnd() === "---";
+  const isFence2 = (line2) => line2 !== void 0 && line2.replace(/^\uFEFF/, "").trimEnd() === "---";
   if (!isFence2(lines[0])) {
     throw new NoFrontmatterError("the document does not open with a `---` fence");
   }
@@ -8299,13 +8339,14 @@ function setFrontmatterField(content, field, value) {
   }
   const eol = lines[0].endsWith("\r") ? "\r" : "";
   const re = new RegExp(`^${escapeRe(field)}:`);
+  const line = `${`${field}: ${value}`.trimEnd()}${eol}`;
   for (let i = 1; i < end; i++) {
     if (re.test(lines[i])) {
-      lines.splice(i, spreadRows(lines, i, end), `${field}: ${value}${eol}`);
+      lines.splice(i, spreadRows(lines, i, end), line);
       return lines.join("\n");
     }
   }
-  lines.splice(end, 0, `${field}: ${value}${eol}`);
+  lines.splice(end, 0, line);
   return lines.join("\n");
 }
 function updatedBumpEdits(iso) {
@@ -8635,12 +8676,18 @@ function approvalRecordEdits(approval, fm, column) {
     ["approval-datetime", approval.datetime]
   ];
 }
+function columnChanged(trdd, expected) {
+  if (expected === void 0 || trdd.column === expected) return null;
+  return { ok: false, status: 409, errorClass: "STALE", error: `${trdd.id} is in ${trdd.column ? `column ${trdd.column}` : "no column"}, not ${expected} as expected; nothing was written` };
+}
 function promoteTrdd(designDir, id, opts) {
   return withTrddLock(designDir, id, async () => {
     const trdd = findTrdd(designDir, id);
     if (!trdd) return { ok: false, error: "TRDD not found", status: 404 };
     const unparsed = unparsedCardRefusal(trdd, "move");
     if (unparsed) return { ok: false, status: 409, error: unparsed };
+    const moved = columnChanged(trdd, opts.expectColumn);
+    if (moved) return moved;
     const unsafe = refuseUnsafe([["approver", opts.approver], ["iso", opts.iso]], [["rationale", opts.rationale]]);
     if (unsafe) return unsafe;
     if (trdd.zone !== "proposals") {
@@ -8681,6 +8728,8 @@ function refuseTrdd(designDir, id, opts) {
     if (!trdd) return { ok: false, error: "TRDD not found", status: 404 };
     const unparsed = unparsedCardRefusal(trdd, "move");
     if (unparsed) return { ok: false, status: 409, error: unparsed };
+    const moved = columnChanged(trdd, opts.expectColumn);
+    if (moved) return moved;
     const unsafe = refuseUnsafe([["approver", opts.approver], ["iso", opts.iso]], [["reason", opts.reason]]);
     if (unsafe) return unsafe;
     if (trdd.zone !== "proposals") {
@@ -8788,6 +8837,8 @@ function advanceColumnOnly(designDir, id, column, opts) {
     if (!trdd) return { ok: false, error: "TRDD not found", status: 404 };
     const unparsed = unparsedCardRefusal(trdd, "move");
     if (unparsed) return { ok: false, status: 409, error: unparsed };
+    const moved = columnChanged(trdd, opts.expectColumn);
+    if (moved) return moved;
     const unsafe = refuseUnsafe([["approver", opts.approver], ["judge", opts.approval?.judge], ["iso", opts.iso]], [["note", opts.note]]);
     if (unsafe) return unsafe;
     const proposalsReproposeOnly = trdd.zone === "proposals" && column === "proposal";
@@ -8872,7 +8923,7 @@ function advanceColumnOnly(designDir, id, column, opts) {
       const closed = dependencies ? [] : closedBlockerRefs2(trdd.frontmatter?.["blocked-by"], (k) => findTrddAcrossRoots(designDir, k));
       if (closed.length) {
         const why = closed.map(
-          (c) => c.reason === "done" ? `${c.ref} is ${c.column} \u2014 a done card cannot hold a block (lint: danglingBlocker)` : `${c.ref} resolves to no card (lint: unknownBlocker)`
+          (c) => c.reason === "done" ? `${c.ref} is ${c.column} \u2014 a completed TRDD cannot hold a block (lint: danglingBlocker)` : `${c.ref} resolves to no card (lint: unknownBlocker)`
         );
         return {
           ok: false,
@@ -9402,6 +9453,8 @@ function archiveTrddOnly(designDir, id, opts) {
     if (!trdd) return { ok: false, error: "TRDD not found", status: 404 };
     const unparsed = unparsedCardRefusal(trdd, "archive");
     if (unparsed) return { ok: false, status: 409, error: unparsed };
+    const moved = columnChanged(trdd, opts.expectColumn);
+    if (moved) return moved;
     let supersededId;
     if (opts.supersededBy) {
       const parsed = parseSupersededById(opts.supersededBy);
@@ -9880,7 +9933,7 @@ var { TRDD_ZONES: TRDD_ZONES2, assertDesignDir: assertDesignDir2 } = await Promi
 var { VALID_COLUMNS: VALID_COLUMNS2 } = await Promise.resolve().then(() => (init_trdd_vocabulary(), trdd_vocabulary_exports));
 var { findDesignRoot: findDesignRoot2 } = await Promise.resolve().then(() => (init_design_root(), design_root_exports));
 var { groupRefusal: groupRefusal2 } = await Promise.resolve().then(() => (init_group_folders(), group_folders_exports));
-var { readRegistry: readRegistry2, registryPath: registryPath2 } = await Promise.resolve().then(() => (init_registry(), registry_exports));
+var { inScratchDevFolder: inScratchDevFolder2, readRegistry: readRegistry2, registryPath: registryPath2 } = await Promise.resolve().then(() => (init_registry(), registry_exports));
 var { toolCommand: toolCommand2 } = await Promise.resolve().then(() => (init_self_name(), self_name_exports));
 var { correctFrom: correctFrom2, valueOf: valueOf2 } = await Promise.resolve().then(() => (init_correction(), correction_exports));
 var { versionLine: versionLine2 } = await Promise.resolve().then(() => (init_plugin_version(), plugin_version_exports));
@@ -9890,7 +9943,8 @@ var HELP = `${run} - the TRDDs of one project or of all, by column (it only read
   The TRDD files are the kanban. This prints a picture of them, taken at the moment of the call; it keeps nothing.
 
   ${run}                          the project of this folder
-  ${run} --all                    every project that the tools have seen on this machine
+  ${run} --all                    every project that the tools have seen on this machine,
+                           without scratch copies in a *_dev folder of a Git work tree
   ${run} --design-dir DIR         this design folder; may be given several times
   ${run} [...] PATTERN            only the TRDDs with a match in their id, title, labels or text, as trddgrep searches:
                                    a regular expression, upper and lower case alike, several words as one phrase
@@ -9987,7 +10041,9 @@ try {
   if (given.all) {
     const registry = await readRegistry2();
     if (!registry.ok) throw new Error(`cannot read ${registryPath2()}: ${registry.error}`);
-    folders = Object.values(registry.corpora).map((entry2) => entry2.path);
+    const listed = Object.values(registry.corpora).map((entry2) => entry2.path);
+    folders = listed.filter((dir) => !inScratchDevFolder2(dir));
+    if (folders.length < listed.length) console.error(`kanbangrep: ${listed.length - folders.length} scratch copies in a *_dev folder left out; trddgrep index-verify --prune drops them from the list`);
   } else {
     folders = (given["design-dir"] ?? [findDesignRoot2().designDir]).map((dir) => path16.resolve(dir));
     for (const dir of folders) {

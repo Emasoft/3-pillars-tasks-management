@@ -49,6 +49,18 @@ const refused = (id, why, ...args) => {
   assert.equal(read(id), before, 'a refused write must leave the file byte-identical')
 }
 
+// TRDD-M92PT5DH (issue 14): why left out the row of a blocked TRDD on the way, and printed twice what npt: and blocked-by: both name.
+test('why shows every blocked TRDD on the way and each blocker once', () => {
+  const [open, root, mid, top, both] = ['WHYA0001', 'WHYR0002', 'WHYB0003', 'WHYQ0004', 'WHYP0005']
+  card(open)
+  card(root)
+  card(mid, { column: 'blocked', extra: [`blocked-by: [${root}]`] })
+  card(top, { column: 'blocked', extra: [`blocked-by: [${mid}]`] })
+  card(both, { column: 'blocked', extra: [`npt: [${open}, ${mid}]`, `blocked-by: [${open}, ${mid}]`] })
+  const tree = (id) => ok('why', id).split('ROOT CAUSE')[0].split('\n').slice(2).map((l) => /(?:◆ ROOT )?(WHY\w{5}) /.exec(l)?.[1]).filter(Boolean)
+  assert.deepEqual(tree(top), [mid, root])
+  assert.deepEqual(tree(both), [open, mid, root])
+})
 test('set depends-on writes the list, computes blocked-by and moves the TRDD to blocked', () => {
   card(A)
   card(B, { column: 'dev' })

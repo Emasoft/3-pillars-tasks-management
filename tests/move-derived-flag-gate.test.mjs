@@ -189,6 +189,20 @@ test("the gate does not apply to a non-archiving move while the finding is open"
   assert.equal(locate(C).zone, "tasks")
 })
 
+// TRDD-LI7CFFUJ, decided: a claim is counted per list entry, not per claiming card. A child in both lists of one card has no one kind
+// for fix to write, so it is treated as two claims: lint reports it and the gate, which fix could not satisfy, lets the card archive.
+test("one card listing the child in eht: and npt: counts as two claims: lint reports them, the gate does not refuse and archiving leaves no error", () => {
+  const { P, C } = claimedChild()
+  const s = cli(["set", P, "npt", `[${C}]`])
+  assert.equal(s.status, 0, `set npt: ${s.stdout}${s.stderr}`)
+  const before = cli(["validate"])
+  assert.match(before.stdout, new RegExp(`^ERROR\\tGRAPH-TWO-PARENTS\\t${C}\\t.*${P}:npt, ${P}:eht`, "m"), before.stdout)
+  const r = cli(["move", C, "cancelled", "--reason", "x"])
+  assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
+  assert.equal(locate(C).zone, "archived")
+  const after = cli(["validate"])
+  assert.equal(after.status, 0, `${after.stdout}${after.stderr}`)
+})
 test("two claimers: the gate does not refuse, because fix cannot repair an ambiguous lineage, so the card archives with exit 0", () => {
   const { C } = claimedChild()
   const P2 = mint("derived gate second parent")

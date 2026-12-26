@@ -27,7 +27,7 @@ import path from 'path'
 import { execFileSync } from 'child_process'
 import { TRDD_KIND, TRDD_ZONES, projectDesignDirForLocal, splitTrddFilename, trddIdFromFilename, trddSlugFromTitle, type TrddZone } from './pillar/kinds'
 import { assertCorpusRoot, listDocuments, readDocument, walkDocuments } from './pillar/store'
-import { DISPLACED_REFUSAL, STRAY_REFUSAL, LOST_REFUSAL, UNOPENED_REFUSAL, isFenceRefusal, titleSurvivesHeader, yamlFragmentParses } from './gray-matter-nocache'
+import { CR_REFUSAL, DISPLACED_REFUSAL, STRAY_REFUSAL, LOST_REFUSAL, UNOPENED_REFUSAL, isFenceRefusal, titleSurvivesHeader, yamlFragmentParses } from './gray-matter-nocache'
 import { updatedValueRefusal, validateTrddFieldEdits } from './trdd-edit-guard'
 import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, statusForZone, DEFINITIVE_COLUMNS, FIELD_KEY_GRAMMAR, findUnsafeText, parseSupersededById, refValues, splitFlowList, writtenId, writtenIdList, supersededByFlowList, supersededByListRefusal } from './trdd-vocabulary'
 import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedRepairable, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, restorableColumn, TRDD_ID_REFUSAL } from './pillar/trdd-candidate'
@@ -290,8 +290,11 @@ function corpusRootOf(filePath: string): string | null {
  */
 function unparsedRepairHint(trdd: Pick<ParsedTrdd, 'id' | 'filePath' | 'parseError'>): string {
   const parseError = trdd.parseError ?? ''
+  // TRDD-UF83H9QG: before the fence hint, which asks for a bare `---` on the first line. Here the line ends are wrong.
+  if (parseError.startsWith(CR_REFUSAL)) return 'to repair it by hand: save that file with LF line ends'
   if (isFenceRefusal(parseError)) {
-    return `\`${toolCommand('trddgrep')} edit\` refuses a language fence as well; replace the first line of ${path.basename(trdd.filePath)} with a bare \`---\` by hand`
+    // TRDD-FPKNRX44: not the file name again. The refusal of a fence ends with the file, and it stands right before this hint.
+    return `\`${toolCommand('trddgrep')} edit\` refuses a language fence as well; replace the first line of that file with a bare \`---\` by hand`
   }
   if (parseError.startsWith(DISPLACED_REFUSAL) && finishedRepairOf(trdd.filePath) === null) {
     const edit = `${toolCommand('trddgrep')} edit ${trdd.id} --no-bump --at-line 1`
@@ -520,14 +523,16 @@ export function setFrontmatterField(content: string, field: string, value: strin
   // Preserve the document's own line ending on any line this function writes.
   const eol = lines[0].endsWith('\r') ? '\r' : ''
   const re = new RegExp(`^${escapeRe(field)}:`)
+  // TRDD-HWQ0GB8C: a header line holds no space at its end (3P-FLD-103), so an empty value is `field:` alone.
+  const line = `${`${field}: ${value}`.trimEnd()}${eol}`
   for (let i = 1; i < end; i++) {
     if (re.test(lines[i])) {
-      lines.splice(i, spreadRows(lines, i, end), `${field}: ${value}${eol}`)
+      lines.splice(i, spreadRows(lines, i, end), line)
       return lines.join('\n')
     }
   }
   // Not present — insert just before the closing fence.
-  lines.splice(end, 0, `${field}: ${value}${eol}`)
+  lines.splice(end, 0, line)
   return lines.join('\n')
 }
 
@@ -1354,11 +1359,17 @@ function approvalRecordEdits(
   ]
 }
 
+/** TRDD-TP2D0KV5: null when the TRDD stands where the caller read it, else the STALE refusal. Called under the lock of the TRDD. */
+export function columnChanged(trdd: Pick<ParsedTrdd, 'id' | 'column'>, expected: string | undefined): TrddResult | null {
+  if (expected === undefined || trdd.column === expected) return null
+  return { ok: false, status: 409, errorClass: 'STALE', error: `${trdd.id} is in ${trdd.column ? `column ${trdd.column}` : 'no column'}, not ${expected} as expected; nothing was written` }
+}
+
 /** APPROVE / PROMOTE a proposal → planned (git mv proposals/ → tasks/). */
 export function promoteTrdd(
   designDir: string,
   id: string,
-  opts: { approver: string; rationale?: string; iso: string },
+  opts: { approver: string; rationale?: string; iso: string; expectColumn?: string },
 ): Promise<TrddResult> {
   return withTrddLock(designDir, id, async () => {
   const trdd = findTrdd(designDir, id)
@@ -1366,6 +1377,8 @@ export function promoteTrdd(
   // Parse-error guard: see unparsedCardRefusal.
   const unparsed = unparsedCardRefusal(trdd, 'move')
   if (unparsed) return { ok: false, status: 409, error: unparsed }
+  const moved = columnChanged(trdd, opts.expectColumn)
+  if (moved) return moved
   // THE SINK CHECKS (TRDD-BIARK6KN), BEFORE moveZone below: a refusal raised after the move would leave the card in tasks/ with its old column, and every retry would then fail the zone guard.
   // approver and iso are judged raw; the rationale is log text (after trim, tab allowed).
   const unsafe = refuseUnsafe([['approver', opts.approver], ['iso', opts.iso]], [['rationale', opts.rationale]])
@@ -1424,7 +1437,7 @@ export function promoteTrdd(
 export function refuseTrdd(
   designDir: string,
   id: string,
-  opts: { approver: string; reason?: string; iso: string },
+  opts: { approver: string; reason?: string; iso: string; expectColumn?: string },
 ): Promise<TrddResult> {
   return withTrddLock(designDir, id, () => {
   const trdd = findTrdd(designDir, id)
@@ -1432,6 +1445,8 @@ export function refuseTrdd(
   // Parse-error guard: see unparsedCardRefusal.
   const unparsed = unparsedCardRefusal(trdd, 'move')
   if (unparsed) return { ok: false, status: 409, error: unparsed }
+  const moved = columnChanged(trdd, opts.expectColumn)
+  if (moved) return moved
   // THE SINK CHECKS (TRDD-BIARK6KN): before any write; approver and iso judged raw, the reason as log text (after trim, tab allowed).
   const unsafe = refuseUnsafe([['approver', opts.approver], ['iso', opts.iso]], [['reason', opts.reason]])
   if (unsafe) return unsafe
@@ -1600,6 +1615,8 @@ export function advanceColumn(
     clearBlocker?: boolean
     /** Move it although that breaks the order of the columns; needs a reason, and the Approval log names what was skipped (TRDD-KU91EW63). */
     allowSkip?: boolean
+    /** Move it only if it stands in this column, else refuse as STALE (TRDD-TP2D0KV5). */
+    expectColumn?: string
     /**
      * THE APPROVAL RECORD TO WRITE, when a judge was NAMED (ai-maestro#181).
      *
@@ -1634,6 +1651,8 @@ function advanceColumnOnly(
   // Parse-error guard: see unparsedCardRefusal.
   const unparsed = unparsedCardRefusal(trdd, 'move')
   if (unparsed) return { ok: false, status: 409, error: unparsed }
+  const moved = columnChanged(trdd, opts.expectColumn)
+  if (moved) return moved
   // THE SINK CHECKS (TRDD-BIARK6KN): approver, judge and iso are header or log-prefix text and are judged raw; the note is log text, judged after trim, tab allowed. Before any write.
   const unsafe = refuseUnsafe([['approver', opts.approver], ['judge', opts.approval?.judge], ['iso', opts.iso]], [['note', opts.note]])
   if (unsafe) return unsafe
@@ -1766,7 +1785,7 @@ function advanceColumnOnly(
       }
     }
     // TRDD-UALRVLPL (owner golden rule 83): a card parks on a blocker that can still hold it. A local ref
-    // that is already done (TERMINAL_DONE) or resolves to no card would be flagged by lint right after
+    // that is already completed (SHIPPED) or resolves to no card would be flagged by lint right after
     // (danglingBlocker / unknownBlocker), so the move is refused HERE, before any byte is written; for
     // `set blocked-by` the caller restores the card bytes. `decision:`/gh:/cross-project refs are never
     // judged and still park. Same predicate as the graph (closedBlockerRefs), so lint and move agree.
@@ -1775,7 +1794,7 @@ function advanceColumnOnly(
     if (closed.length) {
       const why = closed.map((c) =>
         c.reason === 'done'
-          ? `${c.ref} is ${c.column} — a done card cannot hold a block (lint: danglingBlocker)`
+          ? `${c.ref} is ${c.column} — a completed TRDD cannot hold a block (lint: danglingBlocker)`
           : `${c.ref} resolves to no card (lint: unknownBlocker)`,
       )
       return {
@@ -2737,6 +2756,8 @@ export function archiveTrdd(
     /** Move it although that breaks the order of the columns; needs a reason, and the Approval log names what was skipped (TRDD-KU91EW63). */
     allowSkip?: boolean
     worktreeOnly?: 'move' | 'archive'
+    /** Move it only if it stands in this column, else refuse as STALE (TRDD-TP2D0KV5). */
+    expectColumn?: string
     /**
      * THE APPROVAL RECORD TO WRITE, when a judge was NAMED (ai-maestro#181).
      *
@@ -2771,6 +2792,8 @@ function archiveTrddOnly(designDir: string, id: string, opts: Parameters<typeof 
   // Parse-error guard: see unparsedCardRefusal.
   const unparsed = unparsedCardRefusal(trdd, 'archive')
   if (unparsed) return { ok: false, status: 409, error: unparsed }
+  const moved = columnChanged(trdd, opts.expectColumn)
+  if (moved) return moved
   // THE SINK CHECKS (TRDD-BIARK6KN), before ANY move or write: moveZone runs far below, and a refusal raised after it would leave the card moved.
   // supersededBy is judged whatever the state is: a state other than superseded drops it silently, and a hostile value must not pass that way.
   let supersededId: string | undefined

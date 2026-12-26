@@ -57,7 +57,7 @@ const ending = await import('../lib/pillar/finish.ts')
 const finish = ending.finish
 const { askForErrorClass, classOfError, classOfResult, ERROR_CLASSES } = ending
 const { TRDD_ZONES, parseTrddFile, findTrddAcrossRoots, assertDesignDir, STATE_HEADING_SOURCE } = await import('../lib/trdd-store.ts')
-const { parseFrontmatterUntyped } = await import('../lib/gray-matter-nocache.ts')
+const { parseFrontmatterUntyped, withoutFile } = await import('../lib/gray-matter-nocache.ts')
 const { normalizeTrddRef, comparePriority, classifyBlockerRef } = await import('../lib/trdd-graph.ts')
 const { readyQueueFrom } = await import('../lib/trdd-doctor.ts')
 const { walkCards, cardGraph, readyQueueInput } = await import('../lib/pillar/card-graph.ts')
@@ -481,7 +481,7 @@ const FIX_USAGE = `${run} fix <id> [--dry-run]  or  ${run} fix --path <file> [--
 const MUTATING_VERB_USAGE = new Map([
   ['edit', `${run} edit <id> --at-line N --expect X --replace Y [--no-bump]`],
   ['new', `${run} new --title T --task-type X [--author W] [--assignee W] [--column C] [--allow-skip --reason TEXT] [--min-approval ROLE] [--authority ROLE] [--parent ID [--derived npt|eht]] [--key-phrases P,Q] [--depends-on TRDD-A,PROJECT] [--npt A,B] [--eht A,B] [--body TEXT | --body - | --body-file FILE] [--acceptance CHECKLIST] [--local]`],
-  ['move', `${run} move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--allow-skip] [--no-stage]`],
+  ['move', `${run} move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--allow-skip] [--no-stage] [--expect-column C]`],
   ['set', `${run} set <id> <field> <value> [--no-bump]  (min-approval-requirement also takes --approver user --reason <text>)`],
   ['append', `${run} append <id> "## Approval log" "<text>" | - [--create] [--no-bump]`],
   ['check-box', `${run} check-box <id> <1-based box number> [--uncheck] [--no-bump]`],
@@ -529,6 +529,12 @@ const CORPUS_VERBS = new Set([
   'why', 'unblocks', 'roots', 'next', 'show', 'cat', 'board', 'doctor', 'lint', 'validate',
   'index-verify', 'fix', 'edit', 'env',
 ])
+// TRDD-ERDX17AL: --path names the target of `fix` alone. Every other verb dropped it and read or wrote the resolved corpus.
+if (pathVal !== undefined && cmd !== 'fix') {
+  const verb = CORPUS_VERBS.has(cmd) || MUTATING_VERB_USAGE.has(cmd) || cmd === 'help' ? cmd : 'a search'
+  console.error(`trddgrep: --path applies only to fix, not to ${verb}`)
+  finish(2, 'USAGE')
+}
 // WHY MUTATING_VERB_USAGE too (TRDD-6FV4PY3I): measured at 78297be, new, move, set, append, check-box and archive
 // were in no refusal set, so the flag was stripped and silently ignored — `move --design-body` moved the card and
 // exited 0. A write verb reads no prose to narrow, so every one of the nine is refused here, before any write.
@@ -817,7 +823,7 @@ const oneLine = (s) => String(s).replace(/\s*\n\s*/g, ' ').replace(UNPRINTABLE, 
  * @param {unknown} msg
  */
 const unparsedLine = (c, msg) =>
-  `trddgrep: ${c.id} omitted — frontmatter does not parse: ${oneLine(path.resolve(c.filePath))} — ${oneLine(msg)}`
+  `trddgrep: ${c.id} omitted — frontmatter does not parse: ${oneLine(path.resolve(c.filePath))} — ${oneLine(withoutFile(String(msg), c.filePath))}`
 /** Name every omitted card on stderr, then exit 3. Called once, after the verb printed every readable row. */
 function exitPartial() {
   for (const c of omitted.values()) console.error(unparsedLine(c, c.parseError))
@@ -1384,15 +1390,27 @@ switch (cmd) {
       // Under --porcelain stdout is records only (TRDD-SD945Q0A), so an empty queue prints nothing there and says why
       // on stderr — the same split the search miss and the capped board use.
       const say = porcelain ? console.error : console.log
+      // TRDD-MQP1HTX3: with no TRDD at all, "every open card waits" is false. Exit 0: nothing failed, and nothing is ready.
+      if (cards.length === 0) {
+        say(C.y(`\nNOTHING IS READY — there is no TRDD under ${designDir}\n`))
+        break
+      }
       if (columnVal !== undefined) {
         say(C.y(`\nno ready card in column ${JSON.stringify(columnVal)}\n`))
         break
       }
       // When every open holdup is a PROJECT-sibling card, "check for a cycle" is wrong advice:
       // nothing here can move until that board does, so name it (TRDD-HQJDM7TH).
-      const holdups = new Set(cards.filter((c) => c.zone !== 'archived' && !done(c.id)).flatMap(openBlockers))
+      const open = cards.filter((c) => c.zone !== 'archived' && !done(c.id))
+      const holdups = new Set(open.flatMap(openBlockers))
+      // Nothing waits: the TRDDs are closed, or the open ones stand where no work is picked up (a proposal, a review). WHY said
+      // apart: advice to look for a cycle sends the reader after one that cannot be there (TRDD-MQP1HTX3).
+      if (holdups.size === 0) {
+        say(C.y(`\nNOTHING IS READY — ${open.length === 0 ? 'every TRDD is closed' : `no open TRDD waits on another, and none of the ${open.length} stands in a column that work is picked from`}\n`))
+        break
+      }
       const xroots = [...new Set([...holdups].map((k) => (byId.has(k) ? null : /** @type {import('../lib/pillar/card-graph.ts').OutsideCard} */ (outside(k)).crossRoot)))]
-      if (holdups.size > 0 && !xroots.includes(null)) {
+      if (!xroots.includes(null)) {
         say(C.y(`\nNOTHING IS READY — every holdup is a card in the PROJECT root. Work that board: ${xroots.map((d) => `${run} --design-dir ${d} next`).join(' ; ')}\n`))
         break
       }
@@ -1582,7 +1600,8 @@ switch (cmd) {
     const c = byId.get(normalizeTrddRef(positionals[0]))
     if (!c) need(positionals[0])
     for (const other of cards) if (other.id === c.id && other !== c) console.error(`trddgrep: ${c.id} is in another file too: ${path.resolve(other.filePath)}`)
-    if (c.parseError) console.error(`trddgrep: the header of ${c.id} does not parse: ${c.parseError.split("\n")[0]}`)
+    // TRDD-FPKNRX44: the file, once. Only two of the parser messages end with it.
+    if (c.parseError) console.error(`trddgrep: the header of ${c.id} does not parse: ${oneLine(path.resolve(c.filePath))} — ${withoutFile(c.parseError, c.filePath).split("\n")[0]}`)
     process.stdout.write(fs.readFileSync(c.filePath))
     break
   }
@@ -2398,7 +2417,7 @@ switch (cmd) {
   case 'move': {
     const mv = parseVerbArgs('move', argv.slice(1), {
       switches: ['--clear-blocker', '--allow-skip', '--no-stage'],
-      valued: ['--approver', '--reason', '--superseded-by'],
+      valued: ['--approver', '--reason', '--superseded-by', '--expect-column'],
       positionals: ['<id>', '<column>'],
       usage: MUTATING_VERB_USAGE.get('move'),
     })
@@ -2406,11 +2425,13 @@ switch (cmd) {
     const approver = mv.values['--approver']
     const reason = mv.values['--reason']
     const supersededBy = mv.values['--superseded-by']
+    // TRDD-TP2D0KV5: the column the caller read. The store compares it under the lock of the TRDD.
+    const expectColumn = mv.values['--expect-column']
     const clearBlocker = mv.switches.has('--clear-blocker')
     const allowSkip = mv.switches.has('--allow-skip')
     const noStage = mv.switches.has('--no-stage')
 
-    const { findTrdd, isoLocal, promoteTrdd, refuseTrdd, advanceColumn, archiveTrdd, unparsedCardRefusal } =
+    const { findTrdd, isoLocal, promoteTrdd, refuseTrdd, advanceColumn, archiveTrdd, unparsedCardRefusal, columnChanged } =
       await import('../lib/trdd-store.ts')
     const { VALID_COLUMNS, expectedZone } = await import('../lib/trdd-vocabulary.ts')
 
@@ -2431,6 +2452,23 @@ switch (cmd) {
       correctFrom('trddgrep', OPTIONS, [{ index: process.argv.slice(2).indexOf(targetColumn), words: VALID_COLUMNS }])
       console.error(`trddgrep: ${JSON.stringify(targetColumn)} is not a ratified column — one of: ${VALID_COLUMNS.join(' ')}`)
       finish(2, 'USAGE')
+    }
+    // A misspelled expected column would read as STALE for ever (TRDD-TP2D0KV5).
+    if (expectColumn !== undefined && !VALID_COLUMNS.includes(expectColumn)) {
+      console.error(`trddgrep: --expect-column ${JSON.stringify(expectColumn)} is not a ratified column — one of: ${VALID_COLUMNS.join(' ')}`)
+      finish(2, 'USAGE')
+    }
+    // TRDD-F5O7QBYD: only the superseded column records superseded-by, so any other move would drop the value and exit 0.
+    if (supersededBy !== undefined && targetColumn !== 'superseded') {
+      console.error(`trddgrep: --superseded-by applies only to a move to superseded, not to ${targetColumn}`)
+      finish(2, 'USAGE')
+    }
+    // The refusals below judge this unlocked read, so none of them may answer for a stale expectation. The store compares
+    // again under the lock of the TRDD, which is what settles a race (TRDD-TP2D0KV5).
+    const stale = columnChanged(card, expectColumn)
+    if (stale && !stale.ok) {
+      console.error(`STALE trddgrep: ${stale.error}`)
+      finish(2, 'STALE')
     }
     const { iso } = isoLocal()
     // WHO DECIDES — the same identity order as `new`, resolved only for the
@@ -2480,11 +2518,11 @@ switch (cmd) {
     }
     let res
     if (want === 'archived') {
-      res = await archiveTrdd(designDir, card.id, { approver: /** @type {string} */ (who), state: /** @type {import('../lib/trdd-store.ts').ArchiveState} */ (targetColumn), reason, supersededBy, iso, clearBlocker, allowSkip, worktreeOnly: noStage ? 'move' : undefined, approval: namedApprover ? { judge: namedApprover } : undefined })
+      res = await archiveTrdd(designDir, card.id, { approver: /** @type {string} */ (who), state: /** @type {import('../lib/trdd-store.ts').ArchiveState} */ (targetColumn), reason, supersededBy, iso, clearBlocker, allowSkip, expectColumn, worktreeOnly: noStage ? 'move' : undefined, approval: namedApprover ? { judge: namedApprover } : undefined })
     } else if (targetColumn === 'refused') {
       // `refused` is a column, not a zone (owner ruling 2026-09-24) — the card stays
       // in proposals/, so this is never a folder move.
-      res = await refuseTrdd(designDir, card.id, { approver: /** @type {string} */ (who), reason, iso })
+      res = await refuseTrdd(designDir, card.id, { approver: /** @type {string} */ (who), reason, iso, expectColumn })
     } else if (targetColumn === 'proposal') {
       // `want` is 'proposals' for BOTH 'proposal' and 'refused' targets now that
       // `refused` shares the same zone — so this branch is reached only by an actual
@@ -2497,7 +2535,7 @@ switch (cmd) {
         console.error(`trddgrep: moving a card BACK to column 'proposal' is not a supported transition — a card that left proposals/ was approved, and un-approving it is a governance decision, not a move`)
         finish(2, 'RULE')
       }
-      res = await advanceColumn(designDir, card.id, targetColumn, { iso, note: reason, approver: who, clearBlocker, allowSkip, approval: namedApprover ? { judge: namedApprover } : undefined })
+      res = await advanceColumn(designDir, card.id, targetColumn, { iso, note: reason, approver: who, clearBlocker, allowSkip, expectColumn, approval: namedApprover ? { judge: namedApprover } : undefined })
     } else if (card.zone === 'proposals') {
       // proposals/ → tasks/ IS the approval event, and `promoteTrdd` is the verb that
       // writes the approval record for it. It lands on `planned` by definition, so a
@@ -2507,13 +2545,14 @@ switch (cmd) {
         console.error(`trddgrep: ${card.id} is a proposal — approve it first with \`${run} move ${card.id} planned\`, then advance it to ${targetColumn}`)
         finish(2, 'RULE')
       }
-      res = await promoteTrdd(designDir, card.id, { approver: /** @type {string} */ (who), rationale: reason, iso })
+      res = await promoteTrdd(designDir, card.id, { approver: /** @type {string} */ (who), rationale: reason, iso, expectColumn })
     } else {
-      res = await advanceColumn(designDir, card.id, targetColumn, { iso, note: reason, approver: who, clearBlocker, allowSkip, approval: namedApprover ? { judge: namedApprover } : undefined })
+      res = await advanceColumn(designDir, card.id, targetColumn, { iso, note: reason, approver: who, clearBlocker, allowSkip, expectColumn, approval: namedApprover ? { judge: namedApprover } : undefined })
     }
 
     if (!res.ok) {
-      console.error(`trddgrep: ${res.error}`)
+      // STALE leads the line, as the edit verb and the top-level handler print it: a retry loop keys on the word.
+      console.error(`${classOfResult(res) === 'STALE' ? 'STALE ' : ''}trddgrep: ${res.error}`)
       finish(res.status === 404 ? 1 : 2, classOfResult(res))
     }
     const moved = res.from && res.to && res.from !== res.to
@@ -2626,6 +2665,12 @@ switch (cmd) {
     const asStateNorm = asState === undefined ? undefined : asState.toLowerCase()
     if (asStateNorm !== undefined && !ARCHIVABLE_STATES.has(asStateNorm)) {
       console.error(`trddgrep: --as must be one of ${[...ARCHIVABLE_STATES].join(' | ')} (got '${asState}'). To archive a failed card, omit --as — it is archived as-is, keeping 'failed' (definitive).`)
+      finish(2, 'USAGE')
+    }
+
+    // As in `move` (TRDD-F5O7QBYD): only the superseded column records superseded-by, any other state would drop it and exit 0.
+    if (supersededBy !== undefined && asStateNorm !== 'superseded') {
+      console.error('trddgrep: --superseded-by applies only to archive --as superseded')
       finish(2, 'USAGE')
     }
 
@@ -2803,6 +2848,8 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
 
   ${C.c(`${run} move <id> <column>`)}   the column edit AND the zone git-mv, as ONE operation
   ${C.d('  --approver W --reason TEXT --superseded-by ID --clear-blocker --allow-skip')}
+  ${C.d('  --expect-column C: move only if the TRDD still stands in column C, compared under its lock. Elsewhere it is')}
+  ${C.d('  refused with class STALE, exit 2, and nothing is written. Use it when another session may move the same TRDD.')}
   ${C.d('  A move that skips a column is REFUSED and names it: the order is backburner, approval, design,')}
   ${C.d('  design_ai_review, design_human_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review,')}
   ${C.d('  human_review, complete, then what release-via names. A column that does not apply to the card is not asked')}
@@ -2828,6 +2875,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.c(`${run} edit <id> --at-line N --expect X --replace Y`)}   [--no-bump]
   ${C.d('  Pass the entire text of line N as X, excluding the line ending; replace it with Y.')}
   ${C.d('  If X does not match the whole line under the document lock, no edit is made (STALE, exit 2).')}
+  ${C.d('  In a CRLF file the CR belongs to the line ending: leave it out of X and Y and the line keeps it.')}
   ${C.d('  --at-line is REQUIRED: a TRDD record spans the whole document, so there is no line')}
   ${C.d('  to default to. Repeat the triple for a batch; a batch is ALL-OR-NOTHING.')}
   ${C.d("  A batch accepts at most one edit per line. Re-read before editing the same line again.")}
