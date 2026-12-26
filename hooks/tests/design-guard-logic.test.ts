@@ -390,6 +390,46 @@ describe('readCommand', () => {
     expect([...rows, ...controls].filter((command) => !readCommand(command).writes.some((write) => folded(absolute(write.path, FACTS)) === D))).toEqual([])
   })
 
+  // TRDD-A1FYWD12: a process substitution as the value of a ${...} runs: bash 5.3 runs <( ) and >( ) in it, zsh a =( ) after
+  // its operator, and zsh starts a word of an array after ; and after the bracket that closes it (the shells wrote the file
+  // in every row; the first six were missed before). Quoted or escaped, neither shell runs one and none wrote the file:
+  // those read no write and are not unsure.
+  test('a substitution in the value of an expansion, or after ; in an array, is read', () => {
+    const D = '/work/proj/design/tasks/a.md'
+    const W = `echo x > ${D}`
+    const rows = [
+      `echo \${y:-<(${W})}`,
+      `echo \${y:=<(${W})}`,
+      `echo \${y:-=(${W})}`,
+      `x=\${y:-=(${W})}`,
+      `x=(\${y:-=(${W})})`,
+      `x=(a;=(${W}))`,
+      `echo \${y:->(${W})}`,
+      `y=1; echo \${y#<(${W})}`,
+      `echo \${#y:-=(${W})}`,
+      `y=1; echo \${y/1/=(${W})}`,
+      `echo \${y:-\${z:-=(${W})}}`,
+      `x=(a\${y:-=(${W})})`,
+      `x=(a)=(${W})`,
+    ]
+    const quoted = [
+      `echo "\${y:-<(${W})}"`,
+      `echo \${y:-'<(${W})'}`,
+      `echo \${y:-"<(${W})"}`,
+      `echo \${y:-\\<(${W})}`,
+      `echo \${y:-$'<(${W})'}`,
+      `echo "\${y:-=(${W})}"`,
+      `echo \${y:-'=(${W})'}`,
+      `echo \${y:-\\=(${W})}`,
+      `x=("\${y:-=(${W})}")`,
+      `x=(a ';'=(${W}))`,
+      `x=(a \\;=(${W}))`,
+      `x=(a;'=(${W})')`,
+    ]
+    expect(rows.filter((command) => !readCommand(command).writes.some((write) => folded(absolute(write.path, FACTS)) === D))).toEqual([])
+    expect(quoted.filter((command) => readCommand(command).unsure || readCommand(command).writes.some((write) => folded(absolute(write.path, FACTS)) === D))).toEqual([])
+  })
+
   test('a here-document is still text inside a command substitution and after arithmetic', () => {
     const text = [
       `git commit -m "$(cat <<'EOF'\nfix: $((1<<2)) and touch design/tasks/a.md )\nEOF\n)"`,

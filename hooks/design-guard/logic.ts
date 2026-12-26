@@ -491,22 +491,41 @@ function closing(text: string, from: number, open: string, close: string, inside
 /**
  * TRDD-X4DZSZ2E: the commands of the process substitutions that stand as words of an array's text, <( ), >( ) and zsh's
  * =( ): bash and zsh run them. Quotes and comments are skipped, so a quoted one is no word.
+ * TRDD-A1FYWD12: and those of an unquoted ${...} among them, or given as `expansion`: bash runs <( ) and >( ) anywhere in
+ * it (${y:-<( )}, ${y#<( )}), and zsh runs =( ) at the start of the word after an operator (${y:-=( )}, ${y/a/=( )}).
+ * There # is an operator, not a comment, and =( ) counts after any operator character: more than zsh runs (${y#=( )}),
+ * never less. A ${...} is read here and not by runsIn: a draft that had runsIn ask here at each ${...} it entered found
+ * the same commands again at each level of nesting, and the work doubled per level (4 s for 13 levels of ${y:-<( )}).
  */
-function substitutionsIn(list: string): string[] {
+function substitutionsIn(list: string, expansion = false, nest = 0): string[] {
+  // As in runsIn: past MAX_NEST the whole text is given, read as a command, which reads more, never less.
+  if (nest > MAX_NEST) return [list]
   const runs: string[] = []
+  // The index of the last escaped character: one starts no word.
+  let escaped = -2
   for (let at = 0; at < list.length; at++) {
     spend()
     const char = list[at]
     const starts = at === 0 || /[\s(]/.test(list[at - 1] ?? '')
-    if (char === '\\') at++
+    // TRDD-A1FYWD12: zsh starts a word of an array after ; too (x=(a;=( )) writes); & and | count as well, which reads more.
+    const after = at - 1 !== escaped && (/[;&|]/.test(list[at - 1] ?? '') || (expansion && /[-+=?:#%/^]/.test(list[at - 1] ?? '')))
+    // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+    if (char === '\\') escaped = ++at
     else if (opensSingle(list, at)) {
       at = singleEnd(list, at)
       if (at < 0) break
     } else if (char === '"') at = quoteEnd(list, at + 1)
-    else if (char === '#' && starts) {
+    // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+    else if (char === '#' && starts && !expansion) {
       at = list.indexOf('\n', at)
       if (at < 0) break
-    } else if (list[at + 1] === '(' && (/[<>]/.test(char ?? '') || (starts && char === '='))) {
+    // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+    } else if (char === '$' && list[at + 1] === '{' && !funsub(list, at + 2)) {
+      const end = closing(list, at + 2, '{', '}', 'plain')
+      runs.push(...substitutionsIn(list.slice(at + 2, end), true, nest + 1))
+      at = end
+    // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+    } else if (list[at + 1] === '(' && (/[<>]/.test(char ?? '') || ((starts || after) && char === '='))) {
       // <( ) and >( ) count inside a word too (bash and zsh read a<( ) as a and a substitution), =( ) only at its start.
       const end = closing(list, at + 2, '(', ')')
       runs.push(list.slice(at + 2, end))
@@ -649,7 +668,9 @@ function stepsOf(text: string): Step[] {
     } else if (next === '{') {
       const end = ended(closing(text, at + 2, '{', '}', quoted ? 'quoted' : 'plain'))
       const inner = text.slice(at + 2, end)
-      for (const run of runsIn(inner)) add('run', run, quoted)
+      // TRDD-A1FYWD12: bash runs a <( ) or >( ) of the value of a ${...}, and zsh a =( ) after its operator (bash 5.3 and zsh
+      // wrote the file with echo ${y:-<( )} and echo ${y:-=( )}). In double quotes neither shell runs one.
+      for (const run of [...runsIn(inner), ...(quoted ? [] : substitutionsIn(inner, true))]) add('run', run, quoted)
       add('var', /^(\w+)(?::?[-=?][^]*)?$/.exec(inner)?.[1] ?? '', quoted)
       at = end + 1
     } else if (next === "'" && !quoted) {
@@ -786,9 +807,12 @@ function stepsOf(text: string): Step[] {
       const last = now.word?.[now.word.length - 1]
       // TRDD-X4DZSZ2E: a word that starts with =( is zsh's process substitution through a file: its commands run, as in <( ),
       // and so is the value of an assignment x==( ), x+==( ), x[1]==( ). A bare ==( is no assignment (zsh runs nothing).
+      // TRDD-A1FYWD12: zsh starts a word after the bracket that closes an array too: x=(a)=( ) wrote the file.
       const assigned = last?.kind === 'text' && !last.quoted && /^[A-Za-z_]\w*(?:\[.*\])?\+?==$/.test(last.text)
+      // ubs:ignore -- compares a kind tag of a word piece, not a secret; nothing is authenticated.
+      const wordStart = now.word?.length === 1 || now.word?.[now.word.length - 2]?.kind === 'list'
       // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
-      if (last?.kind === 'text' && !last.quoted && ((now.word?.length === 1 && last.text === '=') || assigned)) {
+      if (last?.kind === 'text' && !last.quoted && ((wordStart && last.text === '=') || assigned)) {
         const end = ended(closing(text, at + 1, '(', ')'))
         add('run', text.slice(at + 1, end), false)
         at = end + 1
