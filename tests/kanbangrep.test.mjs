@@ -83,7 +83,7 @@ test('json, ndjson, xml and tsv, each read by a parser, hold the cards that trdd
 })
 
 test('a dependency outside this project keeps its project and its TRDD, whatever the format', () => {
-  card(ALPHA, 'tasks', 'AAAA5555', 'blocked', 'waits for others', 'depends-on: [other-project:TRDD-ZZZZ0009, TRDD-aaaa1111, some-project, ghostcli]', 'blocked-by: ["gh:Owner/repo#145", "decision:owner", other-project:TRDD-ZZZZ0009, AAAA1111]')
+  card(ALPHA, 'tasks', 'AAAA5555', 'blocked', 'waits for others', 'depends-on: [other-project:TRDD-ZZZZ0009, TRDD-aaaa1111, some-project, ghostcli]', 'blocked-by: ["gh:Owner/repo#145", "decision:owner", other-project:TRDD-ZZZZ0009, aaaa1111]')
   const dependsOn = 'other-project:TRDD-ZZZZ0009, AAAA1111, some-project, ghostcli'
   for (const format of ['json', 'ndjson', 'tsv']) {
     const row = records(format).find((c) => c.id === 'AAAA5555')

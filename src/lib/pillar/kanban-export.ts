@@ -57,8 +57,9 @@ const textOf = (value: unknown): string => (value instanceof Date ? value.toISOS
 /**
  * The ids of TRDDs of this project, and every other reference as it is written: a TRDD of another project, a whole project, an issue or a
  * decision. WHY not refList: it cuts all of them to eight characters, so `other-project:TRDD-ZZZZ0009` was exported as `OTHER-PR`.
+ * A bare id is read in either case, but not in `depends-on`: there eight lower-case letters are the name of a project (3P-FLD-201).
  */
-const refsOf = (raw: readonly string[]): string[] => raw.map((ref) => (/^TRDD-/i.test(ref) || /^[A-Z0-9]{8}$/.test(ref) ? normalizeTrddRef(ref) : ref))
+const refsOf = (raw: readonly string[], bareId = /^[A-Z0-9]{8}$/i): string[] => raw.map((ref) => (/^TRDD-/i.test(ref) || bareId.test(ref) ? normalizeTrddRef(ref) : ref))
 
 type Trdd = NonNullable<ReturnType<typeof parseTrddFile>>
 
@@ -80,7 +81,7 @@ function cardOf(trdd: Trdd, project: string, scope: string): ExportCard {
     created: textOf(fm.created),
     updated: textOf(fm.updated),
     'parent-trdd': parent ?? '',
-    'depends-on': refsOf(typeof dependsOn === 'string' ? splitFlowList(dependsOn) : refValues(dependsOn)),
+    'depends-on': refsOf(typeof dependsOn === 'string' ? splitFlowList(dependsOn) : refValues(dependsOn), /^[A-Z0-9]{8}$/),
     'blocked-by': refsOf(refValues(fm['blocked-by'])),
     path: file,
     damaged: trdd.parseError ? trdd.parseError.split('\n')[0] : '',
