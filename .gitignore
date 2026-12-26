@@ -36,3 +36,6 @@ id_ecdsa*
 /.trashcan/*
 !/.trashcan/.gitkeep
 !/.trashcan/README.txt
+
+# A probe of the publisher; it is made and removed by scripts/publish.py.
+.cpv-forkparity/
