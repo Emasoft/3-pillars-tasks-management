@@ -9613,7 +9613,7 @@ function cardOf(trdd, project, scope) {
   const { filePath: file, zone } = trdd;
   const fm = trdd.frontmatter ?? {};
   const dependsOn = fm["depends-on"];
-  const parent = refsOf(refValues(fm["parent-trdd"]))[0];
+  const parent = refsOf(refValues(fm["parent-trdd"]), true)[0];
   return {
     project,
     scope: scope === "project" && scopeOfDesignDir(file) === "local" ? "local" : scope,
@@ -9627,8 +9627,8 @@ function cardOf(trdd, project, scope) {
     created: textOf(fm.created),
     updated: textOf(fm.updated),
     "parent-trdd": parent ?? "",
-    "depends-on": refsOf(typeof dependsOn === "string" ? splitFlowList(dependsOn) : refValues(dependsOn), /^[A-Z0-9]{8}$/),
-    "blocked-by": refsOf(refValues(fm["blocked-by"])),
+    "depends-on": refsOf(typeof dependsOn === "string" ? splitFlowList(dependsOn) : refValues(dependsOn), false),
+    "blocked-by": refsOf(refValues(fm["blocked-by"]), !declaresDependencies(fm)),
     path: file,
     damaged: trdd.parseError ? trdd.parseError.split("\n")[0] : ""
   };
@@ -9734,6 +9734,7 @@ var init_kanban_export = __esm({
   "src/lib/pillar/kanban-export.ts"() {
     init_trdd_store();
     init_trdd_graph();
+    init_trdd_dependencies();
     init_trdd_vocabulary();
     init_kinds();
     init_prrd_init();
@@ -9741,7 +9742,7 @@ var init_kanban_export = __esm({
     FORMATS = ["text", "json", "ndjson", "xml", "html", "md", "tsv"];
     FIELDS = ["project", "scope", "zone", "column", "id", "title", "priority", "task-type", "assignee", "created", "updated", "parent-trdd", "depends-on", "blocked-by", "path", "damaged"];
     textOf = (value) => value instanceof Date ? value.toISOString() : value === null || value === void 0 || typeof value === "object" ? "" : String(value).trim();
-    refsOf = (raw, bareId2 = /^[A-Z0-9]{8}$/i) => raw.map((ref) => /^TRDD-/i.test(ref) || bareId2.test(ref) ? normalizeTrddRef(ref) : ref);
+    refsOf = (raw, anyCase) => raw.map((ref) => /^TRDD-/i.test(ref) || /^[A-Z0-9]{8}$/.test(anyCase ? ref.toUpperCase() : ref) ? normalizeTrddRef(ref) : ref);
     BOARD = [.../* @__PURE__ */ new Set(["proposal", "planned", ...VALID_COLUMNS])];
     oneLine2 = (text3) => text3.replace(/[\s\p{Cc}]+/gu, " ").trim();
     flat = (value) => oneLine2(Array.isArray(value) ? value.join(", ") : value);
