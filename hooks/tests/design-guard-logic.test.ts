@@ -274,6 +274,26 @@ describe('readCommand', () => {
     expect([...rows, ...controls].filter((command) => !readCommand(command).writes.some((write) => folded(absolute(write.path, FACTS)) === D))).toEqual([])
   })
 
+  // TRDD-BIZ604LV, found by the coordinator's bash oracle: a $'...' word holds backslash escapes, so \' does not end it.
+  // Read inside a bracket as a plain quote, it opened a second quote that took the rest of the command. Inside double
+  // quotes $' is no such quote, except inside ${...}, where bash's extquote (on by default) makes it one. bash 5.3 ran
+  // every row in a throwaway folder and wrote the file; the controls were seen before the fix too.
+  test('a $-quoted word with an escaped quote inside a bracket ends where bash ends it', () => {
+    const D = '/work/proj/design/tasks/a.md'
+    const rows = [
+      `x=($'a\\'b' c)\necho x > ${D}`,
+      `echo "$(echo $'a\\'b')"\necho x > ${D}`,
+      `echo \${y:-$'a\\'b'}\necho x > ${D}`,
+      `echo "\${y:-$'a\\'b'}"\necho x > ${D}`,
+      `echo "$(echo \${y:-$'a\\'b'})"\necho x > ${D}`,
+      `echo "$( (( $'\\')' )) || true; echo y)"\necho x > ${D}`,
+      `echo "$(declare -A a; a[$'k\\'s']=x; echo y)"\necho x > ${D}`,
+    ]
+    const controls = [`(( $'\\')' )) || true\necho x > ${D}`, `declare -A a\na[$'k\\'s']=x\necho x > ${D}`, `echo $(echo $'a\\'b')\necho x > ${D}`]
+    const twins = [`x=("$'" c)\necho x > ${D}`, `echo $(echo "$'")\necho x > ${D}`, `echo "$(echo "a$'b")"\necho x > ${D}`]
+    expect([...rows, ...controls, ...twins].filter((command) => !readCommand(command).writes.some((write) => folded(absolute(write.path, FACTS)) === D))).toEqual([])
+  })
+
   test('a here-document is still text inside a command substitution and after arithmetic', () => {
     const text = [
       `git commit -m "$(cat <<'EOF'\nfix: $((1<<2)) and touch design/tasks/a.md )\nEOF\n)"`,

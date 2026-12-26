@@ -263,6 +263,23 @@ function escapedEnd(text: string, from: number, quote: string): number {
   return text.length
 }
 
+/** Whether a single quote starts at `at`: '...', or $'...' with `at` on its $. */
+// ubs:ignore -- compares characters of the shell text being parsed; nothing is authenticated.
+const opensSingle = (text: string, at: number): boolean => text[at] === "'" || (text[at] === '$' && text[at + 1] === "'")
+
+/**
+ * Where the single quote that starts at `at` closes; -1 when it never does. TRDD-BIZ604LV: $'...' holds backslash escapes,
+ * so \' does not end it; every scanner that skips quotes asks here, since one that read $'a\'b' as a plain quote opened a
+ * second one at its end and took the rest of the command for quoted text. Inside double quotes $' is no such quote, and
+ * the scanners never ask there: a double quote is skipped whole before.
+ */
+function singleEnd(text: string, at: number): number {
+  // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+  if (text[at] === "'") return text.indexOf("'", at + 1)
+  const end = escapedEnd(text, at + 2, "'")
+  return end < text.length ? end : -1
+}
+
 /**
  * Where the arithmetic opened by (( before `from` ends: the first of its two closing brackets; -1 when its brackets do not
  * close as a pair, which bash reads as a subshell in a substitution ($((a) b) is $( (a) b)). Brackets only count here,
@@ -273,9 +290,12 @@ function arithmeticEnd(text: string, from: number): number {
   for (let at = from; at < text.length; at++) {
     const char = text[at]
     if (char === '\\') at++
-    else if (char === "'" || char === '"' || char === '`') {
-      at = char === "'" ? text.indexOf("'", at + 1) : escapedEnd(text, at + 1, char)
-      if (at < 0 || at >= text.length) return -1
+    else if (opensSingle(text, at)) {
+      at = singleEnd(text, at)
+      if (at < 0) return -1
+    } else if (char === '"' || char === '`') {
+      at = escapedEnd(text, at + 1, char)
+      if (at >= text.length) return -1
     } else if (char === '(') depth++
     else if (char === ')' && --depth === 0) return text[at + 1] === ')' ? at : -1
   }
@@ -315,9 +335,12 @@ function subscriptEnd(text: string, at: number): number | undefined {
   for (let end = name.lastIndex; end < text.length; end++) {
     const char = text[end]
     if (char === '\\') end++
-    else if (char === "'" || char === '"' || char === '`') {
-      end = char === "'" ? text.indexOf("'", end + 1) : escapedEnd(text, end + 1, char)
-      if (end < 0 || end >= text.length) return undefined
+    else if (opensSingle(text, end)) {
+      end = singleEnd(text, end)
+      if (end < 0) return undefined
+    } else if (char === '"' || char === '`') {
+      end = escapedEnd(text, end + 1, char)
+      if (end >= text.length) return undefined
     } else if (char === '[') depth++
     else if (char === ']' && --depth === 0) return text[end + 1] === '=' || text.startsWith('+=', end + 1) ? end : undefined
   }
@@ -332,8 +355,8 @@ function closing(text: string, from: number, open: string, close: string, inside
     // A word starts here: where a comment, an arithmetic command or an assignment with a subscript can begin.
     const starts = at === from || /[\s;&|()]/.test(text[at - 1] ?? '')
     if (char === '\\') at++
-    else if (char === "'") {
-      const end = text.indexOf("'", at + 1)
+    else if (opensSingle(text, at)) {
+      const end = singleEnd(text, at)
       if (end < 0) return text.length
       at = end
     } else if (char === '"') at = quoteEnd(text, at + 1, nest)
