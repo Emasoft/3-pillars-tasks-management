@@ -1401,7 +1401,7 @@ switch (cmd) {
       }
       // When every open holdup is a PROJECT-sibling card, "check for a cycle" is wrong advice:
       // nothing here can move until that board does, so name it (TRDD-HQJDM7TH).
-      const open = cards.filter((c) => c.zone !== 'archived' && !done(c.id))
+      const open = cards.filter((c) => c.zone !== 'archived' && !done(c.id) && !c.parseError)
       const holdups = new Set(open.flatMap(openBlockers))
       // Nothing waits: the TRDDs are closed, or the open ones stand where no work is picked up (a proposal, a review). WHY said
       // apart: advice to look for a cycle sends the reader after one that cannot be there (TRDD-MQP1HTX3).

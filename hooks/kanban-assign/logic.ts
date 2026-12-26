@@ -83,6 +83,25 @@ export function assignmentFor(card: { column: string; taskType?: string }, table
   return row
 }
 
+// TRDD-GI7SA303, step 20 of rules/trdd-design-tasks.md (USER, 2026-12-07): in design and plan an expert agent of the card's
+// domain writes the design or the plan, in design_ai_review another expert, never the author, reviews it; the main agent
+// spawns that agent and decides, and does the work itself only where no such expert exists. WHY the table keeps main on
+// these rows: the main agent is still the one the card is handed to (it spawns, decides, and is the fallback), so the note
+// says what the row cannot. Keyed by column and not by row: the rule is the column's, whatever an edited table says.
+// Step 2 adds the note to the context line that names a card in one of these columns. A Map, so that a column named like
+// an Object.prototype key ("constructor") finds nothing.
+const FALLBACK = 'the main agent spawns it, decides, and is the fallback where no such expert exists.'
+const EXPERT_NOTES: ReadonlyMap<string, string> = new Map([
+  ['design', `An expert agent of the card's domain writes the design; ${FALLBACK}`],
+  ['design_ai_review', `Another expert agent of the card's domain, never the author, reviews the design; ${FALLBACK}`],
+  ['plan', `An expert agent of the card's domain writes the plan; ${FALLBACK}`],
+])
+
+/** The one sentence of the context line for a card in design, design_ai_review or plan; undefined for any other column. */
+export function expertNote(column: string): string | undefined {
+  return EXPERT_NOTES.get(column)
+}
+
 /** One row of `trddgrep next --porcelain` (TRDD-SD945Q0A): six TAB fields, the title last and whole. */
 export type NextRow = { path: string; id: string; column: string; zone: string; unblocks: number; title: string }
 
