@@ -4,7 +4,7 @@ title: make the plugin self-contained - remove all ai-maestro and janitor coupli
 column: todo
 status: tasked
 created: 2026-11-10T22:31:06+0100
-updated: 2026-12-26T23:01:34+0100
+updated: 2026-12-27T00:45:32+0100
 current-owner: user
 created-by: user
 task-type: refactor
@@ -68,3 +68,4 @@ The plugin has zero references to ai-maestro or the janitor in its source, scrip
 - 2026-11-19 — box 6: the viewer is TRDD-LMWUIMEM (column design), minted today; no card held it before (title search). Box 8 DECIDED by the main agent: the MANAGER and CHIEF-OF-STAFF tiers are KEPT, as titles that an identity system vouches for, per the USER's answer of 2026-11-19 on TRDD-BKF4CA49 (do not refuse ai-maestro identities; generalize them into a contract any secure identity system can fulfil). Standalone, with no such system pinned, the USER and the project's own Claude are the only approvers. The rule texts are rewritten to that shape only after the USER approves the BKF4CA49 spec (its phase P6); TRDD-3I95CV38 already removed the ai-maestro spec references from the kanban rule. Listed for the USER.
 - 2026-12-26 — MEASURED: install-rules.mjs, user-design-root.ts and NOTICE hold no word of another plugin; no hook looks for the ai-maestro harness except the path function of plugin-setup, which leaves PATH alone when AIM_AGENT_NAME is set, so that the launcher of that harness goes on answering there (TRDD-20HF9816). src and scripts name ai-maestro or the janitor only in comments that give the source of a rule or an incident, as issue numbers do; these stay, because a comment without its source loses its reason. The realtime kanban page also looks into the janitor data folder for USER cards and does without it when it is absent. LEFT: README lines 60 and 130 named AI Maestro again (sent to the agent that owns the file today); the overlay sentences in the three rules wait for the guarantor contract (TRDD-BKF4CA49); CHANGELOG entries of past releases stay as history; the suite run is due before the next release.
 - 2026-12-26 — CORRECTION: box 4 was ticked and is open again. The setup mod still reads AIM_AGENT_NAME at session start, to leave PATH alone where the launcher of that harness has to answer. Whether this one look is an accepted exception is asked of the USER, who owns this card.
+- 2026-12-27 — README has no name of another plugin any more (fcc11221), searched without regard to case and with a space in the name; the box stays open for the CHANGELOG, whose released entries name both and stay as history until the USER says otherwise.
