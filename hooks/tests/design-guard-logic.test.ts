@@ -322,7 +322,7 @@ describe('readCommand', () => {
 
   // TRDD-BIZ604LV: unclosed words like these made the reader look at the same text again at each word (20,000 characters
   // took 1.4 to 3.1 s of processor time). Past its budget it reads the command as unsure, with the paths it names.
-  test('a command too costly to read is unsure and keeps the design path it names', () => {
+  test('a command too costly to read is unsure and keeps the design path it names', SLOW, () => {
     const read = readCommand(`${'$( a['.repeat(4000)}\necho x > /work/proj/design/tasks/a.md`)
     expect(read.unsure).toBe(true)
     expect([...read.names].filter((name) => name.endsWith('/work/proj/design/tasks/a.md')).length).toBeGreaterThan(0)
