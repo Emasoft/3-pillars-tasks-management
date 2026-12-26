@@ -4,7 +4,7 @@ title: the design guard misses a write that follows shell arithmetic
 column: backburner
 status: tasked
 created: 2026-12-26T11:06:55+0100
-updated: 2026-12-26T14:23:05+0100
+updated: 2026-12-26T14:30:31+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -31,6 +31,7 @@ The reader of shell commands in hooks/design-guard/logic.ts takes an operator in
 ## Notes
 
 - 2026-12-26: read whole by the main agent, and compared with bash: random harmless commands, each followed by one write into a throwaway design folder, run by bash 5.3. Of the writes that bash made, the old guard missed 402 of 1,358, the new one 101 of 8,995. What is left has one cause, a quote with escapes inside a bracket, and is being fixed. The new reader is slower on very long unclosed brackets (0.4 s at 10,000 characters); no command of the comparison took more than 3 ms.
+- 2026-12-26, a correction: the comparison above used bash alone and printed only its shortest misses, so its one cause was not proven. Compared with zsh too, which runs the commands here: of 5,567 writes the old guard missed 1,863 and the new one 448, and it missed 47 of 6,000 texts that the old one saw. The second cause is a single quote inside a double-quoted expansion, which the two shells read differently. The guard has to see the writes of both readings. The release waits for it.
 
 ## Approval log
 
