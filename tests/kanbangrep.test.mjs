@@ -150,6 +150,16 @@ test('the filters and the pattern leave the matching cards, and no match is exit
   assert.deepEqual([none.code, none.out, none.err], [1, '', 'kanbangrep: no TRDD matches\n'])
 })
 
+test('TRDD-OKISKPC7: with --all and no known project the answer says so, and is not a board without a match', () => {
+  fs.rmSync(path.join(HOME, '.claude', '3-pillars', 'corpora.json'))
+  for (const args of [[], ['--column', 'dev'], ['--counts']]) {
+    const none = kanban('--all', ...args)
+    assert.deepEqual([none.code, none.out], [1, ''], args.join(' '))
+    assert.match(none.err, /^kanbangrep: no project is known yet: .+\n$/)
+  }
+  assert.deepEqual(JSON.parse(kanban('--all', '--format', 'json').out).projects, [])
+})
+
 test('a card whose header cannot be read is in every format with the reason, whatever the filter, and the answer is partial', () => {
   const file = card(ALPHA, 'tasks', 'AAAA5555', 'todo', 'broken', 'note: "never closed')
   for (const format of FORMATS) {
