@@ -1,10 +1,10 @@
 ---
 trdd-id: X4DZSZ2E
 title: compare the design guard with zsh forms that bash does not have
-column: dev
-status: tasked
+column: complete
+status: archived
 created: 2026-12-26T15:14:24+0100
-updated: 2026-12-26T15:59:02+0100
+updated: 2026-12-26T16:15:33+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -39,3 +39,4 @@ Left open by TRDD-BIZ604LV: the comparison of the guard with real shells holds n
 
 - 2026-12-26T15:14:24+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-26T15:37:37+0100 — column → dev by main-agent@3-pillars-tasks-management. being built for 0.5.0. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch (--allow-skip).
+- 2026-12-26T16:15:33+0100 — COMPLETE by main-agent@3-pillars-tasks-management. ten zsh seeds of 2,000 and three for both shells miss nothing and lose nothing; committed as 1c9e3700. Skipped testing, ai_review (--allow-skip).
