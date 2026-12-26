@@ -188,6 +188,16 @@ test('a TRDD of another project is judged by its own column, found through the r
   card(A)
   ok('set', A, 'depends-on', `[other:TRDD-${B}, other:TRDD-${C}]`)
   assert.equal(field(A, 'blocked-by'), `[other:TRDD-${C}]`)
+  // TRDD-16S4BFQT: a scratch copy of that project, registered by an older version and named first, does not answer for it.
+  const copy = path.join(T, 'other', 'reports_dev', 'copy', 'design')
+  for (const z of ['tasks', 'archived', 'requirements']) fs.mkdirSync(path.join(copy, z), { recursive: true })
+  fs.writeFileSync(path.join(copy, 'requirements', 'PRRD.md'), '---\nproject-id: other\n---\n\n# PRRD\n')
+  card(C, { column: 'complete', zone: 'archived', dir: copy })
+  fs.mkdirSync(path.join(T, 'other', '.git'))
+  fs.writeFileSync(path.join(T, '.claude', '3-pillars', 'corpora.json'), JSON.stringify({ corpora: { [copy]: { path: copy, scope: 'project', firstSeen: '2026-11-19T00:00:00Z' }, [other]: { path: other, scope: 'project', firstSeen: '2026-12-23T00:00:00Z' } } }))
+  card(A)
+  ok('set', A, 'depends-on', `[other:TRDD-${C}]`)
+  assert.equal(field(A, 'blocked-by'), `[other:TRDD-${C}]`)
 })
 
 test('a project without Git and PRRD is found by its folder name, and still by its old name design', () => {
