@@ -1,0 +1,37 @@
+---
+trdd-id: G2RJZ9T5
+title: a write to one of two cards with the same id goes through without a word
+column: backburner
+status: tasked
+created: 2026-12-27T00:22:08+0100
+updated: 2026-12-27T00:22:08+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: bugfix
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-12-27T00:22:08+0100
+---
+
+# a write to one of two cards with the same id goes through without a word
+
+Found by the review for TRDD-4RA6VW47 on 2026-12-27 and tried again by the main agent with release 0.5.0 in a scratch project. With two files of one id in tasks, set writes the first and says nothing; only the verb archive refuses a duplicate.
+
+## Design
+
+- Every verb that writes refuses when the id has more than one file in the scope, and names the files. Reading goes on and says that there are two. lint already or from now on reports the pair as an error.
+
+## Acceptance
+
+- [ ] set, append, edit, check-box, move, archive and fix refuse and change no file, held by a test over all of them
+- [ ] lint names both files, held by a test
+
+## Approval log
+
+- 2026-12-27T00:22:08+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.

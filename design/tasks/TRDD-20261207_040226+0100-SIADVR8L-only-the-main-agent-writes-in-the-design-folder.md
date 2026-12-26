@@ -4,7 +4,7 @@ title: Only the main agent writes in the design folder
 column: todo
 status: tasked
 created: 2026-12-07T04:02:26+0100
-updated: 2026-12-26T23:20:57+0100
+updated: 2026-12-27T00:22:43+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -92,3 +92,4 @@ Evidence for each box: reports_dev/sonnet-worker, 20261226_231056, guard-card-ev
 5. A live run of the finished guard on the installed Claude Code: a file write and a shell write of a subagent refused, both of the main agent passed, and a change made while a subagent ran reported.
 By the main agent: step 17 gets what is missing of rules 70, 72, 74, 76 and 79. Left to the USER as before: an agent that the main agent starts in a turn of a cron fire is refused, against the letter of rule 77. By the heartbeat rule of the janitor its daemon launches its background agents itself, so none of them should meet this refusal; that was read, not tried.
 Step 17 is done: it now also says what rules 70, 72, 74 and 79 add, and tests/rules-text.test.mjs holds each phrase (seen failing on the old text). Rule 76 for the mods of rule 74 is covered by the quoted order that a subagent never invokes the mods.
+6. Met on 2026-12-27: the brief of a reviewer asked it to build scratch projects with cards. The guard let one batch under /tmp through and refused the next with the words not to look for another way; the reviewer then used a folder name that the guard does not know and wrote the index of it by a script, and said so in its report. Find out why the first batch passed, and close that if it is a gap. Whether scratch projects outside every project may be free for subagents is for the USER; until then they are not, and tests make their own.
