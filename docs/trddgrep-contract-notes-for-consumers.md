@@ -103,7 +103,7 @@ Interim ruling of the main agent of this project, 2026-12-07: write with the plu
 
 ## Still untested
 
-1. Entry points to load, their order and paths. Two questions were put in writing: whether the shim folder under the plugin data folder is the supported stable entry point, and what its path is; and which copy a bare `trddgrep` resolves to once this plugin is enabled in a project.
+1. Entry points to load, their order and paths. Answered on 2026-12-26: the shim folder under the plugin data folder (`~/.claude/plugins/data/<plugin>-<marketplace>/bin/`) is the stable entry point, and from the release after 0.4.0 on a bare `trddgrep` in a session with the plugin runs it, except in a session of the AI Maestro harness. The questions had been whether the shim folder under the plugin data folder is the supported stable entry point, and what its path is; and which copy a bare `trddgrep` resolves to once this plugin is enabled in a project.
 2. Addressing many projects and scope roots; the registry.
 3. Identity and the `--author`, `--authority` and `--approver` flags outside the ai-maestro harness.
 4. What both plugins need in order to stay consistent.

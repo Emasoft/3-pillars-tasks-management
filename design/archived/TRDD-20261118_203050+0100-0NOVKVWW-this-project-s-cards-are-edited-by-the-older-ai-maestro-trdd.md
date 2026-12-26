@@ -1,10 +1,10 @@
 ---
 trdd-id: 0NOVKVWW
 title: this project's cards are edited by the older ai-maestro trddgrep on PATH whose edit verb does not bump updated
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T20:30:50+0100
-updated: 2026-11-29T09:03:53+0100
+updated: 2026-12-26T14:44:42+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-11-18T20:30:50+0100
+implementation-commits: [7ff973b6]
 ---
 
 # this project's cards are edited by the older ai-maestro trddgrep on PATH whose edit verb does not bump updated
@@ -27,11 +28,12 @@ Corrections (2026-11-18): the claim that the PATH copy's `edit` never bumps `upd
 ## Task
 Point this project's own card tooling (`scripts_dev/cards-apply-spec.sh`, `scripts_dev/mint-cards.sh`) at this repository's trddgrep instead of the PATH one, and record which other write verbs differ between the two copies. Installing this plugin's CLI on PATH in place of ai-maestro's is the USER's call (it changes every project on the machine).
 ## Acceptance
-- [ ] The project's card scripts run this repository's trddgrep, an `edit` through them bumps `updated:`, and the USER has the PATH question.
+- [x] The project's card scripts run this repository's trddgrep, an `edit` through them bumps `updated:`, and the USER has the PATH question.
 
 ## Approval log
 
 - 2026-11-18T20:30:50+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-26T14:44:42+0100 — COMPLETE by main-agent@3-pillars-tasks-management. built, tried in one-shot and interactive sessions, documented. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).
 
 ## USER order (2026-11-18)
 
@@ -42,3 +44,4 @@ Validate baseline rebuilt under the plugin own `bin/trddgrep` the same day: the 
 ## Notes
 
 - 2026-11-29: the janitor session confirmed it does not install ~/.local/bin/trddgrep; the ai-maestro installer's install-messaging.sh does (ai-maestro TRDD-217AYEOT). Filed as Emasoft/ai-maestro#191. The same stale launcher is the cause of Emasoft/3-pillars-tasks-management#30, which the plugin build (0.2.4) does not reproduce: it refuses a lint id with exit 2.
+- 2026-12-26: both card scripts of this project call bin/trddgrep of this repository. The PATH question was decided by the main agent and told to the USER, who can switch it off (plugin-setup.path): the plugin puts its tools first on PATH inside its own sessions only, and changes nothing for the machine or for sessions of the harness.

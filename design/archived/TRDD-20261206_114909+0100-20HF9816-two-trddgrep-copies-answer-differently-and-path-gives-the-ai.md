@@ -1,10 +1,10 @@
 ---
 trdd-id: 20HF9816
 title: Two trddgrep copies answer differently and PATH gives the ai-maestro launcher
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-12-06T11:49:09+0100
-updated: 2026-12-26T13:59:41+0100
+updated: 2026-12-26T14:44:42+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -17,6 +17,7 @@ mandated-by: none
 approved: true
 approval-judge: main-agent@3-pillars-tasks-management
 approval-datetime: 2026-12-06T11:49:09+0100
+implementation-commits: [7ff973b6]
 ---
 
 # Two trddgrep copies answer differently and PATH gives the ai-maestro launcher
@@ -26,11 +27,12 @@ Measured 2026-12-06 on a scratch copy of this corpus (601 card files) by a worke
 ## Approval log
 
 - 2026-12-06T11:49:09+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-26T14:44:42+0100 — COMPLETE by main-agent@3-pillars-tasks-management. built, tried in one-shot and interactive sessions, documented. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).
 
 ## Done when
 
-- [ ] it is documented which copy a consumer must run
-- [ ] each measured difference is fixed or documented
+- [x] it is documented which copy a consumer must run
+- [x] each measured difference is fixed or documented
 
 ## Notes
 
@@ -40,3 +42,4 @@ Measured 2026-12-06 on a scratch copy of this corpus (601 card files) by a worke
 - 2026-12-20 main agent: first box done in part. Worker drafted and I corrected docs/claude-rules/pillar-cli-usage.md (section 'Which trddgrep, prrdgrep and specgrep copy to run'): run the plugin copy by absolute path; launcher differences are marked as reported, the author default is the in-repo build not the 0.2.4 tag. Not done: the second box (each measured difference fixed or documented) still has parts that live in the ai-maestro launcher outside this project; whether the three launchers are byte-identical is measured for trddgrep and prrdgrep only. Box 1 stays unticked until I re-read the doc against the card after the commit. Card stays backburner.
 - 2026-12-26: the function path is built (7ff973b6). Tried in two real one-shot sessions of Claude Code 2.1.358 with a scratch copy: a bare trddgrep ran the shim of the plugin, and with AIM_AGENT_NAME set the launcher of the harness still answered. An interactive start, which runs the setup from a timer, is to be tried before issue 53 is answered.
 - 2026-12-26: tried in an interactive session too (Claude Code 2.1.358, on the calm machine): a bare trddgrep ran the shim of the plugin; its folder was the second entry of PATH. The first try that day ended without an answer because the machine was overloaded.
+- 2026-12-26: README.md says which copy to run where, and names the differences; trddgrep env prints binary= and shadowed-by=. Issue 53 is answered after the release.

@@ -56,6 +56,8 @@ Pass `--approver` where the folder name gives no such name. The recorded identit
 authenticate the caller.
 
 Exit codes: 0 ok, 1 no match or findings, 2 could not run, 3 partial answer. Run `<tool> --version` to check which copy runs.
+
+AI Maestro installs tools with the same names in `~/.local/bin`. They are another program: `edit` there may leave `updated:` as it was, `--version` is refused, and `--porcelain` on the board is ignored. In a Claude Code session with this plugin a bare name runs this plugin's tool (see `path` in What a session start installs); in a session of the AI Maestro harness its own launcher answers. Everywhere else, in a terminal, a script or CI, call the plugin's copy by its path, `~/.claude/plugins/data/3-pillars-tasks-management-<marketplace>/bin/trddgrep`. It stays the same after an update. `trddgrep env` prints `binary=`, the copy that runs, and `shadowed-by=` when another one comes first on `PATH`.
 For a program that calls a tool, `--error-class` (or `THREEP_ERROR_CLASS=1`) adds one last line to stderr after a refusal,
 `error-class: <CLASS>`: `USAGE`, `AUTHOR`, `NOT-FOUND`, `RULE`, `STALE`, `FAILED` or `PARTIAL`.
 [The notes for consumers](docs/trddgrep-contract-notes-for-consumers.md#refusals-by-class) say what to do on each.
@@ -125,7 +127,7 @@ The `plugin-setup` mod does this at each session start. In an interactive sessio
 
 - A check of the tool bundles in `bin/lib`, which runs nothing: the plugin ships them built, and users never compile. A bundle that is missing or empty is named, with the way to get it back: uninstall the plugin with `claude plugin uninstall 3-pillars-tasks-management --scope <scope> --keep-data`, then install it again with `claude plugin install 3-pillars-tasks-management --scope <scope>`, in the scope it is installed in (`claude plugin list` shows it). An update brings nothing back at the same version. After a change of `src/`, `/3-pillars-tasks-management:rebuild-binaries` rebuilds them.
 - Shims for `trddgrep`, `prrdgrep`, `specgrep`, `kanbangrep` and `realtime-kanban` in the plugin data folder `bin/`, whose path stays the same after an update.
-- That `bin/` folder at the front of `PATH` for the session (a shell profile may still put folders before it), so that a bare `trddgrep`, `prrdgrep`, `specgrep` or `kanbangrep` in a Bash call runs the tools of this plugin and not another copy on the machine. It does nothing on Windows, when a tool has no shim of this copy there, or in a session of the AI Maestro harness (`AIM_AGENT_NAME` set), whose own launcher keeps answering there.
+- `path`: that `bin/` folder at the front of `PATH` for the session (a shell profile may still put folders before it), so that a bare `trddgrep`, `prrdgrep`, `specgrep` or `kanbangrep` in a Bash call runs the tools of this plugin and not another copy on the machine. It does nothing on Windows, when a tool has no shim of this copy there, or in a session of the AI Maestro harness (`AIM_AGENT_NAME` set), whose own launcher keeps answering there.
 - Three rules in the `rules/` folder of your Claude config dir: `prrd-design-rules.md`, `trdd-design-tasks.md`, `universal-kanban.md`, and the reference files they point at, in the plugin data folder.
 
 ## Uninstall
