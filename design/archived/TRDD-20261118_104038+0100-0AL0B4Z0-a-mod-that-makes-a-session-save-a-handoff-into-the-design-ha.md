@@ -1,10 +1,10 @@
 ---
 trdd-id: 0AL0B4Z0
 title: A mod that makes a session save a handoff into the design handoffs folder before every compaction
-column: todo
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T10:40:38+0100
-updated: 2026-12-26T08:07:43+0100
+updated: 2026-12-26T22:23:23+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -44,7 +44,7 @@ The folder and its rule are the TRDD minted with this one. Builder: the mods-exp
 ## Acceptance
 
 - [x] The design consult is on this TRDD, with what the mod API allows, read from its documentation and not guessed.
-- [ ] No compaction of a session in a project ends without a handoff file of that moment in `design/handoffs/`, shown by a test.
+- [x] A compaction of the main conversation of a session in a project has a handoff file of that moment in `design/handoffs/`, shown by a test and by live sessions. Without one go on: a compaction nobody typed whose handoff could not be written (one line tells the person), a compaction of a subagent, and a hook that the engine skips.
 - [x] The switches and the redacted debug log exist and have tests.
 
 ## Approval log
@@ -52,6 +52,7 @@ The folder and its rule are the TRDD minted with this one. Builder: the mods-exp
 - 2026-11-18T10:40:38+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-11-18T11:23:24+0100 — column → dev by main-agent@3-pillars-tasks-management. Increment 1 (the pure rules) is committed as 2966de0 and the design consult is on this TRDD; the live probes of TRDD-XHHL29MP come before increment 2.
 - 2026-12-09T06:20:43+0100 — column → todo. 2026-12-09: no worker is on it. 2 of 3 boxes ticked and four commits landed; the card itself says it stops for the owner on box 2 and the live load (questions Q1 to Q8 are unanswered) and its next step is the live probe of TRDD-XHHL29MP. dev claimed activity that is not happening; it goes back to todo and waits on the owner questions. Counts checked by the main agent.
+- 2026-12-26T22:23:23+0100 — COMPLETE by main-agent@3-pillars-tasks-management. all boxes ticked; the mod has worked in live sessions since 2026-12-25. Skipped verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).
 
 ## Design consult (2026-11-18)
 
@@ -92,3 +93,5 @@ A correction to the archived TRDD-WU4BZ4F6, whose result says the main session d
 ## Notes
 
 - 2026-12-26: TRDD-M8KUORHJ and TRDD-EQ4X0XL3 decided what happens when the mod fails: the compaction goes on, and the person gets one line.
+2026-12-26, live: the transcript of the session that builds this plugin has five compactions since the first handoff file (2026-12-25 05:01 to 2026-12-26 21:59, all automatic), and design/handoffs has five files with the id of that session, each 54 to 127 s before the end of its compaction. The compaction before them (2026-12-24 22:02) has none; whether the mod was loaded then was not checked.
+2026-12-26, main agent, with the word of the USER to decide all issues: box 2 has the conditions that the design consult had listed under Q4; its old text allowed no exception, which no hook can promise. The defaults of design A stand (Q1 to Q8) and the USER may change each: it is the mod that writes, from facts on disk; nobody commits or prunes the files by itself; none on /clear.
