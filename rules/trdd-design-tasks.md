@@ -32,7 +32,7 @@ or **USER-scoped** — see step 1 for the roots and their git status.
    |---|---|---|
    | `project` (default) | `<project-root>/design/` | tracked + pushed |
    | `local` | `<project-root>/.claude/local/design/` | gitignored, never committed |
-   | `user` | what this plugin's `userDesignRoot` (`src/lib/pillar/user-design-root.ts`) resolves, first match wins: (a) `PILLARS_USER_DESIGN_DIR` when non-empty, even if that directory is absent; (b) `~/.claude/3-pillars/design/`. Other tools (the ai-maestro-janitor detectors, an older trddgrep on PATH) may resolve USER differently until they converge. | host-only, never pushed |
+   | `user` | the first match: (a) `PILLARS_USER_DESIGN_DIR` when non-empty, even if that directory is absent; (b) `~/.claude/3-pillars/design/`. Other tools (the ai-maestro-janitor detectors, an older trddgrep on PATH) may resolve USER differently until they converge. | host-only, never pushed |
    | `user`, of an agent group | `~/.claude/cross-projects-coordination/<GROUP>/design/`, where `<GROUP>` is the name the MANAGER of an AI Maestro server registered. **Only the members of that group read or write it, and only inside the AI Maestro harness.** Outside it there are no groups: never create, open, list or search such a folder, with any tool. The 3-pillars tools refuse it, because nothing can vouch for a member yet. | the group's own repository |
 
    All three share the SAME three lifecycle folders (`proposals/ tasks/ archived/`; no `refused/` folder, refused is a `column:`),
