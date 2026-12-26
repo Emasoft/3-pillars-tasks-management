@@ -15,8 +15,8 @@ const NODE = picked.stdout.trim()
 const BIN = { prrdgrep: path.join(ROOT, 'bin', 'lib', 'prrdgrep.mjs'), specgrep: path.join(ROOT, 'bin', 'lib', 'specgrep.mjs') }
 let T, DD
 
-const GOLDEN_H = '## 🥇 GOLDEN — set by the USER (immutable to any agent)'
-const SILVER_H = '## 🥈 SILVER — revisable without USER approval'
+const GOLDEN_H = "## 🥇 GOLDEN — orders of the USER, changed only on the USER's order"
+const SILVER_H = '## 🥈 SILVER — derived safeguards, revisable without USER approval'
 
 function run(tool, args) {
   return spawnSync(NODE, [BIN[tool], '--design-dir', DD, ...args], {
@@ -58,7 +58,8 @@ test('lint stays clean on a PRRD whose G rules sit under GOLDEN and whose S rule
   assert.equal(prrd('init', '--scope', 'project').status, 0)
   put(read()
     .replace(GOLDEN_H, `${GOLDEN_H}\n\n- **G1.1** — golden one`)
-    .replace(SILVER_H, `${SILVER_H}\n\n- **S2.1** — silver two`))
+    .replace(SILVER_H, `${SILVER_H}\n\n- **S2.1** — silver two`)
+    .replace('highest-rule-number: 0', 'highest-rule-number: 2')) // hand-written rules do not raise it (TRDD-YYIJ5MIF)
   const r = prrd('lint')
   assert.equal(r.status, 0, r.stdout + r.stderr)
 })
@@ -81,4 +82,40 @@ test('a CRLF twin of that spec gets the same status finding as its LF twin, same
   const crlf = lintSpec(SPEC_LF.replace(/\n/g, '\r\n'))
   assert.equal(crlf.status, lf.status, crlf.stdout + crlf.stderr)
   assert.equal(crlf.stdout, lf.stdout)
+})
+
+// TRDD-N5I3BT2M: add placed a rule under any `## ` heading naming GOLDEN or SILVER while lint knew only the two constants.
+test('TRDD-N5I3BT2M: a hand-written tier heading is the section for add and for lint', () => {
+  assert.equal(prrd('init', '--scope', 'project').status, 0)
+  // The silver heading also says "golden": the first of the two words names the tier.
+  put(read().replace(GOLDEN_H, '## Golden rules').replace(SILVER_H, '## Silver rules that support the golden rules'))
+  assert.equal(prrd('add', 'silver', 'one').status, 0)
+  assert.match(read(), /## Silver rules that support the golden rules\n\n- \*\*S1\.1\*\* — one/)
+  assert.equal(prrd('lint').status, 0, prrd('lint').stdout)
+  put(read().replace('## Golden rules', '## Golden rules\n\n- **S2.1** — two'))
+  assert.match(prrd('lint').stdout, /rule S2\.1 carries letter S but sits under the GOLDEN section/)
+})
+
+test('TRDD-N5I3BT2M: a tier heading inside a fenced block is none, for add and for lint', () => {
+  assert.equal(prrd('init', '--scope', 'project').status, 0)
+  put(read().replace(GOLDEN_H, `${GOLDEN_H}\n\n\`\`\`markdown\n${SILVER_H}\n\`\`\``))
+  assert.equal(prrd('add', 'golden', 'one', '--user').status, 0)
+  const after = read()
+  assert.ok(after.indexOf('- **G1.1**') < after.lastIndexOf(SILVER_H), after)
+  const r = prrd('lint')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  // A whole quoted anatomy: its rules belong to the headings quoted with them, not to the section around the fence.
+  put(`${after.replace('highest-rule-number: 1', 'highest-rule-number: 9')}\n\`\`\`markdown\n${GOLDEN_H}\n\n- **G8.1** — quoted\n\n${SILVER_H}\n\n- **S9.1** — quoted\n\`\`\`\n`)
+  assert.equal(prrd('lint').status, 0, prrd('lint').stdout)
+})
+
+// TRDD-IAS6HK53: every PRRD written before the new wording carries these two headings.
+test('TRDD-IAS6HK53: a PRRD with the earlier tier headings is still checked section by section', () => {
+  assert.equal(prrd('init', '--scope', 'project').status, 0)
+  put(read()
+    .replace(GOLDEN_H, '## 🥇 GOLDEN — set by the USER (immutable to any agent)\n\n- **S1.1** — silver one')
+    .replace(SILVER_H, '## 🥈 SILVER — revisable without USER approval\n\n- **G2.1** — golden two'))
+  const r = prrd('lint')
+  assert.match(r.stdout, /rule S1\.1 carries letter S but sits under the GOLDEN section/)
+  assert.match(r.stdout, /rule G2\.1 carries letter G but sits under the SILVER section/)
 })

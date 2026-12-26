@@ -14,30 +14,51 @@ function folder(t) {
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   return dir
 }
-const workflows = (dir, ci, release) => {
-  fs.mkdirSync(path.join(dir, ".github", "workflows"), { recursive: true })
-  for (const [name, text] of [["ci.yml", ci], ["release.yml", release]]) fs.writeFileSync(path.join(dir, ".github", "workflows", name), text)
+/** A repository that pins `named` and has `locked` in its lock file. */
+function pins(dir, named, locked = named) {
+  const at = path.join(dir, ".github", "claude-code")
+  fs.mkdirSync(at, { recursive: true })
+  fs.writeFileSync(path.join(at, "package.json"), JSON.stringify({ dependencies: { "@anthropic-ai/claude-code": named } }))
+  fs.writeFileSync(path.join(at, "package-lock.json"), JSON.stringify({ packages: { "node_modules/@anthropic-ai/claude-code": { version: locked } } }))
   return dir
 }
-const install = (version) => `      - run: npm install -g @anthropic-ai/claude-code@${version}\n`
 
-test("both workflows of this repository install one exact version", () => {
+test("this repository pins one exact version, with a checksum for each of its packages", () => {
   assert.match(pinnedVersion(ROOT), /^\d+\.\d+\.\d+$/)
+  const { packages } = JSON.parse(fs.readFileSync(path.join(ROOT, ".github", "claude-code", "package-lock.json"), "utf8"))
+  const locked = Object.entries(packages).filter(([name]) => name !== "")
+  assert.ok(locked.length > 1)
+  for (const [name, { integrity, resolved }] of locked) {
+    assert.match(integrity ?? "", /^sha512-/, name)
+    assert.match(resolved, /^https:\/\/registry\.npmjs\.org\//, name)
+  }
 })
 
-test("different versions, a tag instead of a version, and a comment alone are refused", (t) => {
-  assert.equal(pinnedVersion(workflows(folder(t), install("1.2.3"), install("1.2.3"))), "1.2.3")
-  assert.throws(() => pinnedVersion(workflows(folder(t), install("1.2.3"), install("1.2.4"))), /different versions.*1\.2\.3, 1\.2\.4/)
-  assert.throws(() => pinnedVersion(workflows(folder(t), install("1.2.3"), install("latest"))), /release\.yml installs no exact version/)
-  assert.throws(() => pinnedVersion(workflows(folder(t), `# ${install("1.2.3")}`, install("1.2.3"))), /ci\.yml installs no exact version/)
+test("both workflows install that one, and no Claude Code of their own", () => {
+  for (const name of ["ci.yml", "release.yml"]) {
+    const text = fs.readFileSync(path.join(ROOT, ".github", "workflows", name), "utf8")
+    assert.match(text, /^ +run: node scripts\/pinned-claude\.mjs >> "\$GITHUB_PATH"$/m, name)
+    assert.doesNotMatch(text, /@anthropic-ai\/claude-code/, name)
+  }
 })
 
-test("a version that was fetched before is used without npm, and a command that does not run has no version", { skip: process.platform === "win32" }, (t) => {
+test("a tag, a range, and a lock file that holds another version are refused", (t) => {
+  assert.equal(pinnedVersion(pins(folder(t), "1.2.3")), "1.2.3")
+  assert.throws(() => pinnedVersion(pins(folder(t), "latest")), /names no exact version of Claude Code, but latest/)
+  assert.throws(() => pinnedVersion(pins(folder(t), "^1.2.3")), /names no exact version/)
+  assert.throws(() => pinnedVersion(pins(folder(t), "1.2.4", "1.2.3")), /holds Claude Code 1\.2\.3, and package\.json 1\.2\.4/)
+})
+
+test("a version that was fetched before is used without npm, a package that does not run here is passed over", { skip: process.platform === "win32" }, (t) => {
   const cache = folder(t)
-  const dir = path.join(cache, "1.2.3", "node_modules", "@anthropic-ai", "claude-code-any-system")
-  fs.mkdirSync(dir, { recursive: true })
-  const program = path.join(dir, "claude")
-  fs.writeFileSync(program, "#!/bin/sh\necho '1.2.3 (Claude Code)'\n", { mode: 0o755 })
-  assert.equal(claudeOf("1.2.3", cache), program)
+  const put = (system, text) => {
+    const file = path.join(cache, "1.2.3", "node_modules", "@anthropic-ai", `claude-code-${system}`, "claude")
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, text, { mode: 0o755 })
+    return file
+  }
+  put("a-system", "#!/bin/sh\nexit 1\n")
+  const program = put("this-system", "#!/bin/sh\necho '1.2.3 (Claude Code)'\n")
+  assert.equal(claudeOf(pins(folder(t), "1.2.3"), cache), program)
   assert.equal(versionOf(path.join(cache, "nothing")), null)
 })

@@ -18,6 +18,7 @@ import {
   isoLocal,
   parentPath,
   parseSwitch,
+  projectBase,
   preview,
   pushRecent,
   redact,
@@ -27,6 +28,8 @@ import {
   rowIsSaveable,
   shouldRecord,
   storedText,
+  type DraftsFolderFacts,
+  type ProjectBase,
 } from '../requirements-drafts/logic'
 
 const typed = { raisedBy: 'engine', originKind: 'composer', hasCommand: false, isMeta: false, text: 'the list must sort by date' }
@@ -899,6 +902,31 @@ describe('drafts folder', () => {
     expect(firstSaveKey(digest)).toBe('requirements-drafts.first-save-told.0123456789abcdef')
     expect(firstSaveKey('f'.repeat(64))).toBe(`requirements-drafts.first-save-told.${'f'.repeat(16)}`)
     expect(firstSaveKey(digest)).toMatch(/^requirements-drafts\.first-save-told\.[0-9a-f]{16}$/)
+  })
+  // TRDD-QSX4Y1PJ: the one project rule that the drafts folder and the handoffs folder (hooks/handoffs/logic.ts) both
+  // call. The table is the one that held the two copies together before; each answer is written out.
+  test('the project rule names the base, or the case of no project, for both mods', () => {
+    const cases: [DraftsFolderFacts, ProjectBase][] = [
+      [{ root: '/work/proj/sub', realRoot: '/work/proj/sub', repoRoot: '/work/proj', realRepoRoot: '/work/proj', realHome }, { base: '/work/proj', realBase: '/work/proj' }],
+      [{ root: '/work/proj-wt', realRoot: '/work/proj-wt', repoRoot: '/work/proj', realRepoRoot: '/work/proj', realHome }, { base: '/work/proj', realBase: '/work/proj' }],
+      [{ root: '/home/me/notes', realRoot: '/home/me/notes', repoRoot: '/home/me', realRepoRoot: '/home/me', realHome }, { base: '/home/me/notes', realBase: '/home/me/notes' }],
+      [{ root: '/home/me/notes', realRoot: '/home/me/notes', repoRoot: '/links/home', realRepoRoot: '/home/me', realHome }, { base: '/home/me/notes', realBase: '/home/me/notes' }],
+      [{ root: '/work/loose', realRoot: '/work/loose', realHome, ...noRepo }, { base: '/work/loose', realBase: '/work/loose' }],
+      [{ root: '/home/me', realRoot: '/home/me', realHome, ...noRepo }, { none: 'home' }],
+      [{ root: '/links/home', realRoot: '/home/me', realHome, ...noRepo }, { none: 'home' }],
+      [{ root: '/home/me', realRoot: '/home/me', repoRoot: '/home/me', realRepoRoot: '/home/me', realHome }, { none: 'home' }],
+      [{ root: '/home/me', realRoot: '/vol/projects/me', realHome: '/vol/users/me', ...noRepo }, { base: '/home/me', realBase: '/vol/projects/me' }],
+      [{ root: '/', realRoot: '/', realHome, ...noRepo }, { none: 'top' }],
+      [{ root: '/srv/app', realRoot: '/srv/app', repoRoot: '/', realRepoRoot: '/', realHome }, { none: 'top' }],
+      [{ root: '/mnt/all', realRoot: '/', realHome, ...noRepo }, { none: 'top' }],
+      [{ root: 'proj', realRoot: '/work/proj', realHome, ...noRepo }, { none: 'top' }],
+      [{ root: '', realRoot: '', realHome, ...noRepo }, { none: 'empty' }],
+      [{ root: 'C:\\', realRoot: 'C:\\', realHome: 'C:\\Users\\username', ...noRepo }, { none: 'top' }],
+      [{ root: 'C:', realRoot: 'C:\\work', realHome: 'C:\\Users\\username', ...noRepo }, { none: 'top' }],
+      [{ root: 'C:\\work\\proj', realRoot: 'C:\\work\\proj', realHome: 'C:\\Users\\username', ...noRepo }, { base: 'C:\\work\\proj', realBase: 'C:\\work\\proj' }],
+      [{ root: '/work/proj/', realRoot: '/work/proj', realHome, ...noRepo }, { base: '/work/proj/', realBase: '/work/proj' }],
+    ]
+    for (const [facts, answer] of cases) expect(projectBase(facts)).toEqual(answer)
   })
 })
 describe('renderDraft', () => {

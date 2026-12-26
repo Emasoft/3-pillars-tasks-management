@@ -134,6 +134,12 @@ export function haloAt(age) {
   return { strength, hue: Math.round(between(310, 195, strength)), period: Math.round(between(6000, 2600, strength)), low: between(0.85, 0.35, strength) }
 }
 
+/** `calm`, and also true while the address ends in #still. A page has one address, so only `calm` can change. */
+export const steadyOf = (calm, address) => ({
+  get matches() { return calm.matches || address.hash === '#still' },
+  addEventListener: (type, listener) => calm.addEventListener(type, listener),
+})
+
 // ---- words ----
 
 export const words = (text) => text.match(/\s+|\S+/g) ?? []

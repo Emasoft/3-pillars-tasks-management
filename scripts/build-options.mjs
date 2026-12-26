@@ -58,7 +58,7 @@ const noJsYamlJsTypes = {
   },
 }
 
-export const tools = ['trddgrep', 'prrdgrep', 'specgrep']
+export const tools = ['trddgrep', 'prrdgrep', 'specgrep', 'kanbangrep']
 // Where the bundles live (TRDD-P0F9IGRW): bin/lib/<tool>.mjs, tracked and shipped as the plugin's prebuilt tools, exec'd by the
 // bin/<tool> launchers. A subfolder, not bin/ itself: the plugin-setup mod writes a <DATA>/bin shim for every executable
 // FILE in bin/ (shimTools of hooks/plugin-setup/logic.ts), and a bundle there would get a shim of its own. Named here

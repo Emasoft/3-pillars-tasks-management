@@ -1,8 +1,10 @@
 // Wiring tests of the requirements-drafts mod through the kit: rows, commands, picker, redaction, refusals.
 // Every row test draws on both surfaces at a narrow and a wide width with the same assertions.
+import type { EngineInterface } from 'claude-code'
 import { describe, expect, mock, test } from 'claude-code/testing'
 
 import { MAX_TEXT_BYTES, draftId } from '../requirements-drafts/logic'
+import { afterWrite } from '../requirements-drafts/register'
 import { engineAnswers } from './engine-answers'
 import { seedMasters } from './masters'
 import { SLOW } from './slow'
@@ -793,6 +795,23 @@ describe('the first-save notice', () => {
     const line = world.logs.find((l) => l.startsWith('requirements-drafts: the first-save mark of this project could not be written'))
     expect(line).toBeDefined()
     expect(line).toContain('the store is full')
+  })
+
+  // TRDD-C6XH2LBF: the kit drops a refused toast or log line and never throws it into the mod, so this row calls the
+  // step after the write with an engine of its own whose toast and log throw, as a real engine might. Without the guard
+  // the throw reaches trySave, which toasts "Not saved" for a draft already on disk.
+  test('a toast, a notice or a log line that throws after the write cannot turn a saved draft into "Not saved"', async () => {
+    const refuse = (what: string) => () => {
+      throw new Error(`${what} refused`)
+    }
+    const thrower = { ui: { toast: refuse('the toast'), log: refuse('the log line') } } as unknown as EngineInterface
+    let told = false
+    await afterWrite(thrower, '20261023_180109+0200-abcdef012345', 'Saved requirement draft 20261023_180109+0200-abcdef012345', async () => {
+      told = true
+      throw new Error('the notice failed')
+    })
+    // The notice still ran after the toast threw: each step is guarded on its own.
+    expect(told).toBe(true)
   })
 
   test('a first-save value written outside the plugin (unsigned) does not count: the person is told again', SLOW, async ($, on) => {

@@ -1,9 +1,11 @@
 # 3-pillars-tasks-management
 
-A Claude Code plugin: TRDD cards, the PRRD and specs, the CLIs `trddgrep`, `prrdgrep` and `specgrep`, and mods in `hooks/`. The README says what each part does. The cards of this project are in `design/`; read and change them only with the CLIs in `bin/`.
+A Claude Code plugin: TRDD cards, the PRRD and specs, the CLIs `trddgrep`, `prrdgrep`, `specgrep` and `kanbangrep` (which only reads: the TRDDs are the kanban), and mods in `hooks/`. The README says what each part does. The cards of this project are in `design/`; read and change them only with the CLIs in `bin/`.
 
+- `npm ci --ignore-scripts` installs what the build, the tests and the lint need. No install script of a package runs, here or on GitHub: esbuild is the only package with one, and it finds its program without it.
 - `bin/lib/*.mjs` is built from `src/`: run `npm run build` after a change there and commit both.
-- `node --test tests/<file>.test.mjs` runs one test file. `npm run test:hooks` runs the tests of the mods.
+- `docs/worker-common-rules.md` holds the rules for every worker; rules 4 to 6 (reading, searching, editing) bind the main session too. Read it before the first edit and name it in every brief.
+- `node --test tests/<file>.test.mjs` runs one test file. `npm run test:hooks` runs the tests of the mods, and `npm run test:hooks -- hooks/tests/<file>.test.ts` one file of them.
 
 ## Realtime kanban page
 
@@ -16,6 +18,7 @@ How it works:
 3. It finds the sessions in `<config dir>/sessions/` of these folders (`sessions.mjs`). The mod `hooks/kanban-live` also reports its own session, and takes it off the page when its switch is off. Never read the `.key` files in that folder: they are secrets.
 4. `projects.mjs` reads and watches the card folders of each project (project, LOCAL and Global) and its Git remote. Whether a header is damaged is judged by trddgrep's own reader (`bin/lib/card-graph.mjs`), never by a rule of the page. A file that a folder watch names is read alone, at once; changes that follow within a second share a scan each 0.3 s. macOS loses watch events on a busy machine, so the time of each folder is also looked at every 2 s, and a folder whose time changed is read whole; a full scan every 20 s catches a file that was changed in place.
 5. The page gets the cards as events from `/events`, and the full text of one card from `/card`.
+6. A program that shows the page itself, such as the button in Herdr (TRDD-DNFV62OL, `mods/kanban-view` of the repository emasoft-herdr-setup), calls `bin/realtime-kanban --json`: one line of JSON with a state (`yours` with an address and an id, `open`, `coming`, `failed`), and no browser. `--stop --json --id <id>` ends the helper once that page is closed, never under an open page. With `#still` at the end of the address the halos do not pulse. These answers are a contract with another repository: add to them, change none.
 
 The page is in `scripts/realtime-kanban/web/`: `app.js` (board, motion, selection), `logic.js` (rules without a browser), `halo.js` (how long ago a card changed), `viewer.js` and `markdown.js` (the open card), `glow.js` (what is new in the open card), `tips.js` (tooltips) and `app.css`.
 

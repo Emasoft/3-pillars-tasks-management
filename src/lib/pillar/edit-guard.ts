@@ -31,16 +31,16 @@ import path from 'path'
 import type { PillarKind } from './kinds'
 import { walkDocuments, walkRecords, type PillarRecord } from './store'
 import { NPT_GATED_COLUMNS, addsUnsafeText, isPipelineStateValue } from '../trdd-vocabulary'
-import { PRRD_TIER_HEADING, TRDD_ZONES, type TrddZone } from './kinds'
+import { prrdTierOfHeading, TRDD_ZONES, type TrddZone } from './kinds'
 import { blockedByWriteRefusal, dependsOnEditRefusal } from '../trdd-dependencies'
 import { unknownFieldRefusal, unknownFields } from '../trdd-fields'
-import { sectionFenceMask } from './fence-mask'
+import { fencedLineMask, sectionFenceMask } from './fence-mask'
 import { toolCommand } from './self-name'
 import { archivedCorrectionVerdict, archivedEditRefusal, bareValue, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, repairableHeaderEnd, validateTrddCandidate } from './trdd-candidate'
 import { mendHeader, parseFrontmatter, titleSurvivesHeader } from '../gray-matter-nocache'
 import { updatedValueRefusal } from '../trdd-edit-guard'
-import { metaViolations, stampViolations, stripMeta } from './prrd-meta'
-import { NumberRecordError, readNumberRecord } from './prrd-number-record'
+import { futureCreatedViolation, metaViolations, stampViolations, stripMeta } from './prrd-meta'
+import { highestDeclaredNumber, NumberRecordError, readNumberRecord } from './prrd-number-record'
 import { fieldDiffers, headerFields, headerWriteRefusal, respelledKeyLine } from './trdd-header-guard'
 
 /** What `replaceAtLines` and `insertLines` hand the veto: the aligned line views, then the whole document before and after. */
@@ -53,9 +53,11 @@ type WholeDoc = { prevText: string; nextText: string }
 
 /** A refused pillar edit — the CLIs print it as `BLOCKED <tool>: …` and exit 2. */
 export class GuardedEditError extends Error {
-  constructor(message: string) {
+  readonly errorClass: 'RULE' | 'STALE'
+  constructor(message: string, errorClass: 'RULE' | 'STALE' = 'RULE') {
     super(message)
     this.name = 'GuardedEditError'
+    this.errorClass = errorClass
   }
 }
 
@@ -346,7 +348,7 @@ export function pillarPreWriteCheck(
               violations.push(
                 `line ${lineNo}: clause ids are stable (${prevId} -> ${nextId}) — a rename dangles every ` +
                   `citation of ${prevId}. Do renames as a deliberate corpus-wide change verified by ` +
-                  `\`yarn pillars:lint\`, not a line edit.`,
+                  `\`specgrep lint\`, not a line edit.`,
               )
             }
           }
@@ -759,23 +761,28 @@ export function lintPillarLines(
 
   if (kind.name === 'prrd') {
     // WHY (TRDD-VPOJB06N): a rule letter must match the tier section it sits in. promote and demote move the line, but a letter
-    // flipped by hand left a G rule under SILVER and lint said clean. The section is the last tier heading above the line, matched
-    // against the two constants with one trailing carriage return ignored (CRLF). Any other `## ` heading leaves no tier.
+    // flipped by hand left a G rule under SILVER and lint said clean. The section is the last tier heading above the line, by
+    // the test `add` uses (prrdTierOfHeading, fenced lines skipped, TRDD-N5I3BT2M). Any other `## ` heading leaves no tier.
+    // WHY `quoted`: a rule inside a fenced example belongs to the heading quoted with it, so a whole quoted anatomy is no finding.
     let section: 'golden' | 'silver' | null = null
+    let quoted: 'golden' | 'silver' | null | undefined
+    const fenced = fencedLineMask(lines)
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i]
+      if (!fenced[i]) quoted = undefined
       if (/^##\s/.test(line)) {
-        const bare = line.replace(/\r$/, '')
-        section = bare === PRRD_TIER_HEADING.golden ? 'golden' : bare === PRRD_TIER_HEADING.silver ? 'silver' : null
+        if (fenced[i]) quoted = prrdTierOfHeading(line)
+        else section = prrdTierOfHeading(line)
       }
+      const tier = quoted === undefined ? section : quoted
       const id = declIdAt(line)
       if (id) {
         // TRDD-4JWNJQEE: the same block checks the gate runs on a changed line, here for every declaration line,
         // so a block written by hand (not through `edit`) is judged too and lint cannot disagree with the gate.
         for (const v of metaViolations(line)) at(i + 1, v)
-        const expected = section === 'golden' ? 'G' : section === 'silver' ? 'S' : null
+        const expected = tier === 'golden' ? 'G' : tier === 'silver' ? 'S' : null
         if (expected !== null && id[0] !== expected) {
-          at(i + 1, `rule ${id} carries letter ${id[0]} but sits under the ${section === 'golden' ? 'GOLDEN' : 'SILVER'} section — a letter must match its section: move the line into its section, or flip the letter with promote or demote`)
+          at(i + 1, `rule ${id} carries letter ${id[0]} but sits under the ${tier === 'golden' ? 'GOLDEN' : 'SILVER'} section — a letter must match its section: move the line into its section, or flip the letter with promote or demote`)
         }
       } else if (PRRD_NEAR_MISS_STATIC_RE.test(line)) {
         at(i + 1, `malformed rule declaration — a digit-bearing bold bullet that does not parse as \`- **[GS]<n>.<v>** — …\``)
@@ -841,6 +848,36 @@ export interface PillarLintResult {
 }
 
 /**
+ * The findings of a PRRD that only the lint verb reports: a `created` later than the clock (TRDD-4V38JD1B) and a
+ * `highest-rule-number` below the highest declared number (TRDD-YYIJ5MIF). The record keeps the highest number ever declared,
+ * so that a deleted number is never reused, and a rule written by hand does not raise it. A record that cannot be read is a
+ * finding too, not a crash of lint.
+ * WHY not in lintPillarLines: the TRDD validation refuses a PRRD with any finding of that one as malformed, and neither of
+ * these makes a rule or its tier unreadable; one of them also changes with the clock on the same bytes.
+ */
+function lintPrrdUpkeep(kind: PillarKind, lines: readonly string[], filePath: string): PillarLintFinding[] {
+  if (kind.name !== 'prrd' || kind.source.mode !== 'per-line') return []
+  const { declarationRe, idFromMatch } = kind.source
+  const findings: PillarLintFinding[] = []
+  const at = (line: number, message: string) => findings.push({ filePath, line, message })
+  lines.forEach((line, i) => {
+    const early = declarationRe.test(line) ? futureCreatedViolation(line) : null
+    if (early !== null) at(i + 1, early)
+  })
+  try {
+    const record = readNumberRecord(lines)
+    const highest = highestDeclaredNumber(lines, declarationRe, idFromMatch)
+    if (record && record.value < highest) {
+      at(record.index + 1, `highest-rule-number is ${record.value}, below the highest declared rule number ${highest} — raise it with \`${toolCommand('prrdgrep')} init --upgrade\``)
+    }
+  } catch (err) {
+    if (!(err instanceof NumberRecordError)) throw err
+    at(1, err.message)
+  }
+  return findings
+}
+
+/**
  * Lint the whole corpus of one per-line pillar. The CLI's `lint`/`validate` verb is
  * a thin printer over this. Non-vacuity is the CALLER's contract to enforce
  * (`documents === 0` must exit 2, never read as clean) — the count is returned so
@@ -858,7 +895,8 @@ export function lintPillarCorpus(root: string, kind: PillarKind): PillarLintResu
     // Raw lines, not the parsed body: the guard judges raw lines too, and the
     // status: check needs real file line numbers inside the frontmatter block.
     const raw = fs.readFileSync(doc.filePath, 'utf-8')
-    findings.push(...lintPillarLines(kind, raw.split('\n'), { filePath: doc.filePath, corpusRecords }))
+    const lines = raw.split('\n')
+    findings.push(...lintPillarLines(kind, lines, { filePath: doc.filePath, corpusRecords }), ...lintPrrdUpkeep(kind, lines, doc.filePath))
   }
   return { documents, records: corpusRecords.length, findings }
 }

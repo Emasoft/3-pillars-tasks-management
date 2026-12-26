@@ -4,7 +4,7 @@
  * Apart from ./trdd-dependencies because it reads files. The store imports it at call time, since it imports the store.
  */
 import fs from 'fs'
-import { registryPath, type RegistryEntry } from './pillar/registry'
+import { inScratchDevFolder, registryPath, type RegistryEntry } from './pillar/registry'
 import { corpusProjectNames } from './pillar/prrd-init'
 import { findTrdd, findTrddAcrossRoots } from './trdd-store'
 import { resolveTrddColumn } from './trdd-graph'
@@ -18,7 +18,8 @@ function projectNamesOf(designDir: string): string[] {
   return 'id' in own ? [own.id] : corpusProjectNames(designDir)
 }
 
-/** The design folders of the project named `project`, from the list of corpora the tools have opened. An unreadable list names none. */
+/** The design folders of the project named `project`, from the list of corpora the tools have opened. An unreadable list names none.
+ *  A scratch copy of a project answers to its name and holds old columns, so it is left out (TRDD-16S4BFQT). */
 function designDirsOf(project: string): string[] {
   let corpora: Record<string, RegistryEntry>
   try {
@@ -28,7 +29,7 @@ function designDirsOf(project: string): string[] {
     return []
   }
   return Object.values(corpora)
-    .filter((c) => c.scope === 'project' && fs.existsSync(c.path) && projectNamesOf(c.path).includes(project))
+    .filter((c) => c.scope === 'project' && !inScratchDevFolder(c.path) && fs.existsSync(c.path) && projectNamesOf(c.path).includes(project))
     .map((c) => c.path)
 }
 

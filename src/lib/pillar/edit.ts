@@ -37,6 +37,7 @@ import { readFile, rename, unlink, stat, open } from 'fs/promises'
 import { basename, join } from 'path'
 import { withJsonLock, type JsonLockOpts } from '../json-io'
 import type { PillarKind, PillarName } from './kinds'
+import { classedError } from './finish'
 
 /**
  * The exclusion key for one document — **derived from its IDENTITY, never its
@@ -153,6 +154,7 @@ export interface LineEdit {
  * their tests gate on it, so it is not decoration.
  */
 export class StaleDocumentError extends Error {
+  readonly errorClass = 'STALE'
   constructor(
     public readonly path: string,
     public readonly line: number,
@@ -273,13 +275,13 @@ export async function replaceAtLines(
   // know the corpus root, not because path-keying is equivalent.
   const lockKey = opts.lockKey ?? filePath
   if (edits.length === 0) {
-    throw new Error('replaceAtLines: refusing an empty edit batch — a no-op write is a caller bug')
+    throw classedError('USAGE', 'replaceAtLines: refusing an empty edit batch — a no-op write is a caller bug')
   }
 
   const seen = new Set<number>()
   for (const e of edits) {
     if (!Number.isInteger(e.line) || e.line < 1) {
-      throw new Error(`replaceAtLines: line must be a positive integer, got ${e.line}`)
+      throw classedError('USAGE', `replaceAtLines: line must be a positive integer, got ${e.line}`)
     }
     // An EMPTY `expect` is not a degenerate case, it is the whole guard defeated.
     // The primitive is "AT LINE N REPLACE X WITH Y, and if X is not at line N the file
@@ -301,21 +303,24 @@ export async function replaceAtLines(
     // than silently accepting a comparand that matches everything.
     if (e.expectBlank) {
       if (e.expect !== '') {
-        throw new Error(
+        throw classedError(
+          'USAGE',
           `replaceAtLines: edit at line ${e.line} carries BOTH an expected text and the blank ` +
             'comparand. A blank line has no content to match, so the two are mutually ' +
             'exclusive — name one, not both.',
         )
       }
       if (e.replace !== '') {
-        throw new Error(
+        throw classedError(
+          'USAGE',
           `replaceAtLines: the blank comparand at line ${e.line} only DELETES a line; it cannot ` +
             'replace it. A blank comparand with a replacement would write a line the caller ' +
             'never read. To REPLACE a line, read it and pass its text as --expect.',
         )
       }
     } else if (e.expect === '') {
-      throw new Error(
+      throw classedError(
+        'USAGE',
         `replaceAtLines: the expected text at line ${e.line} is empty. An empty X matches every ` +
           'line, so the staleness check could never block and the replacement would be blindly ' +
           'prepended to whatever that line now holds. Pass the text you actually read.',
@@ -328,14 +333,16 @@ export async function replaceAtLines(
     // -expect-blank case is excluded because there `expect === replace === ''` is the
     // LEGAL line deletion, already checked above.
     if (!e.expectBlank && e.expect === e.replace) {
-      throw new Error(
+      throw classedError(
+        'USAGE',
         `replaceAtLines: the edit at line ${e.line} would change nothing: --expect and --replace ` +
           'are identical, so the line would be rewritten with its own bytes. The write is refused ' +
           'rather than reported as a successful edit. Pass the text you want the line to become.',
       )
     }
     if (seen.has(e.line)) {
-      throw new Error(
+      throw classedError(
+        'USAGE',
         `replaceAtLines: two edits target line ${e.line}. Their combined result would depend on ` +
           'application order, which breaks determinism — issue them as separate, re-read batches.',
       )

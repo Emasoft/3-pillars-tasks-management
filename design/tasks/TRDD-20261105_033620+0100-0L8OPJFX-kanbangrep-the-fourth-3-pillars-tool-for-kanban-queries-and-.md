@@ -4,7 +4,7 @@ title: kanbangrep the fourth 3-pillars tool for kanban queries and a live kanban
 column: backburner
 status: tasked
 created: 2026-11-05T03:36:20+0100
-updated: 2026-12-20T16:32:57+0100
+updated: 2026-12-26T14:44:12+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -37,8 +37,13 @@ The user-wide rule governance-trdd-kanban.md says "No kanban CLI, board=trddgrep
 
 ## Done when
 
-- [ ] gates A and B of plan rev 3 (design/specs/proposals/20261105_033624+0100-kanbangrep-plan-rev3.md) pass
-- [ ] plan card K132 (release inputs staged) is complete
+- [x] ~~gates A and B of plan rev 3 (design/specs/proposals/20261105_033624+0100-kanbangrep-plan-rev3.md) pass~~ the gates measured the Rust crate and its watcher, which are not built (Design of 2026-12-25)
+- [x] ~~plan card K132 (release inputs staged) is complete~~ there are no binaries to stage
+- [x] kanbangrep prints the cards of one project and of all known projects in each of the seven formats; json, ndjson, xml and tsv are read back by a parser in a test and hold the same cards as trddgrep --porcelain
+- [x] a test shows that a call writes nothing: neither in the projects nor in the home folder
+- [x] a card that cannot be read is in every format with its reason, and the exit code is 3
+- [x] all projects of this machine are exported in under 3 s of processor time, measured and noted here
+- [ ] the launcher, the shim, the README and the help name the tool, and a release holds it
 
 ## Decisions (2026-11-05)
 
@@ -67,3 +72,17 @@ Rulings of the main session, reversible, the owner may change them. (1) ORDER: P
 
 - 2026-12-09 main agent, board count: 145 cards labelled kanbangrep sit in todo (and so in next) while this parent card is in backburner. They are the Rust crate plan, not ready work: a crate of eight targets with benchmarks, fuzzing and a parity suite. I have not moved them: whether the crate goes ahead is the owner's call. Until then they inflate the ready queue (next lists 177). Options for the owner: (1) approve the crate and a worker plan; (2) have the cards moved to backburner with this parent, one decision recorded here.
 - 2026-12-20 the Rust scaffold moved from native/kanbangrep to the gitignored native_dev/kanbangrep (TRDD-YL2G5YCT): the strict validator refuses compile source in a plugin tree and no binary is built yet. The source stays in git history (last tracked at the commit before this note) and on disk; work on kanbangrep resumes in native_dev, and shipping it needs a separate source repository plus a built binary in bin/, which this card must decide before any release.
+- 2026-12-26: 5,644 cards of 7 projects exported in 1.0 to 1.2 s of processor time, three runs, no file twice. The boxes about the formats, the writes and the unreadable card are held by tests/kanbangrep.test.mjs.
+
+## Order of the USER, 2026-12-25
+
+- Verbatim: "kanbangrep is a nice idea, but you must not forget the fundamental principle of the 3-pillars system: the kanban IS the TRDDs, and the TRDDs are the kanban. everything else is a temporary representation. the ground truth of the kanban are the TRDDs. those are the blood cells of the 3 pillars system. this is why i usually considered the fourth tool not very important. it is just an aggregator, something to query all TRDDs at once, and extracting the kanban as json, xml, html, or any other useful format. but there is no information that is not contained in the TRDDs files."
+
+## Design
+
+- 2026-12-25, main agent, after the order of the USER above and with the USER's word of the same day to decide all issues on verified facts. It replaces the plan rev 3 and the decisions about the crate.
+- The TRDD files are the kanban. kanbangrep keeps nothing: no cache, no index of its own, no watcher and no state. Each call reads the files, writes the answer to stdout and ends. What it prints is a picture of that moment and says when it was taken.
+- It is written in TypeScript on the reader that trddgrep and the kanban page use (src/lib/pillar/card-graph.ts), so the three can never read a card differently. It has no command that writes.
+- Why not Rust, which the USER had asked for so that all projects can be scanned in real time: measured on 2026-12-25 at a load of about 190, a column query over the 772 cards of this project takes 0.34 s of processor time when every file is read (start of Node included), the 15 projects of this machine hold 4,768 cards, and the kanban page shows a changed file among 5,700 cards after about 0.1 s. A binary for eight platforms would save a fraction of a second.
+- What it does: the cards of one project (--design-dir), or of all projects that the tools know (--all, the user registry), narrowed by --column, --zone, --project and --assignee; as text, json, ndjson, xml, html, md or tsv (--format), or counted (--counts). Each card with its project, scope, zone, id, column, title, dates, type, owner, and what it depends on. A card that cannot be read is in the output with the reason, and the exit code is 3.
+- The html is one page without script that shows the columns as the kanban page does, for a mail or a report. The live view stays the kanban page.

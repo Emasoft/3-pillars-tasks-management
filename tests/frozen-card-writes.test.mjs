@@ -17,8 +17,8 @@ const picked = spawnSync("bash", ["-c", `. "${ROOT}/scripts/find-node.sh"; pick_
 const NODE = picked.stdout.trim()
 let T, DD
 
-function cli(args) {
-  const r = spawnSync(NODE, [DIST, "--design-dir", DD, ...args], { encoding: "utf8", env: { ...process.env, HOME: T, NO_COLOR: "1" } })
+function cli(args, input) {
+  const r = spawnSync(NODE, [DIST, "--design-dir", DD, ...args], { encoding: "utf8", input, env: { ...process.env, HOME: T, NO_COLOR: "1" } })
   // eslint-disable-next-line no-control-regex -- strips the ANSI colour codes the CLI prints, on purpose
   const strip = (s) => s.replace(/\x1b\[[0-9;]*m/g, "")
   return { ...r, stdout: strip(r.stdout), stderr: strip(r.stderr) }
@@ -291,6 +291,12 @@ test("edit: the broken title line of a finished card whose header does not parse
   }
 })
 
+test("edit: while the header of a finished card does not parse, no field but the broken one can be changed (TRDD-4ZDR6XLJ)", () => {
+  const id = brokenHeaderCard("broken field card")
+  assertEditRefused(id, lineStarting(id, "task-type:"), "task-type: docs")
+  assertEditRefused(id, lineStarting(id, "assignee:"), "assignee: user")
+})
+
 test("edit: a body line of a finished card whose header does not parse is refused", () => {
   assertEditRefused(brokenHeaderCard("broken body card"), "- old", "- new")
 })
@@ -391,8 +397,11 @@ test("append: a code fence or an HTML opener under the Approval log of a finishe
 test("append: a heading or a setext underline under the Approval log of a finished card is refused", () => {
   const id = finishedCard("append heading card")
   for (const text of ["## Anything", "# Title", "  ### indented", "---", "===", "-"]) {
-    assertRefused(id, () => cli(["append", id, "Approval log", text]))
+    // A lone `-` as an argument stands for stdin (TRDD-GBWYK8AD), so the texts arrive that way too, and an empty stdin is refused.
+    if (text !== "-") assertRefused(id, () => cli(["append", id, "Approval log", text]))
+    assertRefused(id, () => cli(["append", id, "Approval log", "-"], `${text}\n`))
   }
+  assertRefused(id, () => cli(["append", id, "Approval log", "-"], ""))
 })
 
 test("append: a normal \"- ...\" line still appends to the Approval log of a finished card", () => {

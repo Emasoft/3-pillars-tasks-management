@@ -68,6 +68,7 @@ import {
   type FileResult,
   type Semver,
   type SetupConfig,
+  type ShimsDone,
 } from './logic'
 import { bytesOf, findNode, homeOrNull, look, reporter, why, type SetupContext, type SetupReport } from './register'
 
@@ -94,6 +95,8 @@ type Held = {
   cwd: string
   /** Set once a script answers that the lock no longer holds this session's token: nothing more is changed. */
   lost: boolean
+  /** Set by installShims once it has checked every tool and stale name: what the path function needs (TRDD-20HF9816). */
+  done: ShimsDone | null
 }
 
 type Ran = { ok: true; json: unknown } | { ok: false; exit: number | null; why: string }
@@ -246,6 +249,8 @@ async function installShims($: EngineInterface, h: Held, results: FileResult[]):
   if ('error' in folders.to) return folderError(results, dir.dir, folders.to.error)
   const tools = shimTools(folders.from.map((e) => ('error' in e ? { name: e.name, isFile: false, executable: false } : { name: e.name, isFile: e.file, executable: (e.mode & 0o111) !== 0 })))
   const there = new Map(folders.to.map((e) => [e.name, e]))
+  // The tools that have a shim of this copy in the folder now (written or unchanged): the path function counts on them.
+  const shimmed = new Set<string>()
   for (const name of tools) {
     if (h.lost) break
     const file = joinPath(h.os, dir.dir, name)
@@ -257,8 +262,11 @@ async function installShims($: EngineInterface, h: Held, results: FileResult[]):
     }
     const parsed = cur.kind === 'file' ? parseShim(h.config, cur.bytes) : null
     const d = decideShim({ want: utf8(want), cur, parsed, rootExists: await rootThere($, h, cur, parsed), realRoot: h.realRoot, semver: h.semver })
-    if (d.action === 'write') results.push(await replace($, h, file, '755', cur.kind === 'file' ? await sha256Hex(cur.bytes) : '-', false, want))
-    else results.push(d.action === 'unchanged' ? { action: 'unchanged', file } : { action: 'left', file, why: d.why })
+    let r: FileResult
+    if (d.action === 'write') r = await replace($, h, file, '755', cur.kind === 'file' ? await sha256Hex(cur.bytes) : '-', false, want)
+    else r = d.action === 'unchanged' ? { action: 'unchanged', file } : { action: 'left', file, why: d.why }
+    results.push(r)
+    if (r.action === 'written' || r.action === 'unchanged') shimmed.add(name)
   }
   for (const e of folders.to) {
     if (h.lost) break
@@ -274,8 +282,14 @@ async function installShims($: EngineInterface, h: Held, results: FileResult[]):
     if (d.action === 'remove' && cur.kind === 'file') results.push(await remove($, h, file, await sha256Hex(cur.bytes)))
     else if (d.action === 'left') results.push({ action: 'left', file, why: d.why })
   }
+  // WHY only here, at the end (TRDD-20HF9816): a refused look above throws Stop and leaves done null, so the path function
+  // never puts on PATH a folder whose check stopped. A tool the loop did not reach (the lock was lost) has no shim counted.
+  h.done = { dir: dir.dir, without: tools.filter((name) => !shimmed.has(name)) }
   return null
 }
+
+/** The shims report with what the path function needs (TRDD-20HF9816), when installShims checked every tool. */
+const withDone = (report: SetupReport, done: ShimsDone | null): SetupReport => (done === null ? report : { ...report, done })
 
 /**
  * The names in a rule folder: none when it is missing, as listMd of install-rules.mjs read it. WHY another failure is an
@@ -418,7 +432,7 @@ export async function runShimsAndRules($: EngineInterface, ctx: SetupContext, en
   const notes = notesOf(taken.json)
   const token = isRecord(taken.json) && typeof taken.json.token === 'string' ? taken.json.token : null
   if (token === null) return stop('busy', null, notes.map((n) => `lock: ${n}`))
-  const h: Held = { config, os, node: node.path, lock, token, version, semver, root: ctx.root, realRoot, data, home, homeReal, configDir, cwd, lost: false }
+  const h: Held = { config, os, node: node.path, lock, token, version, semver, root: ctx.root, realRoot, data, home, homeReal, configDir, cwd, lost: false, done: null }
   const shimResults: FileResult[] = []
   const ruleResults: FileResult[] = []
   let shimLine: string | null = null
@@ -469,7 +483,7 @@ export async function runShimsAndRules($: EngineInterface, ctx: SetupContext, en
     ? shims('off')
     : shimLine !== null
       ? shims('failed', [shimLine], enabled.rules ? [] : lockDetail)
-      : shims(shimRefusal.length > 0 ? 'failed' : filesOutcome(shimResults, false), [...s.lines, ...shimRefusal], enabled.rules ? s.detail : [...s.detail, ...lockDetail])
+      : withDone(shims(shimRefusal.length > 0 ? 'failed' : filesOutcome(shimResults, false), [...s.lines, ...shimRefusal], enabled.rules ? s.detail : [...s.detail, ...lockDetail]), h.done)
   if (!enabled.rules) return [shimsReport, rules('off')]
   if (shimRefusal.length > 0) return [shimsReport, rules('failed', [], [...shimRefusal, ...lockDetail])]
   // The lock was lost during the shims: no rule was looked at, and saying that none was due would be false.

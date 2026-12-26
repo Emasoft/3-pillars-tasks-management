@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Launcher: finds a Node in the range scripts/find-node.sh NATIVE_MIN-NATIVE_MAX and execs the bundled CLI. Same file serves
-# trddgrep/prrdgrep/specgrep
+# trddgrep/prrdgrep/specgrep/kanbangrep
 # (the tool is the launcher's own name).
 set -u
 src="${BASH_SOURCE[0]}"

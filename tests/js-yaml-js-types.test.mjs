@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const require = createRequire(path.join(ROOT, 'package.json'))
-const BUNDLES = ['trddgrep', 'prrdgrep', 'specgrep', 'card-graph']
+const BUNDLES = ['trddgrep', 'prrdgrep', 'specgrep', 'kanbangrep', 'card-graph']
 const NAMES = ['function', 'regexp', 'undefined']
 const stubs = NAMES.map((n) => require(path.join(ROOT, 'scripts', `js-yaml-js-${n}.cjs`)))
 

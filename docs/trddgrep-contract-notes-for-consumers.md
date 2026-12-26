@@ -73,6 +73,22 @@ State of 2026-12-07. Written by the main agent of the 3-pillars-tasks-management
 
 - After release 0.3.0, `move` and `archive --as` refuse a move that skips a column, exit 2, and name the skipped columns; `--allow-skip` with `--reason <why>` lets it through and the Approval log says what was skipped. A script that jumps, for example from `todo` to `complete`, must walk the columns or pass both. With an earlier release an orchestrator must walk the columns itself. The order of all 22 columns is in `rules/universal-kanban.md`; the meanings of the five 3.0.0 additions are in `rules/references/universal-kanban-3p300-columns.md`. The table of legal transitions, as JSON, is in `rules/references/trdd-design-tasks-full.md` under "Transitioning a TRDD between columns". It does not say who may move; that belongs to the multi-agent overlay.
 
+## Refusals by class
+
+After release 0.4.0, a caller that passes `--error-class`, or sets `THREEP_ERROR_CLASS=1`, gets one more line on stderr after a refusal, the last one: `error-class: <CLASS>`. It is the same in trddgrep, prrdgrep and specgrep. The messages, stdout and the exit codes do not change, and without the option nothing does.
+
+| Class | What happened | What to do |
+|---|---|---|
+| `USAGE` | The command line is wrong. | Correct the command. The help of the verb shows its form. |
+| `AUTHOR` | There is no usable author, approver or assignee, or the text is no identity. | Pass `--author` or `--approver` with an identity of this project. `trddgrep env` names the one used by default. |
+| `NOT-FOUND` | No such TRDD, rule, clause, section, box or corpus. | Check the id, or the folder in `--design-dir`. |
+| `RULE` | The command is right and a rule refuses it. | Read the message. The same command is refused again. |
+| `STALE` | The file changed since it was read. | Read it again and repeat. |
+| `FAILED` | The tool could not do its work. | Report the message. |
+| `PARTIAL` | Exit 3: the answer is there, but a document could not be read. | Use the answer, and repair the documents that stderr names. |
+
+Exit 1 without a class is an answer: a search without a hit, or a check with findings. Exit 2 without a class means that the tool did not start, for example because no supported Node was found.
+
 ## Which copy writes cards
 
 Interim ruling of the main agent of this project, 2026-12-07: write with the plugin copy, by absolute path: `~/.claude/plugins/cache/emasoft-plugins/3-pillars-tasks-management/0.2.4/bin/trddgrep`. The path pins the release. It bumps `updated:`, and it logs a move that has a reason or an approver, so give a reason; the launcher did neither in the cases seen. Enabling the plugin is not needed to run that file. Whichever copy writes:
@@ -81,13 +97,13 @@ Interim ruling of the main agent of this project, 2026-12-07: write with the plu
 - move a card through the columns in the order of `rules/universal-kanban.md`, with the exceptions both rule files name: `design_human_review` is skipped when `min-approval-requirement: none`, the branch after `complete` follows `release-via:`, and `blocked`, `failed`, `superseded` and `cancelled` may be entered from any column;
 - expect the release copy to create `design/.gitignore` and to add the corpus to the user registry on first use. A comment by an earlier agent of this project on issue 37 says that file is meant to be committed.
 
-## Requests received from the consumer session, not yet decided
+## Requests received from the consumer session
 
-- A compare-and-set form of `set` and of `move`: change the field only if its current value is the expected one, else exit non-zero and write nothing. For every field but `column`, `edit <id> --at-line N --expect '<whole line>' --replace '<whole line>'` already does it: a wrong `--expect` exits 2 and writes nothing (M, 0.2.4 release). Never `edit` the `column:` line: that is half a move. For `move`, undecided; a project with one writer, its main agent, has no such race between sessions.
+- A compare-and-set form of `set` and of `move`: change the field only if its current value is the expected one, else exit non-zero and write nothing. For every field but `column`, `edit <id> --at-line N --expect '<whole line>' --replace '<whole line>'` already does it: a wrong `--expect` exits 2 and writes nothing (M, 0.2.4 release). Never `edit` the `column:` line: that is half a move. For `move`, `--expect-column C` does it since the release after 0.4.0 (TRDD-TP2D0KV5): the column is compared under the lock of the TRDD, and a TRDD that stands elsewhere is refused with class STALE, exit 2, nothing written.
 
 ## Still untested
 
-1. Entry points to load, their order and paths. Two questions were put in writing: whether the shim folder under the plugin data folder is the supported stable entry point, and what its path is; and which copy a bare `trddgrep` resolves to once this plugin is enabled in a project.
+1. Entry points to load, their order and paths. Answered on 2026-12-26: the shim folder under the plugin data folder (`~/.claude/plugins/data/<plugin>-<marketplace>/bin/`) is the stable entry point, and from the release after 0.4.0 on a bare `trddgrep` in a session with the plugin runs it, except in a session of the AI Maestro harness. The questions had been whether the shim folder under the plugin data folder is the supported stable entry point, and what its path is; and which copy a bare `trddgrep` resolves to once this plugin is enabled in a project.
 2. Addressing many projects and scope roots; the registry.
 3. Identity and the `--author`, `--authority` and `--approver` flags outside the ai-maestro harness.
 4. What both plugins need in order to stay consistent.

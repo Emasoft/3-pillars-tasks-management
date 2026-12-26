@@ -2,7 +2,8 @@
 // calls registerPluginSetup when the module loads and startPluginSetup at session.start. It replaces the SessionStart
 // scripts ensure-deps.sh and install-rules.sh: the check of the tool bundles (register.ts runBundles), the tool shims and
 // the rules (rules-io.ts runShimsAndRules) and the extra dependencies (register.ts runDeps), each behind a switch of its
-// own (PRRD G58.1), with its lines for the person and its detail lines for the debug log (PRRD G59.1, G60.1).
+// own (PRRD G58.1), with its lines for the person and its detail lines for the debug log (PRRD G59.1, G60.1). It adds the
+// path function (register.ts runPath, TRDD-20HF9816), which puts the shim folder first on PATH.
 import type { EngineInterface } from 'claude-code'
 
 import { debugLogSwitch } from '../debug-log/logic'
@@ -10,7 +11,7 @@ import { logEvent } from '../debug-log/register'
 import type { SwitchDef } from '../switches/logic'
 import { defineSwitches, isOn } from '../switches/register'
 import { MOD } from './logic'
-import { loadSetup, runBundles, runDeps, why, type SetupReport } from './register'
+import { loadSetup, runBundles, runDeps, runPath, why, type SetupReport } from './register'
 import { runShimsAndRules } from './rules-io'
 
 // WHY not plugin-setup.build any more (TRDD-0IKZJBOO): the function builds nothing now, it names a bundle that is missing.
@@ -20,6 +21,7 @@ export const BUNDLES = `${MOD}.bundles`
 export const SHIMS = `${MOD}.shims`
 export const RULES = `${MOD}.rules`
 export const DEPS = `${MOD}.deps`
+export const PATH = `${MOD}.path`
 /** The last debug line of every run, whatever it did: the debug log and the tests read the end of a run from it. */
 export const DONE = `${MOD}: done`
 
@@ -29,6 +31,9 @@ const SWITCHES: readonly SwitchDef[] = [
   { id: SHIMS, mod: MOD, label: 'Write and remove the tool shims in the data folder', defaultOn: true },
   { id: RULES, mod: MOD, label: 'Install and update the 3-pillars rules', defaultOn: true },
   { id: DEPS, mod: MOD, label: 'Install the extra dependencies in the data folder', defaultOn: true },
+  // WHY on by default (TRDD-20HF9816, GitHub issue 53): a bare trddgrep, prrdgrep or specgrep otherwise runs whatever
+  // copy comes first on PATH, which on a machine with the AI Maestro launcher is not this plugin's.
+  { id: PATH, mod: MOD, label: 'Run the tools of this plugin when their bare name is typed', defaultOn: true },
   debugLogSwitch(MOD),
 ]
 
@@ -71,7 +76,7 @@ export async function startPluginSetup($: EngineInterface, interactive: boolean)
 }
 
 /**
- * Reads the four switches, then runs the functions that are on, in order, and logs each report. Never rejects.
+ * Reads the five switches, then runs the functions that are on, in order, and logs each report. Never rejects.
  * interactive: true when it runs from the timer of an interactive start, false inside the start hook (runDeps).
  */
 async function runSetup($: EngineInterface, interactive: boolean): Promise<void> {
@@ -81,8 +86,11 @@ async function runSetup($: EngineInterface, interactive: boolean): Promise<void>
     const shims = await isOn($, SHIMS)
     const rules = await isOn($, RULES)
     const deps = await isOn($, DEPS)
+    const path = await isOn($, PATH)
     if (!bundles && !shims && !rules && !deps) {
-      logEvent($, MOD, `${MOD}: every function is switched off`, { to: 'debug' })
+      // WHY path does not count here (TRDD-20HF9816): it puts the folder of the shims on PATH, so with the shims off it
+      // has nothing to do, and the run still loads nothing.
+      logEvent($, MOD, path ? `${MOD}: every function is switched off but path, which needs the shims` : `${MOD}: every function is switched off`, { to: 'debug' })
       return
     }
     const loaded = await loadSetup($)
@@ -93,12 +101,15 @@ async function runSetup($: EngineInterface, interactive: boolean): Promise<void>
     const { ctx } = loaded
     // WHY this order: the bundles first, so a missing one is named before the shims that lead to its launcher; the shims
     // and the rules next, as install-rules.sh ran beside ensure-deps.sh, so after an update the shims and rules are current
-    // within a second instead of after an npm install of a minute or more; the extra dependencies last. Each function is
-    // called by its own name: the host loads a module only when it can follow every function $ is passed to.
+    // within a second instead of after an npm install of a minute or more; path right after them (TRDD-20HF9816), so the
+    // folder the shims function wrote goes first on PATH before the extra dependencies, which may take minutes; the extra
+    // dependencies last. Each function is called by its own name: the host loads a module only when it can follow every
+    // function $ is passed to.
     logReport($, await runBundles($, ctx, bundles))
     const [shimsReport, rulesReport] = await runShimsAndRules($, ctx, { shims, rules })
     logReport($, shimsReport)
     logReport($, rulesReport)
+    logReport($, await runPath($, ctx, path, shimsReport))
     logReport($, await runDeps($, ctx, deps, interactive))
   } catch (error) {
     logEvent($, MOD, `${MOD}: the setup failed: ${why(error)}`)

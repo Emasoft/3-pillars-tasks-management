@@ -20,7 +20,7 @@ import { registerPluginSetup, startPluginSetup } from './plugin-setup/start'
 
 export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {
-    // Every start failure is masked (PRRD G14.1): an error message can carry a path or a token. A mod wired to the
+    // Every start failure is masked (PRRD G60.1): an error message can carry a path or a token. A mod wired to the
     // debug log (TRDD-RWD5PW76) also adds the line to its own file while its debug-log switch is on.
     try {
       await startDebugLog($)
@@ -69,7 +69,8 @@ export const register: Register = (on, options) => {
   // permission-mode (TRDD-DWX70ZX6): the set_mode tool and the marker-gated mode switches. Its allowedModes come from the
   // manifest's userConfig, which only the person sets (/config), so the plugin's options are passed on here.
   registerPermissionMode(on, options)
-  // plugin-setup (TRDD-P0F9IGRW 5d): its four functions and its debug log, as switches; its start is in session.start.
+  // plugin-setup (TRDD-P0F9IGRW 5d): its five functions (bundles, shims, rules, path, deps, in the order they run) and its
+  // debug log, as switches; its start is in session.start.
   registerPluginSetup()
   // design-guard (TRDD-SIADVR8L): refuses a subagent's write in a design folder (tool.call), and notes which agents may
   // write there as they start (agent.spawn) and which subagent runs are under way (turn.start, turn.complete).

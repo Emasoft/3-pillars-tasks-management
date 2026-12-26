@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
-const BUNDLES = ['trddgrep', 'prrdgrep', 'specgrep', 'card-graph']
+const BUNDLES = ['trddgrep', 'prrdgrep', 'specgrep', 'kanbangrep', 'card-graph']
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
 

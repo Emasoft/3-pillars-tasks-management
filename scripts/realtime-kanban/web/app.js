@@ -1,6 +1,6 @@
 /* global document, window, CSSStyleSheet, EventSource, ResizeObserver, requestAnimationFrame */
 
-import { admit, allOn, blockerCards, blockerProjects, createColours, createSwitches, firstBlocker, isOn, noneOn, toggleAll, toggleProject } from './logic.js'
+import { admit, allOn, blockerCards, blockerProjects, createColours, createSwitches, firstBlocker, isOn, noneOn, toggleAll, toggleProject, steadyOf } from './logic.js'
 import { createHalos } from './halo.js'
 import { createTips } from './tips.js'
 import { createViewer } from './viewer.js'
@@ -32,6 +32,9 @@ const board = byId('board')
 const ghosts = byId('ghosts')
 const movesList = byId('moves')
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)')
+// With #still at the end of the address the halos stand still, and all else moves as ever (TRDD-DNFV62OL): Herdr shows the page over
+// its own window, where a pulse that never rests would keep a large view busy. Each card keeps its halo.
+const steady = steadyOf(calm, window.location)
 
 /** What the helper last said: k -> card. The page is patched towards it once per frame. */
 const model = new Map()
@@ -754,7 +757,7 @@ function firstPaint(data) {
 
 // ---- the halo of recent changes ----
 
-const halos = createHalos({ calm, make, recent: () => [...views.values()].filter((view) => view.shown).map((view) => ({ el: view.el, at: Math.max(view.card.changed || 0, view.movedAt) })) })
+const halos = createHalos({ calm: steady, make, recent: () => [...views.values()].filter((view) => view.shown).map((view) => ({ el: view.el, at: Math.max(view.card.changed || 0, view.movedAt) })) })
 
 // ---- the reader ----
 

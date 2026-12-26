@@ -9,7 +9,7 @@ allowed-tools: Bash(python3 -I "${CLAUDE_PLUGIN_ROOT}/skills/mods-requirements-d
 
 ## Overview
 
-Searches the draft messages saved by the requirements-drafts mod in `<project>/design/requirements-drafts/`, a folder that is part of the project and git-tracked with it (the mod never stages or commits a draft). It runs the script of `mods-requirements-drafts-list`.
+Searches the draft messages saved by the requirements-drafts mod in `<project>/design/requirements-drafts/`, a folder inside the project that is meant to be committed with it; nothing commits it by itself, and the mod never stages or commits a draft. It runs the script of `mods-requirements-drafts-list`.
 
 ## Prerequisites
 
@@ -34,11 +34,13 @@ A Markdown table `id | date | first line // first line with a keyword | path`, a
 
 - Exit code 2 with "folder not found": no draft was saved in this project yet; tell the user.
 - Exit code 2 with "is no project": the folder is the home folder or a filesystem root; run from a project or pass `--project PATH`.
+- Exit code 2 with "git not found on PATH" or "git did not answer": git is what finds the project; repair it, or pass `--project PATH`.
 - An empty table: drop a keyword or `--since`.
 
 ## Known limits
 
 - A linked git worktree searches the drafts folder of the main working tree, which is where the mod saves; a drafts folder inside the linked worktree is not read.
+- A bare repository has no main working tree: from a linked worktree of one, the script searches the drafts folder of the working directory, which may not be the folder the mod saves in; pass `--project PATH` to name the project.
 - The home folder and a filesystem root are no project: there the script exits 2. A git repository at the home folder counts as no repository, so the project is then the working directory.
 - There is no search across projects: one run reads the folder of one project.
 - Drafts saved by older releases in `~/.claude/requirements-drafts/` are not read until they are moved into the folder of a project.

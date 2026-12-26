@@ -4,7 +4,7 @@ title: kanban page shows the age of each change by a halo that shrinks, dims and
 column: testing
 status: tasked
 created: 2026-12-24T20:28:51+0100
-updated: 2026-12-25T04:24:13+0100
+updated: 2026-12-25T11:25:06+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -43,6 +43,10 @@ Order of the USER, 2026-12-24: "further improve the speed and the aesthetic of t
 - 2026-12-24, load in percent of one core, three readings of each version in turns on the final page code with 5,700 cards, 100 of them changed; a bug scan of the main agent ran beside the first ones. Chrome at rest, page process and graphics process: 2+3, 5+4 and 3+4 (3+3, 2+3 and 3+3 before); with one move each second 12+6, 15+6 and 13+6 (15+6, 15+6 and 18+6 before). The helper at rest 1, 1 and 2 (1, 1 and 1 before), with the moves 7, 7 and 8 (13, 14 and 13 before). So at rest the sum of the new page reads 5, 9 and 7 against 6, 5 and 6: possibly a little more, and too few readings to decide it. NOT VALID: the first figures for Safari, read once for each version and on an earlier build, also those with 1,500 halos. Only halos in view pulse. What the window server of macOS needs for the pulsing was not measured.
 - 2026-12-24, the signal: 2,002 changed cards among 5,700 were compared one by one with the halos, two of them changed while the board was still filling: none missing, none wrong, in both engines; with reduced motion 32 of 32 stand still. tests/realtime-kanban-page.test.mjs holds the course of the halo and that every changed card has one; tests/realtime-kanban-server.test.mjs holds that a file written again with the same content did not change, and that a named file is read alone. All 87 kanban tests pass. Looked at in light and dark, in both engines.
 - 2026-12-24, tried and dropped: content-visibility on the cards. It opened the board a quarter faster in Chrome and made each move three to four times as expensive.
+- 2026-12-25, load on the final page code (78fdac6) against 0.3.0, in turns, 5,700 cards, percent of one core, page process + graphics process. Chrome, 100 recent cards, six readings each: at rest 5, 6, 6, 7, 5, 6 against 5, 5, 6, 5, 5, 5; one move each second 21, 21, 19, 20, 20, 18 against 19, 21, 23, 22, 22, 22; the helper 6 to 8 against 12 to 14. Safari's engine, 100 recent cards, three each: at rest 0 to 1 against 0; moves 9+6, 16+7, 8+2 against 14+3, 15+4, 13+1.
+- 2026-12-25, the same in Safari's engine with 1,500 recent cards, seven readings each: moves 13+2, 12+2, 23+11, 23+11, 18+10, 13+9, 14+3 against 14+2, 16+6, 14+2, 14+2, 14+2, 15+7, 16+7. Here the new page costs more, about 5 points of one core on average (23.4 against 18.7), while cards move. The new page shows 1,500 halos there, 0.3.0 shows 424. Both versions read either about 2 or about 6 to 14 for the graphics process; a likely reason is whether the window of the measurement was in view, which was not recorded.
+- 2026-12-25, tried and dropped: a halo out of view drawn as a plain shadow of its card, without an element and a layer of its own. Four readings in turns with 1,500 recent cards: 18+14, 10+9, 23+13, 13+14 against 22+12, 13+11, 13+9, 12+2 without the change, so it does not help, and the number of halos out of view is not the cause. The last acceptance box stays open for Safari.
+- 2026-12-25, correction: the line on 1,500 recent cards first gave six readings of each version and a difference of 6 to 7 points. A seventh pair had been measured and was left out by mistake. With all seven the difference is about 5 points.
 
 ## Approval log
 

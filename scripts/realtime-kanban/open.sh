@@ -7,6 +7,8 @@ dir="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=../find-node.sh disable=SC1091
 . "$dir/../find-node.sh"
 NODE="$(pick_node_native)" || {
+	# A program that asked for JSON reads stdout only (TRDD-DNFV62OL).
+	case " $* " in *" --json "*) printf '{"v":1,"state":"failed","message":"needs Node %s-%s; none found."}\n' "$NATIVE_MIN" "$NATIVE_MAX" ;; esac
 	echo "show-realtime-kanban: needs Node $NATIVE_MIN-$NATIVE_MAX; none found. Install one, e.g. 'brew install node@22'." >&2
 	exit 2
 }

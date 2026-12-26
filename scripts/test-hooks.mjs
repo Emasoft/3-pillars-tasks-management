@@ -7,6 +7,8 @@
 // --cached --others --exclude-standard`) into a temp dir and runs the kit there, so CI and local runs
 // execute the same file set.
 //
+// With names (`npm run test:hooks -- hooks/tests/switches.test.ts`) it runs only these test files, with the installed Claude Code.
+//
 // A run whose every failure is a timeout is followed by one more run of the affected test files alone, with the same
 // tests and limits, and that run decides (hooks-timeouts.mjs says why). A failed assertion is never run again.
 //
@@ -18,7 +20,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { filesToRepeat } from "./hooks-timeouts.mjs";
-import { claudeOf, pinnedVersion, versionOf } from "./pinned-claude.mjs";
+import { cacheIn, claudeOf, pinnedVersion, versionOf } from "./pinned-claude.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -62,9 +64,17 @@ function runKit(claude, only) {
   }
 }
 
+const named = process.argv.slice(2);
+// A misspelled name would run nothing and pass.
+const unknown = named.filter((name) => !files.includes(name) || !/\.test\.tsx?$/.test(name));
+if (unknown.length) {
+  console.error(`no test file of the mods: ${unknown.join(", ")} (give the path from the root of the repository)`);
+  process.exit(2);
+}
+
 /** The exit code of the tests with one claude command. */
 function check(claude) {
-  const run = runKit(claude);
+  const run = runKit(claude, named.length ? named : undefined);
   const again = run.status === 0 ? null : filesToRepeat(run.report);
   if (!again) return run.status;
   console.log(`\nEvery failure above is a timeout. These files run once more, alone: ${again.join(", ")}\n`);
@@ -74,11 +84,10 @@ function check(claude) {
 const installed = versionOf("claude");
 const pinned = pinnedVersion(root);
 let status = check("claude");
-if (status === 0 && installed !== pinned) {
+if (status === 0 && installed !== pinned && !named.length) {
   console.log(`\nThe tests passed with the installed Claude Code ${installed}. GitHub installs ${pinned}: they run with that one too.\n`);
-  // tests_dev/ is ignored by git, like every folder named so.
-  status = check(claudeOf(pinned, path.join(root, "tests_dev", "claude-code")));
-  if (status !== 0) console.log(`\nThey fail with Claude Code ${pinned} only. Set a version with which they pass in .github/workflows/ci.yml and release.yml.\n`);
+  status = check(claudeOf(root, cacheIn(root)));
+  if (status !== 0) console.log(`\nThey fail with Claude Code ${pinned} only. Set a version with which they pass in .github/claude-code/ (scripts/pinned-claude.mjs says how).\n`);
 }
 // Not process.exit: it would cut a long report still on its way into a pipe.
 process.exitCode = status;

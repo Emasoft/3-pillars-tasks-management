@@ -267,6 +267,21 @@ test('every card that changed within the hour has a halo, however many they are,
   }
 })
 
+test('with #still in the address the halos stand still, and everything else moves (TRDD-DNFV62OL)', () => {
+  const heard = []
+  const calm = { matches: false, addEventListener: (...told) => heard.push(told) }
+  assert.equal(logic.steadyOf(calm, { hash: '' }).matches, false)
+  assert.equal(logic.steadyOf(calm, { hash: '#still' }).matches, true)
+  const steady = logic.steadyOf(calm, { hash: '' })
+  calm.matches = true
+  assert.equal(steady.matches, true)
+  steady.addEventListener('change', heard)
+  assert.deepEqual(heard, [['change', heard]])
+  // Only the halos: a card that glides, and the glow of new words, follow the wish of the reader alone.
+  assert.deepEqual([...read('app.js').matchAll(/\bsteady\b/g)].length, 2)
+  assert.match(read('app.js'), /createHalos\(\{ calm: steady,/)
+})
+
 // ---- words ----
 
 const old = (text) => logic.words(text).map((word) => ({ text: word, born: 0 }))

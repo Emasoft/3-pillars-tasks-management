@@ -146,6 +146,20 @@ test('lint ORDER-NPT-VIOLATED counts an archived cancelled npt child as open and
   assert.equal(ok.status, 0, `an archived complete npt child was counted open: ${ok.stdout}${ok.stderr}`)
 })
 
+// TRDD-KTCVXKEP (3P-FLD-206, 3P-FLD-207): an npt TRDD must be completed, and a superseded one never was.
+test('a superseded npt TRDD is not completed: move to dev refuses and names it, and lint flags the TRDD in dev', () => {
+  card(OPEN, { column: 'superseded' })
+  card(PARENT, { column: 'dispatch', npt: [OPEN] })
+  const before = fs.readFileSync(fileOf(PARENT), 'utf8')
+  const r = cli(['move', PARENT, 'dev'])
+  assert.equal(r.status, 2, `${r.stdout}${r.stderr}`)
+  assert.ok(r.stderr.includes(`${OPEN} are not complete yet`), r.stderr)
+  assert.equal(fs.readFileSync(fileOf(PARENT), 'utf8'), before, 'a refused move wrote')
+  card(PARENT, { column: 'dev', npt: [OPEN] })
+  const lint = cli(['lint', '--rule', 'ORDER-NPT-VIOLATED'])
+  assert.equal(lint.status, 1, `${lint.stdout}${lint.stderr}`)
+})
+
 // A LOCAL card may cite a PROJECT card in npt (TRDD-SEDTR2J8). The write gate resolves through findTrddAcrossRoots and lint
 // through refCard, so both must treat an open PROJECT npt as open and a done one as done.
 function localProject() {

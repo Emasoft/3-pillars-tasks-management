@@ -114,8 +114,8 @@ export const NPT_GATED_COLUMNS: readonly string[] = [
  * WHY NO ZONE HALF: an archived card keeps the column it had (D2, TRDD-MQE5D28T), and the USER made an archived card
  * cancelled (quote of 2026-09-24), which is not a closing column. With a zone half, a parent could complete by
  * cancelling its own children, and lint (ORDER-NPT-VIOLATED, which reads the column) then flagged the archived
- * parent with a finding no verb can clear. One predicate, so the move gate, GRAPH-FALSE-COMPLETE and
- * ORDER-NPT-VIOLATED agree.
+ * parent with a finding no verb can clear. One predicate, so the move gate and GRAPH-FALSE-COMPLETE agree. ORDER-NPT-VIOLATED
+ * and its gate ask whether an npt card is completed, which a superseded one is not (`openNptRefs`, TRDD-KTCVXKEP).
  */
 export function isFlockChildOpen(column: string): boolean {
   return !TERMINAL_DONE.has(column)
@@ -645,6 +645,16 @@ export function refValues(v: unknown): string[] {
   if (Array.isArray(v)) return v.map(one).filter((x): x is string => x !== null)
   const single = one(v)
   return single === null ? [] : [single]
+}
+
+const TRDD_ID = /^\s*(?:TRDD-)?([A-Z0-9]{8})\s*$/i
+/** The eight characters of an id in any spelling: `trdd-abcd1234` is ABCD1234 (TRDD-DXKVPO0J). What is no id stays as it is. */
+export const bareId = (text: string): string => TRDD_ID.exec(text)?.[1].toUpperCase() ?? text
+/** An id, or a list of them, as `npt`, `eht`, `derived-trdds` and `parent-trdd` hold it. One entry that is no id leaves the text to the checks behind this. */
+export const writtenId = (text: string): string => (TRDD_ID.test(text) ? `TRDD-${bareId(text)}` : text)
+export function writtenIdList(value: string): string {
+  const entries = splitFlowList(value)
+  return entries.length > 0 && entries.every((entry) => TRDD_ID.test(entry)) ? `[${entries.map(writtenId).join(', ')}]` : value
 }
 
 /**

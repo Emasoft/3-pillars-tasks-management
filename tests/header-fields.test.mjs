@@ -52,6 +52,18 @@ test('the list of fields in the tool is the list of fields in the spec', () => {
   assert.deepEqual(list('UNDECIDED_FIELDS').sort(), undecided.sort())
 })
 
+// TRDD-HWQ0GB8C: an empty value left `field: ` with a space at its end, which a header line may not have (3P-FLD-103).
+test('set with an empty value writes the field with no space after the colon', () => {
+  card(A)
+  card(B, ['labels: [x]'])
+  for (const id of [A, B]) {
+    ok('set', id, 'labels', '')
+    assert.match(read(id), /^labels:$/m)
+    ok('set', id, 'severity', 'high ')
+    assert.match(read(id), /^severity: high$/m)
+    assert.doesNotMatch(read(id).split('\n---')[0], /[ \t]$/m)
+  }
+})
 test('a write that would add a field outside the spec is refused and leaves the file as it was', () => {
   card(A)
   const before = read(A)

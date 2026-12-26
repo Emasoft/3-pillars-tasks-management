@@ -4,7 +4,7 @@ title: The main session recorded issues as lines on other cards and never minted
 column: backburner
 status: tasked
 created: 2026-11-18T10:34:13+0100
-updated: 2026-11-18T10:55:12+0100
+updated: 2026-12-26T06:08:42+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -32,6 +32,11 @@ The mint step is used since 2026-11-18: every item of a worker's "Issues met", o
 ## Acceptance
 
 - [ ] The brief template and the verification steps of the main session name the mint step; a later wave shows no issue that exists only as a line.
+
+## Notes
+
+- 2026-12-26: rule 11 of docs/worker-common-rules.md names the step. The box stays open until a later wave shows it.
+- 2026-12-26: the wave of that day did not follow the step at first: four reported points got their TRDDs only after a review asked for them.
 
 ## Approval log
 

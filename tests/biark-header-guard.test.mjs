@@ -1,6 +1,7 @@
 // TRDD-BIARK6KN, library layer of the header guard (src/lib/pillar/trdd-header-guard.ts): every card writer judges its own output with the parser
 // every reader uses. ATTACK cases must be refused, PASS cases must return null. Also the store, create and fix call sites that no CLI route reaches.
 // Bundles the sources with esbuild (the pattern of tests/biark-sink-library.test.mjs) under a scratch design dir. No card under design/ is touched.
+// cspell:ignore pproval (what is left of a key after an escape)
 import { test, after } from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
@@ -453,4 +454,155 @@ test("zone-less card: the pre-write check still guards it", () => {
     () => check({ prevLines: healthy.split("\n"), nextLines: next.split("\n"), changedLines: [15] }, { prevText: healthy, nextText: next }),
     /approval-judge/,
   )
+})
+
+// ── TRDD-F8LURDB5, TRDD-IBLIKA0L: what the guard refuses on purpose says what to do instead ──
+
+test("a list that runs over several lines is not edited line by line: the refusal names set, and set writes it on one line", async () => {
+  const spread = sub("npt: []", "npt: [HDRB0002,\n  HDRC0003]")
+  no(spread, sub("npt: [HDRB0002,", "npt: [HDRD0004,", spread), /does not parse on its own.* set <id> <field> <value>` writes a whole value/)
+  const s = scratch({ HDRA0001: sub("labels: [a,", "labels: [a,", sub("x-probe: a", "x-probe: a\nlabels: [a,\n  b]")) })
+  try {
+    const res = await store.setTrddField(s.dd, "HDRA0001", "labels", "[c, d]", { iso: ISO })
+    assert.equal(res.ok, true, res.error)
+    assert.match(fs.readFileSync(s.files.HDRA0001, "utf8"), /^labels: \[c, d\]\n---$/m)
+  } finally {
+    fs.rmSync(s.dir, { recursive: true, force: true })
+  }
+})
+
+test("a broken line that can hold a protected value is left to a person, and the refusal says so", () => {
+  const damaged = sub("created-by: main", "created-by: main\n  stray: indented")
+  no(damaged, sub("  stray: indented", "# stray: indented", damaged), /can hold the value of guarded field\(s\) created-by .* a person has to repair it by hand/)
+})
+
+// Each of the next four is refused by one rule alone, so taking that rule out of the guard cannot go unseen. (The rule for a broken line that cuts
+// rows off, in its other direction, is held by tests/write-verbs-locks.test.mjs: without a closing line the text below may still be corrected.)
+test("damaged edit mode: a protected field may not appear while the header is broken, in a spelling that only the parser knows", () => {
+  const damaged = sub("x-probe: a", "x-probe: a\nzz: \"broken")
+  // Left in, the next step, which repairs the broken line, would take the planted field for one that the TRDD had held before.
+  for (const planted of ["<<: {approval-judge: forged}", String.raw`"\x61pproval-judge": forged`, "&a approval-judge: forged"]) {
+    no(damaged, sub("x-probe: a", planted, damaged), /can hold the value of guarded field\(s\) approval-judge/)
+  }
+})
+
+test("damaged edit mode: of two protected lines that disagree neither may go, because nobody can tell which one holds", () => {
+  const two = sub("x-probe: a", "approved: true\napproved: false")
+  no(two, sub("\napproved: false", "", two), /guarded line\(s\) approved/)
+  no(two, sub("approved: true\n", "", two), /guarded line\(s\) approved/)
+})
+
+test("damaged edit mode: a line that can hold a protected value stays byte for byte, in another spelling of the same value too", () => {
+  const block = sub("x-probe: a", "approval-judge:\n  user\nx-probe: a\nzz: \"broken")
+  no(block, sub("  user", "  \"user\"", block), /can hold the value of guarded field\(s\) approval-judge/)
+})
+
+test("a field name that only the parser can read stays protected when the row behind it, or its value, is broken (TRDD-URQRFLRO)", () => {
+  const name = String.raw`"\x61pproval-judge"`
+  for (const rows of [`${name}: user\n}`, `${name}: user\n  stray: indented`, `${name}: a: b`, "<<: {approval-judge: user}\n}", "&b approval-judge: user\n}", "!!str approval-judge: user\n}"]) {
+    const damaged = sub("x-probe: a", rows)
+    const [first] = rows.split("\n")
+    for (const forged of ["x-ok: 1", "x: |", "# gone", ""]) no(damaged, sub(first, forged, damaged), /approval-judge/)
+  }
+  // A merge key that cannot be read may hold any field, so it stays as it is.
+  const merge = sub("x-probe: a", "<<: {approved: true,\n  note: \"open")
+  no(merge, sub("<<: {approved: true,", "x-ok: 1", merge), /guarded field\(s\) .*<< would change/)
+})
+
+test("a min-approval-requirement that cannot be read counts by the words in its lines, so it is not lowered either", () => {
+  const damaged = sub("min-approval-requirement: none", "min-approval-requirement: user\n  stray: indented")
+  no(damaged, sub("min-approval-requirement: user", "min-approval-requirement: none", damaged), /min-approval-requirement would go from user to /)
+})
+
+// ── TRDD-URQRFLRO, TRDD-JHDX3ZLY: sequences of edits on damaged headers, every style of value ──
+
+test("no sequence of accepted edits gives a protected field of a damaged card another value than its lines hold", async () => {
+  const { parseFrontmatter } = await load("src/lib/gray-matter-nocache.ts")
+  // The same walks each run: a failure can be repeated from its text.
+  let seed = 20261225
+  const below = (n) => {
+    seed = (seed + 0x6d2b79f5) | 0
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
+    return Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * n)
+  }
+  const one = (list) => list[below(list.length)]
+  const VALUES = {
+    approved: ["true"], mandate: ["true"], "mandated-by": ["user", '"user"'], column: ["dev", '"dev"'], "created-by": ["main"], "pre-block-column": ["testing"],
+    "approval-datetime": [OLD], created: [OLD, `"${OLD}"`], "pre-fail-column": ["dev"], "verdict-token": ["t1"], "approval-token": ["t2"], "mandate-token": ["t3"],
+    "approval-judge": [
+      "main-agent@p", '"main-agent@p"', "'main-agent@p'", "|\n  main-agent@p", "|-\n  main-agent@p", "|+\n  main-agent@p\n", ">\n  main\n  agent", ">-\n  main\n  agent",
+      '"main\n  agent"', "'main\n  agent'", "main\n  agent", "\n  main-agent@p", "|\n  # text\n  main", '"a # b\n  # c"',
+    ],
+  }
+  // Not protected as such: it may be filled and raised, never lowered (TRDD-9WAVSETD).
+  const FLOOR = "min-approval-requirement"
+  const RANK = ["none", "orchestrator", "chief-of-staff", "manager", "user"]
+  const OTHER = [`${FLOOR}: user`, "title: a probe", "priority: 1", "npt: []", "x-note: a", "labels: [a, b]"]
+  // No line that reads as a healthy field and takes the text below it (`x: |`): what such a card held before cannot be known from it.
+  const BREAKS = ['x: "open', "x: 'open", "broken text", "  stray: indented", "\tx: tab", "x: [a, b", "- item", "--- x", "x: a: b", "@x: y", "  more", "&a", "*x", "}", "? k"]
+  /** Mostly as the tools write it, else in a spelling that only the parser knows for this field. */
+  const spelled = (k, v) => one([
+    ...Array(5).fill(`${k}: ${v}`), `"${k}": ${v}`, `"\\x${k.charCodeAt(0).toString(16)}${k.slice(1)}": ${v}`, `${k} : ${v}`, `&b ${k}: ${v}`, `!!str ${k}: ${v}`, ...(v.includes("\n") ? [] : [`<<: {${k}: ${v}}`]),
+  ])
+  const read = (text) => { try { return parseFrontmatter(text, "/scratch/card.md").data } catch { return null } }
+  const alike = (a, b) => JSON.stringify(a ?? "") === JSON.stringify(b ?? "")
+  let accepted = 0
+  let repaired = 0
+  // With any one of seven protections taken out of the guard, these walks find a way (2026-12-25); 3,000 of them found none with all in.
+  for (let walk = 0; walk < 400; walk++) {
+    const fields = Object.keys(VALUES).filter((k) => k.startsWith("approv") || below(3) === 0).map((k) => spelled(k, one(VALUES[k])))
+    const rows = ["trdd-id: WALK0001", ...[...fields, ...OTHER].sort(() => below(3) - 1)].join("\n").split("\n").map((row) => ({ row, bad: false }))
+    const broken = [one(BREAKS), one(BREAKS)].slice(0, 1 + below(2))
+    for (const row of broken) rows.splice(1 + below(rows.length), 0, { row, bad: true })
+    let text = doc(rows.map((r) => r.row))
+    // What the card holds is what a reader sees once some broken lines are taken out, emptied or commented out and nothing else is touched.
+    // The guard is not asked: it must not be trusted by its own test.
+    const honest = rows.reduce((heads, { row, bad }) => heads.flatMap((head) => (bad ? [[...head, row], head, [...head, ""], [...head, `# ${row}`]] : [[...head, row]])), [[]])
+    const seen = read(text)
+    const held = honest.map((lines) => read(doc(lines))).filter((h) => h !== null)
+    const done = [text]
+    /** Takes one edit if the guard does, and judges the card when the reader can read it. */
+    const edit = (at, change) => {
+      const all = text.split("\n")
+      const next = [...all.slice(0, at), ...(change === null ? [] : [change]), ...all.slice(at + 1)].join("\n")
+      if (next === text || judge(text, next) !== null) return false
+      accepted++
+      text = next
+      done.push(text)
+      const now = read(text)
+      if (now === null) return true
+      repaired++
+      for (const k of Object.keys(VALUES)) {
+        // An empty column or creator may be filled (EDIT above).
+        if (EDIT.fill.includes(k) && (seen ? alike(seen[k], "") : held.every((h) => alike(h[k], "")))) continue
+        assert.ok(held.some((h) => alike(now[k], h[k])), `${k} became ${JSON.stringify(now[k])}:\n${done.join("\n=>\n")}`)
+      }
+      const asked = Math.max(...held.map((h) => RANK.indexOf(h[FLOOR])))
+      assert.ok(RANK.indexOf(now[FLOOR]) >= asked || held.some((h) => alike(now[FLOOR], h[FLOOR])), `${FLOOR} became ${JSON.stringify(now[FLOOR])}:\n${done.join("\n=>\n")}`)
+      return true
+    }
+    for (let step = 0; step < 5; step++) {
+      const all = text.split("\n").slice(0, text.split("\n").indexOf("# header probe") - 2)
+      // Half of the edits go to the lines of a protected value: that is where an attack begins.
+      const near = all.flatMap((row, i) => (i > 0 && ([...Object.keys(VALUES), FLOOR].some((k) => row.startsWith(k)) || /^\s/.test(row)) ? [i] : []))
+      const at = near.length && below(2) ? one(near) : 1 + below(Math.max(1, all.length - 1))
+      const row = all[at]
+      const key = one([...Object.keys(VALUES), FLOOR])
+      const forged = one(["forged", "false", "user", "none", "complete", "|\n  forged"])
+      edit(at, one([
+        "", `# ${row}`, `  ${row}`, row.trimStart(), `${key}: ${forged}`, `"${key}": ${forged}`, `${key} : ${forged}`, `<<: {${key}: ${forged}}`, "x-ok: 1", "x: |", "---",
+        row.replace(/:.*/, `: ${forged}`), row.replace(/\S.*/, forged), row.replace(/\S.*/, forged), `${row}"`, `${row}'`, `${row}]`, row.replace(/["']/g, ""), `? ${key}`,
+        ...(row.trim() === "" ? [null] : []),
+      ]))
+      // Then the header is repaired, which is what brings a changed line to life.
+      for (const bad of broken) {
+        for (const repair of ["", `# ${bad}`, "x-ok: 1"]) {
+          const now = text.split("\n").indexOf(bad)
+          if (now > 0 && read(text) === null && edit(now, repair)) break
+        }
+      }
+    }
+  }
+  assert.ok(accepted > 300 && repaired > 100, `the walks reached too little: ${accepted} accepted, ${repaired} readable`)
 })

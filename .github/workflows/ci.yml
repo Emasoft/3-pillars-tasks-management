@@ -158,7 +158,7 @@ jobs:
           cache: npm
 
       - name: Install Node dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       # Cross-run CPV scan-cache (optional, big win for fix loops).
       # The cache key includes the hash of .cpv-self-hashes.json so any
@@ -292,18 +292,18 @@ jobs:
           cache: npm
 
       - name: Install Node dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       # TRDD-HDBB2NNO: the mods kit tests under hooks/tests/*.test.ts run only under
       # `claude plugin test`, which npm test and publish.py never called, so a mod
       # regression shipped green. tests/test_node_suite.py now runs `npm run test:hooks`
       # in one shard per OS (a parametrized case lands in one shard), and that case FAILS
-      # under CI when `claude` is not on PATH, so every shard installs it. Pinned, so a new
-      # Claude Code release cannot redden this gate with no plugin change. Keep release.yml
-      # equal. Before a push, scripts/test-hooks.mjs runs the tests with this version too
+      # under CI when `claude` is not on PATH, so every shard installs it. Pinned with its
+      # checksums in .github/claude-code/ (TRDD-CQV6O4TO), so a new Claude Code release cannot
+      # redden this gate with no plugin change. Before a push, scripts/test-hooks.mjs runs the tests with this version too
       # when another one is installed (TRDD-HNBZOTR4).
       - name: Install Claude Code
-        run: npm install -g @anthropic-ai/claude-code@2.1.354
+        run: node scripts/pinned-claude.mjs >> "$GITHUB_PATH"
 
       - name: Run tests (shard ${{ matrix.group }} of 2)
         run: |

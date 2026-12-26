@@ -307,3 +307,117 @@ test('open.sh is executable, runs the launcher with its arguments, and exits 2 w
   assert.equal(none.status, 2, none.stderr)
   assert.match(none.stderr, /brew install node@22/)
 })
+
+// ---- a program that shows the page itself (TRDD-DNFV62OL) ----
+
+/** What a program reads: stdout is one line of JSON and nothing else. */
+async function asked(args, extra) {
+  const said = await launch(['--json', ...args], extra)
+  const lines = said.stdout.split('\n')
+  assert.equal(lines.length, 2, said.stdout)
+  assert.equal(lines[1], '')
+  const answer = JSON.parse(lines[0])
+  assert.equal(answer.v, 1)
+  assert.equal(said.status, answer.state === 'failed' ? 1 : 0, said.stderr)
+  return answer
+}
+/** Loads an address as a browser does; the answer holds the events of the page open until close(). */
+async function openPage(url) {
+  const entry = await get(port, new URL(url).pathname + new URL(url).search)
+  assert.equal(entry.status, 302, url)
+  const cookie = entry.headers['set-cookie'][0].split(';')[0]
+  return new Promise((resolve, reject) => {
+    const req = http.get({ host: '127.0.0.1', port, path: '/events', headers: { cookie }, agent: false }, (res) => {
+      res.resume()
+      resolve({ close: () => req.destroy() })
+    })
+    req.on('error', reject)
+  })
+}
+
+test('--json: the address and an id for one caller, "open" for the next, no browser, and --stop ends the helper once the page is closed', async () => {
+  const mine = await asked([], { PATH: `${path.join(temp, 'none')}:${process.env.PATH}` })
+  assert.deepEqual(Object.keys(mine), ['v', 'state', 'url', 'id'])
+  assert.equal(mine.state, 'yours')
+  const page = await openPage(mine.url)
+  assert.deepEqual(await asked([]), { v: 1, state: 'open' })
+  // Not under an open page, whoever asks.
+  assert.deepEqual(await asked(['--stop', '--id', mine.id]), { v: 1, state: 'open' })
+  assert.equal(running().length, 1)
+  // The page may still be closing when the order comes.
+  setTimeout(page.close, 700)
+  assert.deepEqual(await asked(['--stop', '--id', mine.id]), { v: 1, state: 'stopped' })
+  assert.deepEqual(running(), [], 'the helper must be gone when the answer comes')
+  assert.equal(fs.existsSync(runFile), false)
+  assert.deepEqual(await asked(['--stop']), { v: 1, state: 'none' })
+})
+
+test('after --stop the next call gets its page at once, and hears of no loss', async () => {
+  const first = await asked([])
+  const page = await openPage(first.url)
+  page.close()
+  assert.equal((await asked(['--stop'])).state, 'stopped')
+  // A helper that waited for the last page to come back would give no address for this long.
+  const next = await launch(['--no-browser'], { THREEP_KANBAN_RETURN_MS: '60000', THREEP_KANBAN_DEADLINE_MS: '20000' })
+  assert.match(next.stdout, URL_LINE)
+  assert.doesNotMatch(next.stdout, /last helper/)
+})
+
+test('--stop leaves the page of another caller that is on its way alone, and gives up its own', async () => {
+  const mine = await asked([])
+  assert.deepEqual(await asked(['--stop']), { v: 1, state: 'coming' })
+  assert.deepEqual(await asked(['--stop', '--id', 'somebody else']), { v: 1, state: 'coming' })
+  assert.equal(running().length, 1)
+  assert.deepEqual(await asked(['--stop', '--id', mine.id]), { v: 1, state: 'stopped' })
+  assert.deepEqual(running(), [])
+})
+
+test('--json says what failed, and --stop says so of a helper that does not know the order', async () => {
+  const busy = net.createServer((socket) => { socket.on('error', () => {}).resume().end('not ours\n') }).listen(port, '127.0.0.1')
+  await new Promise((done) => busy.once('listening', done))
+  try {
+    const failed = await asked([], { THREEP_KANBAN_DEADLINE_MS: '4000' })
+    assert.equal(failed.state, 'failed')
+    assert.match(failed.message, /did not start or does not answer/)
+  } finally {
+    await new Promise((done) => busy.close(done))
+  }
+  // A helper of an older release: it answers for its health and refuses the unknown route.
+  assert.equal((await launch()).status, 0)
+  const { token, pid } = readRun()
+  process.kill(pid, 'SIGKILL')
+  for (let i = 0; i < 200 && alive(pid); i++) await sleep(20)
+  const old = http.createServer((req, res) => {
+    const known = req.url === '/health' && req.headers['x-kanban-token'] === token
+    res.writeHead(known ? 200 : 404).end(known ? '{"v":1,"pid":1,"pages":0,"instances":[]}' : 'Unknown route.\n')
+  }).listen(port, '127.0.0.1')
+  await new Promise((done) => old.once('listening', done))
+  try {
+    const refused = await asked(['--stop'])
+    assert.equal(refused.state, 'failed')
+    assert.match(refused.message, /does not take the order to end/)
+  } finally {
+    old.closeAllConnections()
+    await new Promise((done) => old.close(done))
+  }
+})
+
+test('--stop without --json speaks in plain lines', async () => {
+  assert.equal((await launch(['--stop'])).stdout, 'Realtime kanban: no helper was running.\n')
+  await launch()
+  assert.match((await launch(['--stop'])).stdout, /^Another call is opening/)
+})
+
+test('bin/realtime-kanban runs the launcher, also through a link, and answers in JSON when there is no Node', { skip: !posix }, async () => {
+  const link = path.join(temp, 'kanban')
+  fs.symlinkSync(path.join(ROOT, 'bin', 'realtime-kanban'), link)
+  const said = await run(link, ['--stop', '--json'])
+  assert.equal(said.stdout, '{"v":1,"state":"none"}\n', said.stderr)
+  const bin = path.join(temp, 'bin')
+  fs.mkdirSync(bin)
+  fs.symlinkSync('/usr/bin/dirname', path.join(bin, 'dirname'))
+  const none = await run('/bin/bash', [path.join(ROOT, 'bin', 'realtime-kanban'), '--json'], { PATH: bin, THREEP_NODE_CANDIDATES: '', NVM_DIR: bin })
+  assert.equal(none.status, 2, none.stderr)
+  assert.deepEqual(Object.keys(JSON.parse(none.stdout)), ['v', 'state', 'message'])
+  assert.match(none.stdout, /"state":"failed","message":"needs Node \d+-\d+; none found\."/)
+})

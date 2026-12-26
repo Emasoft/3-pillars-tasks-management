@@ -9,6 +9,8 @@ status: draft
 
 Source of truth: `src/scripts/trddgrep.mjs` (T), with the lib modules it calls. Abbreviations: `T` = src/scripts/trddgrep.mjs, `S` = src/lib/trdd-store.ts, `I` = src/lib/trdd-identity.ts, `C` = src/lib/pillar/cli.ts, `P` = src/lib/pillar/stdio.ts. Every line is copied from source; `<x>` marks a placeholder, `<JSON x>` a `JSON.stringify` value. `—` is the em dash in the source. "stderr" means `console.error`, "stdout" means `console.log`. Exit codes are the `process.exit` value at the same site.
 
+With `--error-class`, or `THREEP_ERROR_CLASS=1`, every refusal ends with one more line on stderr, `error-class: <CLASS>`; the classes are in `src/lib/pillar/finish.ts` and what they mean in `docs/trddgrep-contract-notes-for-consumers.md` (TRDD-6J0BA0JS). The rows below are the same with and without it.
+
 ## Table: one row per message format
 
 | # | Format | Exit | Stream | Verb(s) | Source |

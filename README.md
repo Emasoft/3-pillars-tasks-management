@@ -1,16 +1,17 @@
 # 3-pillars-tasks-management
 
 <!--BADGES-START-->
-![version](https://img.shields.io/badge/version-0.4.0-blue)
+![version](https://img.shields.io/badge/version-0.3.0-blue)
 <!--BADGES-END-->
 
-A Claude Code plugin with the offline tools of the 3-pillars design system. A project keeps its tasks, rules and specs as plain Markdown files in `design/`: TRDD cards, one PRRD rules file, and specs. The kanban board is a view over the cards: a card's column is its `column:` field. No server is needed.
+A Claude Code plugin with the offline tools of the 3-pillars design system. A project keeps its tasks, rules and specs as plain Markdown files in `design/`: TRDD cards, one PRRD rules file, and specs. The TRDDs are the kanban: a card's column is its `column:` field, and every board, page or export is only a view of the files. No server is needed.
 
 | Pillar | File | Tool |
 |---|---|---|
 | TRDD (task card) | `design/tasks/*.md`, `design/proposals/*.md` | `trddgrep` |
 | PRRD (project rules, golden and silver) | `design/requirements/PRRD.md` | `prrdgrep` |
-| Specs | `design/specs/` | `specgrep` |
+| Specs | `design/specs/`, subfolders included | `specgrep` |
+| The kanban of one project or of all, read from the TRDDs | the TRDD files | `kanbangrep` |
 
 ## Installation
 
@@ -32,32 +33,51 @@ User scope is recommended: the tools and rules help in every project.
 ```bash
 trddgrep                                  # the board
 trddgrep next                             # what is workable now
-trddgrep show <id>                        # one card
-trddgrep new --title "Fix login" --task-type bugfix   # needs a project-id in the PRRD (prrdgrep init sets it), else --author <you>
+trddgrep show <id>                        # one card; cat <id> prints its whole file
+trddgrep new --title "Fix login" --task-type bugfix   # written as main-agent@<project>; --author names another
 trddgrep new --local --title "Edit my local config" --task-type infra   # a LOCAL card: *_localscope.md, gitignored
 trddgrep move <id> testing                # change a card's column; one that skips columns is refused
 trddgrep set <id> depends-on "[TRDD-<id>]" # what has to be completed first; blocked-by and the column follow
 trddgrep --key-phrase frontend-testing    # the cards filed under exactly that phrase
 prrdgrep add silver "Run lint before commit"   # CREATE a rule (next number, version .1)
 prrdgrep edit S2.1 --expect "old" --replace "new"   # MODIFY one existing rule (bumps its version)
-trddgrep help                             # also: prrdgrep help, specgrep help
+kanbangrep --all --column dev,testing     # the cards of every project of this machine in these columns
+kanbangrep --format html > board.html     # also json, ndjson, xml, md, tsv; it reads the cards and never writes one
+trddgrep help                             # also: prrdgrep help, specgrep help, kanbangrep help
 ```
 
 A card is PROJECT scope (tracked) by default. `trddgrep new --local ...` mints a LOCAL card: its name ends in `_localscope.md` and git ignores it.
 `prrdgrep add` and `prrdgrep edit` are distinct: add creates a new rule and never modifies one, edit modifies an existing rule by number and never creates one. Rule numbers are never reused once the PRRD carries the `highest-rule-number:` frontmatter line: it keeps the highest number ever declared, add numbers past it, edit raises it when it removes a rule, and the guard refuses lowering or dropping it. `prrdgrep init --upgrade` adds the line to an older PRRD; without it a deleted top rule can be reissued.
 
 Moves into `design/archived/`, to `refused`, or from a proposal to `planned` record an approver.
-With no `--approver`, those moves use `main-agent@<project-id>` from the PRRD and refuse if it has no `project-id:`.
-Without a declared project ID, pass `--approver` with your own identity. If you are the project's main session,
-use `main-agent@<project-id>` with your project's actual identifier. In this case the CLI checks the format,
-not the project ID. The recorded identity is self-declared; it does not authenticate the caller.
+With no `--approver`, those moves use `main-agent@<project-id>` with the `project-id:` of the PRRD, or with the name of the
+project folder when the PRRD declares none. `trddgrep env` names it, and an invented `main-agent@` name is refused.
+Pass `--approver` where the folder name gives no such name. The recorded identity is self-declared; it does not
+authenticate the caller.
 
 Exit codes: 0 ok, 1 no match or findings, 2 could not run, 3 partial answer. Run `<tool> --version` to check which copy runs.
+
+AI Maestro installs tools with the same names in `~/.local/bin`. They are another program: `edit` there may leave `updated:` as it was, `--version` is refused, and `--porcelain` on the board is ignored. In a Claude Code session with this plugin a bare name runs this plugin's tool (see `path` in What a session start installs); in a session of the AI Maestro harness its own launcher answers. Everywhere else, in a terminal, a script or CI, call the plugin's copy by its path, `~/.claude/plugins/data/3-pillars-tasks-management-<marketplace>/bin/trddgrep`. It stays the same after an update. `trddgrep env` prints `binary=`, the copy that runs, and `shadowed-by=` when another one comes first on `PATH`.
+For a program that calls a tool, `--error-class` (or `THREEP_ERROR_CLASS=1`) adds one last line to stderr after a refusal,
+`error-class: <CLASS>`: `USAGE`, `AUTHOR`, `NOT-FOUND`, `RULE`, `STALE`, `FAILED` or `PARTIAL`.
+[The notes for consumers](docs/trddgrep-contract-notes-for-consumers.md#refusals-by-class) say what to do on each.
+[The header guard](docs/header-guard.md) says which fields of a TRDD no plain write changes, and how a damaged header is repaired.
 
 If `command -v prrdgrep` selects a different installation, use the full path to the
 3-pillars shim in the plugin data folder's `bin/`. If that shim is unavailable, use
 `bin/prrdgrep` from the 3-pillars plugin directory for rule lookups. The 3-pillars
 CLI accepts `show 36` for the current version of rule 36; an older launcher may not.
+
+## The kanban of all projects
+
+`kanbangrep` answers questions about many cards at once and exports the kanban. It holds no information of its own: each call reads the TRDD files with the reader of `trddgrep`, prints what they say at that moment, and ends.
+
+- Without an option it reads the project of the current folder, with `--all` every project that the tools have seen on this machine, with `--design-dir` the folders you name.
+- `--column`, `--zone`, `--project`, `--assignee` and a search pattern narrow the answer. `--counts` prints how many cards each column holds.
+- `--format` is `text`, `json`, `ndjson`, `xml`, `html`, `md` or `tsv`. The first line of the `tsv` and the fields of the others have the names of the card's own header fields.
+- A card whose header cannot be read is in every answer, with the reason, and the exit code is then 3.
+
+For a view that follows the cards while they move, use the realtime kanban page.
 
 ## When the header of a card is damaged
 
@@ -85,6 +105,7 @@ Two forms count as damage too: a comment in the header with a blank line over it
 - Only running sessions count. When the last session of a project closes, its cards leave the page. A project without a `design/` folder is not shown. The global cards belong to no session and are always there, under the name Global.
 - Everything stays on this machine. A small helper on `127.0.0.1` watches the card folders and feeds the page. Only the skill starts it, and it stops 10 minutes after the page is closed.
 - There is one helper and one page on the whole machine, however many sessions run the skill, also at the same moment and with different `CLAUDE_CONFIG_DIR`. While the page is open, the skill starts nothing and opens nothing. If the helper is killed, the next call brings the open page back instead of opening a second one.
+- A program can show the page itself: `realtime-kanban --json` prints one line of JSON with the address, and `realtime-kanban --stop --json --id <id>` ends the helper once that page is closed. The Herdr mod `kanban-view` does so: a button there shows the page over the whole window, and its exit button ends page and helper.
 
 ## Mods
 
@@ -105,7 +126,8 @@ Two forms count as damage too: a comment in the header with a blank line over it
 The `plugin-setup` mod does this at each session start. In an interactive session it runs after the session has started, so the prompt never waits for it. A session that is not interactive (`claude -p`, the SDK) waits for it before the first model request, as the SessionStart scripts of earlier versions made it wait, because such a session ends with its turn and would cut the setup short. Each item is a switch in `/pillars-switches`.
 
 - A check of the tool bundles in `bin/lib`, which runs nothing: the plugin ships them built, and users never compile. A bundle that is missing or empty is named, with the way to get it back: uninstall the plugin with `claude plugin uninstall 3-pillars-tasks-management --scope <scope> --keep-data`, then install it again with `claude plugin install 3-pillars-tasks-management --scope <scope>`, in the scope it is installed in (`claude plugin list` shows it). An update brings nothing back at the same version. After a change of `src/`, `/3-pillars-tasks-management:rebuild-binaries` rebuilds them.
-- Shims for `trddgrep`, `prrdgrep` and `specgrep` in the plugin data folder `bin/`.
+- Shims for `trddgrep`, `prrdgrep`, `specgrep`, `kanbangrep` and `realtime-kanban` in the plugin data folder `bin/`, whose path stays the same after an update.
+- `path`: that `bin/` folder at the front of `PATH` for the session (a shell profile may still put folders before it), so that a bare `trddgrep`, `prrdgrep`, `specgrep` or `kanbangrep` in a Bash call runs the tools of this plugin and not another copy on the machine. It does nothing on Windows, when a tool has no shim of this copy there, or in a session of the AI Maestro harness (`AIM_AGENT_NAME` set), whose own launcher keeps answering there.
 - Three rules in the `rules/` folder of your Claude config dir: `prrd-design-rules.md`, `trdd-design-tasks.md`, `universal-kanban.md`, and the reference files they point at, in the plugin data folder.
 
 ## Uninstall

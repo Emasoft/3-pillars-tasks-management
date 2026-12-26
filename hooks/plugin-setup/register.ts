@@ -1,15 +1,16 @@
-// plugin-setup wiring, increment 5b (TRDD-P0F9IGRW Plan v2 item 3): the I/O of the bundles and deps functions. It
-// looks at the machine and the files, runs the commands and writes the stamps; every decision and every text is in
-// logic.ts.
+// plugin-setup wiring, increment 5b (TRDD-P0F9IGRW Plan v2 item 3): the I/O of the bundles and deps functions, and of
+// the path function (TRDD-20HF9816). It looks at the machine and the files, runs the commands and writes the stamps;
+// every decision and every text is in logic.ts.
 // Its caller is start.ts (increment 5d), which hooks/index.ts runs at each session start and which owns each function's
 // switch (PRRD G58.1) and where the lines go (PRRD G59.1). rules-io.ts (increment 5c, the shims and rules) reuses its
 // Node search (findNode), its looks and its report shape.
 //
 // It takes over from scripts/ensure-deps.sh (deps) and adds the check of the bundles, which runs nothing (TRDD-0IKZJBOO).
 // Every call goes through $: $.session.machine for the platform, $.process.hookEnv for DATA and for the env the install
-// runs with, $.env.get for PATH and the Node folders, $.fs for files, and $.process.run with an argv, never through a
-// shell. WHY no shell: the mod is a hooks module so that it also runs on Windows without Git Bash, where the .sh hooks
-// cannot; npm runs there as node.exe npm-cli.js, since Windows starts npm.cmd only through cmd.exe.
+// runs with, $.env.get for PATH and the Node folders, $.env.set for PATH (path), $.fs for files, and $.process.run with
+// an argv, never through a shell. WHY no shell: the mod is a hooks module so that it also runs on Windows without Git
+// Bash, where the .sh hooks cannot; npm runs there as node.exe npm-cli.js, since Windows starts npm.cmd only through
+// cmd.exe.
 // cspell:ignore sysname
 import type { EngineInterface } from 'claude-code'
 
@@ -51,6 +52,7 @@ import {
   nvmRoot,
   parseConfig,
   parseProbe,
+  pathDecision,
   pathDirs,
   pathWith,
   platformOf,
@@ -63,6 +65,7 @@ import {
   type Platform,
   type ProbedNode,
   type SetupConfig,
+  type ShimsDone,
 } from './logic'
 
 /** What a session start knows before bundles and deps run (loadSetup). */
@@ -82,16 +85,18 @@ export type SetupContext = {
 
 /** What one function did. */
 export type SetupReport = {
-  fn: 'bundles' | 'deps' | 'shims' | 'rules'
+  fn: 'bundles' | 'deps' | 'shims' | 'rules' | 'path'
   /**
    * bundles: off, unsupported, none, missing or failed. deps: off, none, skip, refused, installed, failed or busy. shims
-   * and rules (rules-io.ts): off, skip, busy, none, updated or failed.
+   * and rules (rules-io.ts): off, skip, busy, none, updated or failed. path: off, skip, none, set or refused.
    */
   outcome: string
   /** For the person: what failed or was left undone; empty when all went well or nothing was due. */
   lines: string[]
   /** For the debug log: why nothing was due, what was done, and the stderr of a command that failed (5d masks it there). */
   detail: string[]
+  /** The shims alone: the folder and the tools left without a shim, once every tool was checked; absent when they stopped (TRDD-20HF9816). */
+  done?: ShimsDone
 }
 
 // $.process.run waits 30 s by default and ten minutes at most. A probe gets what bin/trddgrep.mjs gives it; an npm step
@@ -230,6 +235,31 @@ export async function runBundles($: EngineInterface, ctx: SetupContext, enabled:
   if (decision.kind === 'unsupported') return report('unsupported', [decision.line])
   if (decision.kind === 'none') return report('none', [], [`every bundle is present: ${decision.bundles.join(', ')}`])
   return report('missing', [decision.line])
+}
+
+/**
+ * path (TRDD-20HF9816, GitHub issue 53): puts the folder the shims function wrote first on PATH with $.env.set, once, so
+ * a bare trddgrep, prrdgrep or specgrep runs this plugin's tools; pathDecision of logic.ts says when it does nothing. It
+ * says everything in the debug log alone: a { deny } or an error of $.env.set is a detail line, never a line for the
+ * person and never a failed setup, since the tools still run by the paths the rules give.
+ */
+export async function runPath($: EngineInterface, ctx: SetupContext, enabled: boolean, shims: SetupReport): Promise<SetupReport> {
+  const report = reporter('path')
+  // WHY before any read: a function that is switched off makes no call at all.
+  if (!enabled) return report('off')
+  try {
+    // WHY only AIM_AGENT_NAME: it marks a session of the AI Maestro harness; the other variable the harness sets, AID_AUTH,
+    // is secret and stays unread. WHY literal names: the host answers only for a name that the module spells out.
+    const harness = (await $.env.get('AIM_AGENT_NAME')) !== undefined
+    const path = (await $.env.get('PATH')) ?? ''
+    const d = pathDecision({ os: ctx.os, data: ctx.data, shims: shims.outcome !== 'off', done: shims.done ?? null, harness, path })
+    if (d.action === 'none') return report(d.outcome, [], [d.why])
+    const set = await $.env.set('PATH', d.path)
+    if (set.deny !== undefined) return report('refused', [], [`PATH was not set (${set.deny})`])
+    return report('set', [], [`${pathDirs(ctx.os, d.path)[0]} is now the first entry of PATH`])
+  } catch (error) {
+    return report('refused', [], [`PATH was not set (${why(error)})`])
+  }
 }
 
 /** A probed Node, or null when the path is no file, cannot start, or does not answer the probe (find-node.sh skips it so). */

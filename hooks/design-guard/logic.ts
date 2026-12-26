@@ -226,52 +226,261 @@ export const doesNothing = (read: Reading): boolean => read.writes.length === 0 
 
 type Piece = { kind: 'text' | 'var' | 'run' | 'list'; text: string; quoted: boolean }
 type Word = Piece[]
-type Redirect = { op: string; word: Word; body?: string }
-type Step = { kind: 'command'; words: Word[]; redirects: Redirect[]; piped: boolean } | { kind: 'open' } | { kind: 'close' }
+/** A here-document's operator and delimiter word; raw is the word as written, from which the shell takes the delimiter. */
+type Redirect = { op: string; word: Word; body?: string; raw?: string }
+/** run: an arithmetic command (( )), read as a command too, since dash reads it as two subshells. */
+type Step = { kind: 'command'; words: Word[]; redirects: Redirect[]; piped: boolean } | { kind: 'open' } | { kind: 'close' } | { kind: 'run'; text: string } | { kind: 'unclosed' }
 
-/** Where the double quote opened before `at` closes; the end of the text when it never does. */
-function quoteEnd(text: string, from: number): number {
+// TRDD-BIZ604LV: what a bracket holds decides how its text is read, as the shell reads it. 'command' (a substitution, a
+// subshell, ${ cmd; }): quotes, comments, here-documents, and (( )) and a[i]= as arithmetic. 'list' (the words of x=( )):
+// quotes and comments, no here-document. 'plain' (arithmetic, ${...}, a subscript): quotes only, since there << is a
+// shift and # no comment. 'quoted' (a ${...} in double quotes): as plain, but there bash reads ' as a quote and zsh as
+// text, so the command is read both ways (readCommand). Reading << in arithmetic as a here-document, or a # that holds a
+// quote as no comment, made the rest of the text unread, so a write after it was not seen.
+type Inside = 'command' | 'list' | 'plain' | 'quoted'
+/** How deep expansions inside expansions are told apart. Past it a bracket only counts, so that no text can make the reader
+ * recurse without end; what is deeper is read again by walk, whose own MAX_DEPTH makes the command unsure. */
+const MAX_NEST = 32
+/** Which shell the reading at work follows where bash and zsh read a text apart, and whether the text has such a place.
+ * Set only by readCommand, around one synchronous reading. */
+let dialect: 'bash' | 'zsh' = 'bash'
+let diverged = false
+/**
+ * TRDD-BIZ604LV: what one reading may look at, in characters, counted in every loop that scans the text. Some unclosed
+ * shapes make the scanners read the same text again at each word (20,000 characters of them took 1.4 to 3.1 s): past
+ * this a command is read as unsure, with every path it names, so that one naming a design folder is refused.
+ */
+const TOO_COSTLY = new Error('design-guard: the command is too costly to read')
+let work = 0
+let budget = Number.POSITIVE_INFINITY
+const WORK_BASE = 2_000_000
+const WORK_PER_CHARACTER = 200
+const spend = (): void => {
+  if (++work > budget) throw TOO_COSTLY
+}
+
+/** Where the double quote opened before `from` closes; the end of the text when it never does. */
+function quoteEnd(text: string, from: number, nest = 0): number {
   for (let at = from; at < text.length; at++) {
+    spend()
     // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
     if (text[at] === '\\') at++
     // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
     else if (text[at] === '"') return at
-    // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
-    else if (text[at] === '$' && text[at + 1] === '(') at = closing(text, at + 2, '(', ')')
+    else at = expansionEnd(text, at, nest, true) ?? at
   }
   return text.length
 }
 
-/** Where the bracket opened before `from` closes, past quotes and here-documents; the end of the text when it never does. */
-function closing(text: string, from: number, open: string, close: string): number {
+/** Where the quote `quote` opened before `from` closes, a backslash escaping the next character; the end of the text when it never does. */
+function escapedEnd(text: string, from: number, quote: string): number {
+  for (let at = from; at < text.length; at++) {
+    spend()
+    // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+    if (text[at] === '\\') at++
+    // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+    else if (text[at] === quote) return at
+  }
+  return text.length
+}
+
+/** Whether a single quote starts at `at`: '...', or $'...' with `at` on its $. */
+// ubs:ignore -- compares characters of the shell text being parsed; nothing is authenticated.
+const opensSingle = (text: string, at: number): boolean => text[at] === "'" || (text[at] === '$' && text[at + 1] === "'")
+
+/**
+ * Where the single quote that starts at `at` closes; -1 when it never does. TRDD-BIZ604LV: $'...' holds backslash escapes,
+ * so \' does not end it; every scanner that skips quotes asks here, since one that read $'a\'b' as a plain quote opened a
+ * second one at its end and took the rest of the command for quoted text. Inside double quotes $' is no such quote, and
+ * the scanners never ask there: a double quote is skipped whole before.
+ */
+function singleEnd(text: string, at: number): number {
+  // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+  if (text[at] === "'") return text.indexOf("'", at + 1)
+  const end = escapedEnd(text, at + 2, "'")
+  return end < text.length ? end : -1
+}
+
+/**
+ * Where the arithmetic opened by (( before `from` ends: the first of its two closing brackets; -1 when its brackets do not
+ * close as a pair, which bash reads as a subshell in a substitution ($((a) b) is $( (a) b)). Brackets only count here,
+ * past quotes, and no expansion inside is followed, so nested arithmetic costs one pass and not one per level.
+ */
+function arithmeticEnd(text: string, from: number): number {
   let depth = 1
   for (let at = from; at < text.length; at++) {
+    spend()
     const char = text[at]
     if (char === '\\') at++
-    else if (char === "'") {
-      const end = text.indexOf("'", at + 1)
+    else if (opensSingle(text, at)) {
+      at = singleEnd(text, at)
+      if (at < 0) return -1
+    } else if (char === '"' || char === '`') {
+      at = escapedEnd(text, at + 1, char)
+      if (at >= text.length) return -1
+    } else if (char === '(') depth++
+    // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+    else if (char === ')' && --depth === 0) return text[at + 1] === ')' ? at : -1
+  }
+  return -1
+}
+
+/** Whether the ${ before `from` opens a function substitution of bash 5.3, ${ cmd; } or ${| cmd; }, which runs commands. */
+const funsub = (text: string, from: number): boolean => /[ \t\n|]/.test(text[from] ?? '')
+
+/** The last index of the expansion that starts at `at`: $(...), $((...)), ${...}, $[...] or a backquoted command; undefined for none. */
+function expansionEnd(text: string, at: number, nest = 0, quoted = false): number | undefined {
+  if (nest > MAX_NEST) return undefined
+  // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+  if (text[at] === '`') return escapedEnd(text, at + 1, '`')
+  // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+  if (text[at] !== '$') return undefined
+  const next = text[at + 1]
+  if (next === '(') {
+    // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+    const end = text[at + 2] === '(' ? arithmeticEnd(text, at + 3) : -1
+    return end >= 0 ? end + 1 : closing(text, at + 2, '(', ')', 'command', nest + 1)
+  }
+  if (next === '{') return closing(text, at + 2, '{', '}', funsub(text, at + 2) ? 'command' : quoted ? 'quoted' : 'plain', nest + 1)
+  if (next === '[') return closing(text, at + 2, '[', ']', 'plain', nest + 1)
+  return undefined
+}
+
+/**
+ * Where the subscript of an assignment word that starts at `at` closes (a[i]=x, a[i]+=x); undefined when none starts there.
+ * Brackets only count, past quotes, as in arithmeticEnd: a scan that followed the expansions inside, tried at each word
+ * that can be one, read the same text again at every level, and nested words then cost time that doubles per level.
+ */
+function subscriptEnd(text: string, at: number): number | undefined {
+  const name = /[A-Za-z_]\w*\[/y
+  name.lastIndex = at
+  if (!name.test(text)) return undefined
+  let depth = 1
+  for (let end = name.lastIndex; end < text.length; end++) {
+    spend()
+    const char = text[end]
+    if (char === '\\') end++
+    else if (opensSingle(text, end)) {
+      end = singleEnd(text, end)
+      if (end < 0) return undefined
+    } else if (char === '"' || char === '`') {
+      end = escapedEnd(text, end + 1, char)
+      if (end >= text.length) return undefined
+    } else if (char === '[') depth++
+    // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+    else if (char === ']' && --depth === 0) return text[end + 1] === '=' || text.startsWith('+=', end + 1) ? end : undefined
+  }
+  return undefined
+}
+
+/** Whether the reserved word `word` stands at `at`, whole. */
+const reserved = (text: string, at: number, word: string): boolean => text.startsWith(word, at) && !/[\w-]/.test(text[at + word.length] ?? '')
+
+/** Whether `at` is where a command starts inside the bracket that opened before `from`: what can open a case. */
+function commandAt(text: string, at: number, from: number): boolean {
+  let prev = at - 1
+  while (prev >= from && /[ \t]/.test(text[prev] ?? '')) prev--
+  if (prev < from || /[;&|(\n{`]/.test(text[prev] ?? '')) return true
+  return /(?:^|[\s;&|(])(?:do|then|else|elif|if|while|until|time|!)$/.test(text.slice(Math.max(from, prev - 6), prev + 1))
+}
+
+/** Where a case stands: its subject, a pattern (its own brackets counted, `fresh` before its first character) or a body. */
+type Case = { state: 'subject' | 'pattern' | 'body'; depth: number; fresh: boolean }
+/** A here-document whose operator was read and whose text starts after the end of its line: <<- strips tabs. */
+type Doc = { strip: boolean; mark: string }
+
+/**
+ * Where the line after the texts of these here-documents starts, each in turn, from `from`; the end of the text when the
+ * last never ends. A line ends one when it is its delimiter, spaces after it allowed (ending early reads more, never less).
+ */
+function bodiesEnd(text: string, from: number, docs: readonly Doc[]): number {
+  let at = from
+  for (const doc of docs) {
+    while (at < text.length) {
+      const end = text.indexOf('\n', at)
+      const line = text.slice(at, end < 0 ? text.length : end)
+      at = end < 0 ? text.length : end + 1
+      if ((doc.strip ? line.replace(/^\t+/, '') : line).trimEnd() === doc.mark) break
+    }
+  }
+  return at
+}
+
+/** Where the bracket opened before `from` closes, its text read as `inside` says; the end of the text when it never does. */
+function closing(text: string, from: number, open: string, close: string, inside: Inside = 'command', nest = 0): number {
+  let depth = 1
+  // TRDD-BIZ604LV: the here-documents of a line, whose texts start after its end, in order; a line can open several.
+  const docs: Doc[] = []
+  const cases: Case[] = []
+  for (let at = from; at < text.length; at++) {
+    spend()
+    const char = text[at]
+    // A word starts here: where a comment, an arithmetic command or an assignment with a subscript can begin.
+    const starts = at === from || /[\s;&|()]/.test(text[at - 1] ?? '')
+    const top = cases[cases.length - 1]
+    if (top?.state === 'pattern' && top.fresh && !/[\s(]/.test(char ?? '')) top.fresh = false
+    if (char === '\\') at++
+    else if (char === '\n' && docs.length > 0) {
+      at = bodiesEnd(text, at + 1, docs) - 1
+      docs.length = 0
+    } else if (opensSingle(text, at)) {
+      // In a double-quoted ${...} bash reads a quote and zsh reads text; readCommand reads the command both ways.
+      if (inside === 'quoted') {
+        diverged = true
+        if (dialect === 'zsh') continue
+      }
+      const end = singleEnd(text, at)
       if (end < 0) return text.length
       at = end
-    } else if (char === '"') at = quoteEnd(text, at + 1)
+    } else if (char === '"') at = quoteEnd(text, at + 1, nest)
     // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
-    else if (char === '<' && text[at + 1] === '<') {
-      // A commit message is often written as a here-document inside a command substitution: its body holds any quote and bracket.
-      const doc = /<<(-?)[ \t]*(['"]?)([\w.-]+)\2/y
+    else if (char === '$' || char === '`') at = expansionEnd(text, at, nest, inside === 'quoted') ?? at
+    else if ((inside === 'command' || inside === 'list') && char === '#' && starts) {
+      // Up to the end of the line, which is read next: it may start the texts of here-documents.
+      const end = text.indexOf('\n', at)
+      if (end < 0) return text.length
+      at = end - 1
+    } else if (inside === 'command' && starts && reserved(text, at, 'case') && commandAt(text, at, from)) {
+      // TRDD-BIZ604LV: the ) that ends a case pattern is no bracket of the substitution; read as one, it ended the
+      // substitution early, and the rest was read inside the bracket around it, where a quote in a comment took it all.
+      cases.push({ state: 'subject', depth: 0, fresh: false })
+      at += 3
+    } else if (inside === 'command' && starts && cases[cases.length - 1]?.state === 'subject' && reserved(text, at, 'in')) {
+      cases[cases.length - 1] = { state: 'pattern', depth: 0, fresh: true }
+      at += 1
+    } else if (inside === 'command' && starts && (cases[cases.length - 1]?.state ?? 'subject') !== 'subject' && reserved(text, at, 'esac')) {
+      cases.pop()
+      at += 3
+    } else if (inside === 'command' && cases[cases.length - 1]?.state === 'pattern' && (char === '(' || char === ')')) {
+      // A pattern may open with a ( of its own, and hold the brackets of a glob; the ) that closes neither ends it.
+      const top = cases[cases.length - 1]!
+      if (char === '(' && top.fresh) top.fresh = false
+      else if (char === '(') top.depth++
+      else if (top.depth > 0) top.depth--
+      else top.state = 'body'
+    } else if (inside === 'command' && cases[cases.length - 1]?.state === 'body' && char === ';' && /[;&|]/.test(text[at + 1] ?? '')) {
+      // ;; ;& ;;& and zsh's ;| end a body: a pattern comes next.
+      cases[cases.length - 1] = { state: 'pattern', depth: 0, fresh: true }
+      at += text.startsWith(';;&', at) ? 2 : 1
+    // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+    } else if (inside === 'command' && starts && char === '(' && text[at + 1] === '(') {
+      const end = arithmeticEnd(text, at + 2)
+      if (end >= 0) at = end + 1
+      else if (open === '(') depth++
+    } else if (inside === 'command' && starts && /[A-Za-z_]/.test(char ?? '')) at = subscriptEnd(text, at) ?? at
+    // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+    else if (inside === 'command' && char === '<' && text[at + 1] === '<') {
+      // A commit message is often written as a here-document inside a command substitution: its text holds any quote and
+      // bracket. The delimiter is the word as written, quotes taken out (a $ in it stays).
+      const doc = /<<(-?)[ \t]*((?:'[^']*'|"[^"]*"|\\[^]|[^\s;&|<>()'"\\])+)/y
       doc.lastIndex = at
       // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
       const found = text[at + 2] === '<' ? null : doc.exec(text)
       // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
       if (found === null) at += text[at + 2] === '<' ? 2 : 1
       else {
-        const body = text.indexOf('\n', doc.lastIndex)
-        const lines = body < 0 ? [] : text.slice(body + 1).split('\n')
-        let end = body < 0 ? doc.lastIndex : body + 1
-        for (const line of lines) {
-          const last = (found[1] === '-' ? line.replace(/^\t+/, '') : line).trimEnd() === found[3]
-          end += line.length + (last ? 0 : 1)
-          if (last) break
-        }
-        at = Math.min(end, text.length) - 1
+        docs.push({ strip: found[1] === '-', mark: found[2]!.replace(/'([^']*)'|"([^"]*)"|\\([^])/g, (_, a, b, c) => a ?? b ?? c) })
+        at = doc.lastIndex - 1
       }
     } else if (char === open) depth++
     else if (char === close && --depth === 0) return at
@@ -279,31 +488,104 @@ function closing(text: string, from: number, open: string, close: string): numbe
   return text.length
 }
 
-/** The commands substituted inside a text that is not read word by word (a here-document, a ${...}). */
-function runsIn(text: string): string[] {
+/**
+ * TRDD-X4DZSZ2E: the commands of the process substitutions that stand as words of an array's text, <( ), >( ) and zsh's
+ * =( ): bash and zsh run them. Quotes and comments are skipped, so a quoted one is no word.
+ */
+function substitutionsIn(list: string): string[] {
   const runs: string[] = []
-  for (let at = text.indexOf('$('); at >= 0; at = text.indexOf('$(', at)) {
-    const end = closing(text, at + 2, '(', ')')
-    runs.push(text.slice(at + 2, end))
-    at = end
+  for (let at = 0; at < list.length; at++) {
+    spend()
+    const char = list[at]
+    const starts = at === 0 || /[\s(]/.test(list[at - 1] ?? '')
+    if (char === '\\') at++
+    else if (opensSingle(list, at)) {
+      at = singleEnd(list, at)
+      if (at < 0) break
+    } else if (char === '"') at = quoteEnd(list, at + 1)
+    else if (char === '#' && starts) {
+      at = list.indexOf('\n', at)
+      if (at < 0) break
+    } else if (list[at + 1] === '(' && (/[<>]/.test(char ?? '') || (starts && char === '='))) {
+      // <( ) and >( ) count inside a word too (bash and zsh read a<( ) as a and a substitution), =( ) only at its start.
+      const end = closing(list, at + 2, '(', ')')
+      runs.push(list.slice(at + 2, end))
+      at = end
+    }
   }
-  for (const found of text.matchAll(/`([^`]*)`/g)) runs.push(found[1] ?? '')
+  return runs
+}
+
+/**
+ * The commands substituted inside a text that is not read word by word (a here-document, an expansion, an array's words).
+ * An arithmetic expansion is given as its bracketed text, read as a subshell, as dash reads (( )): a reading that sees
+ * more writes, never fewer. Past MAX_NEST the whole text is given, for the same reason.
+ */
+function runsIn(text: string, nest = 0): string[] {
+  if (nest > MAX_NEST) return [text]
+  const runs: string[] = []
+  for (let at = 0; at < text.length; at++) {
+    spend()
+    const char = text[at]
+    // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+    if (char === '`') {
+      const end = text.indexOf('`', at + 1)
+      if (end < 0) break
+      runs.push(text.slice(at + 1, end))
+      at = end
+      // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+    } else if (char === '$') {
+      const next = text[at + 1]
+      // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+      const arithmetic = next === '(' && text[at + 2] === '(' ? arithmeticEnd(text, at + 3) : -1
+      if (arithmetic >= 0) {
+        runs.push(text.slice(at + 2, arithmetic + 1))
+        at = arithmetic + 1
+      } else if (next === '(') {
+        const end = closing(text, at + 2, '(', ')', 'command', nest + 1)
+        runs.push(text.slice(at + 2, end))
+        at = end
+      } else if (next === '{' || next === '[') {
+        const commands = next === '{' && funsub(text, at + 2)
+        // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+        const end = closing(text, at + 2, next, next === '{' ? '}' : ']', commands ? 'command' : 'plain', nest + 1)
+        const inner = text.slice(at + 2, end)
+        runs.push(...(commands ? [inner.replace(/^\|/, '')] : runsIn(inner, nest + 1)))
+        at = end
+      }
+    }
+  }
   return runs
 }
 
 const ANSI: Readonly<Record<string, string>> = { n: '\n', t: '\t', r: '\r', a: '', b: '', e: '', f: '', v: '' }
 const OPERATOR = /&>>|&>|<<<|<<-|<<|<>|<&|>>[|!]?|>[|!]|>&|<|>/y
+/**
+ * TRDD-X4DZSZ2E: zsh lets &> >& &>> >>& take ! or | (clobber), and has >>&, each one operator (zsh -n reads them). bash
+ * reads &>! as &> and a file named !, which it writes where it stands, and the others as errors.
+ */
+const ZSH_OPERATOR = /&>>[|!]?|&>[|!]?|<<<|<<-|<<|<>|<&|>>&[|!]?|>>[|!]?|>&[|!]?|>[|!]|<|>/y
+/** The redirection operator at `at` as the shell of the reading at work reads it; marks the text when bash and zsh differ. */
+function operatorAt(text: string, at: number): string | undefined {
+  OPERATOR.lastIndex = at
+  ZSH_OPERATOR.lastIndex = at
+  const [bash, zsh] = [OPERATOR.exec(text)?.[0], ZSH_OPERATOR.exec(text)?.[0]]
+  if (bash !== zsh) diverged = true
+  return dialect === 'zsh' ? zsh : bash
+}
 
 /** The simple commands of a shell text, in order, each as its words, with the subshells they stand in. */
 function stepsOf(text: string): Step[] {
   const steps: Step[] = []
   // One object, not variables: the closures below change them, and the compiler narrows only what they cannot reach.
-  const now = { words: [] as Word[], redirects: [] as Redirect[], word: undefined as Word | undefined, into: undefined as Redirect | undefined, bodies: [] as Redirect[], piped: false }
+  // start: where the word being read began, so that a here-document's delimiter is taken from the word as written.
+  const now = { words: [] as Word[], redirects: [] as Redirect[], word: undefined as Word | undefined, into: undefined as Redirect | undefined, bodies: [] as Redirect[], piped: false, start: 0 }
   // Between [[ and ]], < and > compare.
   // ubs:ignore -- compares shell word text with a glob token; nothing is authenticated.
   const inTest = (): boolean => now.words.some((word) => word[0]?.text === CLASS + CLASS) && !now.words.some((word) => word[0]?.text === ']]')
   let at = 0
   const add = (kind: Piece['kind'], piece: string, quoted: boolean): void => {
+    if (now.word === undefined) now.start = at
     const word = (now.word ??= [])
     const last = word[word.length - 1]
     if (kind === 'text' && last?.kind === 'text' && last.quoted === quoted) last.text += piece
@@ -312,7 +594,10 @@ function stepsOf(text: string): Step[] {
   const endWord = (): void => {
     if (now.word === undefined) return
     if (now.into === undefined) now.words.push(now.word)
-    else now.into.word = now.word
+    else {
+      now.into.word = now.word
+      now.into.raw = text.slice(now.start, at)
+    }
     now.into = undefined
     now.word = undefined
   }
@@ -324,17 +609,45 @@ function stepsOf(text: string): Step[] {
     now.redirects = []
     now.piped = piped
   }
+  // TRDD-BIZ604LV: a quote or bracket that never closes is a syntax error to bash and zsh, and what the reader then takes
+  // for its text may hold a write that a reading which closed it elsewhere saw: such a command is unsure.
+  let unclosedSeen = false
+  const unclosed = (): void => {
+    if (unclosedSeen) return
+    unclosedSeen = true
+    steps.push({ kind: 'unclosed' })
+  }
+  /** The last index of a bracket whose end `closing` gave, marked unclosed when it ran to the end of the text. */
+  const ended = (end: number): number => {
+    if (end >= text.length) unclosed()
+    return end
+  }
   const dollar = (quoted: boolean): void => {
     const next = text[at + 1] ?? ''
-    if (text.startsWith('$((', at)) {
+    // TRDD-BIZ604LV: $(( is arithmetic only when its brackets close as a pair; else it is $( (...) ), a substitution.
+    const arithmetic = text.startsWith('$((', at) ? arithmeticEnd(text, at + 3) : -1
+    if (arithmetic >= 0) {
+      for (const run of runsIn(text.slice(at + 3, arithmetic))) add('run', run, quoted)
       add('var', '', quoted)
-      at = closing(text, at + 2, '(', ')') + 1
+      at = arithmetic + 2
     } else if (next === '(') {
-      const end = closing(text, at + 2, '(', ')')
+      const end = ended(closing(text, at + 2, '(', ')'))
       add('run', text.slice(at + 2, end), quoted)
       at = end + 1
+    } else if (next === '{' && funsub(text, at + 2)) {
+      // ${ cmd; } and ${| cmd; } of bash 5.3 run their commands.
+      const end = ended(closing(text, at + 2, '{', '}'))
+      add('run', text.slice(at + 2, end).replace(/^\|/, ''), quoted)
+      add('var', '', quoted)
+      at = end + 1
+    } else if (next === '[') {
+      // $[ ] is arithmetic in bash and zsh.
+      const end = ended(closing(text, at + 2, '[', ']', 'plain'))
+      for (const run of runsIn(text.slice(at + 2, end))) add('run', run, quoted)
+      add('var', '', quoted)
+      at = end + 1
     } else if (next === '{') {
-      const end = closing(text, at + 2, '{', '}')
+      const end = ended(closing(text, at + 2, '{', '}', quoted ? 'quoted' : 'plain'))
       const inner = text.slice(at + 2, end)
       for (const run of runsIn(inner)) add('run', run, quoted)
       add('var', /^(\w+)(?::?[-=?][^]*)?$/.exec(inner)?.[1] ?? '', quoted)
@@ -355,6 +668,7 @@ function stepsOf(text: string): Step[] {
           end = coded.lastIndex - 1
         }
       }
+      if (end >= text.length) unclosed()
       add('text', unmarked(value), true)
       at = end + 1
     } else if (next === '"' && !quoted) at += 1
@@ -372,18 +686,23 @@ function stepsOf(text: string): Step[] {
     let end = at + 1
     // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
     while (end < text.length && text[end] !== '`') end += text[end] === '\\' ? 2 : 1
+    if (end >= text.length) unclosed()
     add('run', text.slice(at + 1, end).replace(/\\([\\`$])/g, '$1'), quoted)
     at = end + 1
   }
   const bodiesHere = (): void => {
     for (const doc of now.bodies) {
-      const mark = doc.word.map((piece) => piece.text).join('')
+      // TRDD-BIZ604LV: the shell ends a here-document at the delimiter as written, quotes taken out (a $ in it stays), and
+      // a line ending in CR LF ends one whose delimiter does. Each spelling that can be meant ends it, and so does a line
+      // with spaces after it: ending the text too early reads more of the command, never less, even where that refuses a
+      // harmless command whose here-document holds such a line.
+      const marks = new Set([doc.word.map((piece) => piece.text).join(''), (doc.raw ?? '').replace(/\\(.)|['"]/gs, '$1')])
       const lines: string[] = []
       while (at < text.length) {
         const end = text.indexOf('\n', at)
         const line = text.slice(at, end < 0 ? text.length : end)
         at = end < 0 ? text.length : end + 1
-        if ((doc.op === '<<-' ? line.replace(/^\t+/, '') : line) === mark) break
+        if (marks.has((doc.op === '<<-' ? line.replace(/^\t+/, '') : line).trimEnd())) break
         lines.push(line)
       }
       doc.body = lines.join('\n')
@@ -391,6 +710,7 @@ function stepsOf(text: string): Step[] {
     now.bodies = []
   }
   while (at < text.length) {
+    spend()
     const char = text[at]!
     if (char === '\\') {
       const next = text[at + 1] ?? ''
@@ -398,6 +718,7 @@ function stepsOf(text: string): Step[] {
       at += 2
     } else if (char === "'") {
       const end = text.indexOf("'", at + 1)
+      if (end < 0) unclosed()
       add('text', text.slice(at + 1, end < 0 ? text.length : end), true)
       at = end < 0 ? text.length : end + 1
     } else if (char === '"') {
@@ -416,6 +737,7 @@ function stepsOf(text: string): Step[] {
         else if (text[at] === '`') backtick(true)
         else add('text', text[at++]!, true)
       }
+      if (at >= text.length) unclosed()
       at += 1
     } else if (char === '$') dollar(false)
     else if (char === '`') backtick(false)
@@ -436,7 +758,7 @@ function stepsOf(text: string): Step[] {
     } else if (char === '<' || char === '>' || (char === '&' && text[at + 1] === '>')) {
       // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
       if (char !== '&' && text[at + 1] === '(') {
-        const end = closing(text, at + 2, '(', ')')
+        const end = ended(closing(text, at + 2, '(', ')'))
         add('run', text.slice(at + 2, end), false)
         at = end + 1
         continue
@@ -444,8 +766,8 @@ function stepsOf(text: string): Step[] {
       // A number written against the operator is a descriptor, not a word.
       if (now.word?.every((piece) => piece.kind === 'text' && !piece.quoted && /^\d+$/.test(piece.text)) === true) now.word = undefined
       endWord()
-      OPERATOR.lastIndex = at
-      const op = OPERATOR.exec(text)?.[0] ?? char
+      // TRDD-X4DZSZ2E: where the operators of the two shells differ, readCommand reads the command as each shell reads it.
+      const op = operatorAt(text, at) ?? char
       at += op.length
       if ((op === '>&' || op === '<&') && /[0-9-]/.test(text[at] ?? '')) {
         while (/[0-9-]/.test(text[at] ?? '')) at += 1
@@ -462,12 +784,33 @@ function stepsOf(text: string): Step[] {
       at += twice || (char === '|' && text[at + 1] === '&') ? 2 : 1
     } else if (char === '(') {
       const last = now.word?.[now.word.length - 1]
+      // TRDD-X4DZSZ2E: a word that starts with =( is zsh's process substitution through a file: its commands run, as in <( ),
+      // and so is the value of an assignment x==( ), x+==( ), x[1]==( ). A bare ==( is no assignment (zsh runs nothing).
+      const assigned = last?.kind === 'text' && !last.quoted && /^[A-Za-z_]\w*(?:\[.*\])?\+?==$/.test(last.text)
+      // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+      if (last?.kind === 'text' && !last.quoted && ((now.word?.length === 1 && last.text === '=') || assigned)) {
+        const end = ended(closing(text, at + 1, '(', ')'))
+        add('run', text.slice(at + 1, end), false)
+        at = end + 1
+        continue
+      }
       if (last?.kind === 'text' && !last.quoted && last.text.endsWith('=')) {
-        // An array: x=(a b). Its words are named, and what it stands for is not read.
-        const end = closing(text, at + 1, '(', ')')
-        for (const run of runsIn(text.slice(at + 1, end))) add('run', run, false)
+        // An array: x=(a b). Its words are named, and what it stands for is not read. A comment may stand in it, a
+        // here-document may not (TRDD-BIZ604LV). The substitutions among its words run (TRDD-X4DZSZ2E).
+        const end = ended(closing(text, at + 1, '(', ')', 'list'))
+        for (const run of [...runsIn(text.slice(at + 1, end)), ...substitutionsIn(text.slice(at + 1, end))]) add('run', run, false)
         add('list', text.slice(at + 1, end), false)
         at = end + 1
+        continue
+      }
+      // TRDD-BIZ604LV: (( )) whose brackets close as a pair is arithmetic in bash and zsh, where << is a shift; dash reads
+      // it as two subshells. It is read as a command of its own, so that both readings are seen.
+      // ubs:ignore -- compares one character of the shell text being parsed; nothing is authenticated.
+      const arithmetic = now.word === undefined && text[at + 1] === '(' ? arithmeticEnd(text, at + 2) : -1
+      if (arithmetic >= 0) {
+        endCommand()
+        steps.push({ kind: 'run', text: text.slice(at + 2, arithmetic) })
+        at = arithmetic + 2
         continue
       }
       endCommand()
@@ -477,6 +820,13 @@ function stepsOf(text: string): Step[] {
       endCommand()
       steps.push({ kind: 'close' })
       at += 1
+    } else if (now.word === undefined && subscriptEnd(text, at) !== undefined) {
+      // TRDD-BIZ604LV: the subscript of an assignment word, a[i]=x, is arithmetic in bash. It is read as a subscript
+      // wherever the word stands: where bash reads a here-document instead, this reads more of the command, never less.
+      const end = subscriptEnd(text, at)!
+      for (const run of runsIn(text.slice(text.indexOf('[', at) + 1, end))) add('run', run, false)
+      add('text', text.slice(at, end + 1), false)
+      at = end + 1
     } else {
       add('text', char === '*' ? STAR : char === '?' ? QUERY : char === '[' ? CLASS : char === '{' ? BRACE : char === '}' ? UNBRACE : char === ',' ? COMMA : char, false)
       at += 1
@@ -586,7 +936,8 @@ const set = (names: string): ReadonlySet<string> => new Set(names.split(' '))
 const table = <T>(rows: Record<string, T>): ReadonlyMap<string, T> => new Map(Object.entries(rows))
 
 const RESERVED = set('if then elif else while until do ! { } time coproc fi done esac')
-const WRITING_OPS = set('> >> >| >! >>| >>! &> &>> >& <>')
+// TRDD-X4DZSZ2E: zsh's &>! &>| >&! >&| &>>! &>>| >>& >>&! >>&| write too (zsh -n reads each).
+const WRITING_OPS = set('> >> >| >! >>| >>! &> &>> >& <> &>! &>| >&! >&| &>>! &>>| >>& >>&! >>&|')
 const SHELLS = set('sh bash zsh dash ksh fish')
 const INTERPRETERS = set('python pypy node nodejs bun deno tsx ts-node ruby perl php lua osascript rscript swift awk gawk mawk nawk')
 /** Writes every path given to it. */
@@ -1053,15 +1404,59 @@ function walk(read: Reading, text: string, scope: Scope, depth: number): void {
       outer.push(now)
       now = copyOf(now)
     } else if (step.kind === 'close') now = outer.pop() ?? now
+    // An arithmetic command, read as the commands dash would run in it (TRDD-BIZ604LV).
+    else if (step.kind === 'run') walk(read, step.text, copyOf(now), depth + 1)
+    else if (step.kind === 'unclosed') read.unsure = true
     else command(read, step, now, depth)
   }
 }
 
-/** What a Bash command writes, as far as its text tells. */
+/**
+ * What a Bash command writes, as far as its text tells. TRDD-BIZ604LV: the Bash tool runs the user's shell, bash or zsh,
+ * and where the two read a text apart (a quote in a double-quoted ${...}) it is read once as each reads it: what either
+ * reading writes counts.
+ */
 export function readCommand(text: string): Reading {
+  const outer = { dialect, diverged, work, budget }
+  try {
+    dialect = 'bash'
+    diverged = false
+    const bash = readAs(text)
+    if (!diverged) return bash
+    dialect = 'zsh'
+    return both(bash, readAs(text))
+  } catch (error) {
+    if (error !== TOO_COSTLY) throw error
+    const read = reading('shell')
+    read.unsure = true
+    named(read, { cwd: '.', vars: new Map() }, unmarked(text))
+    return read
+  } finally {
+    ;({ dialect, diverged, work, budget } = outer)
+  }
+}
+
+/** One reading. Its budget grows with the text: a reading in linear time never reaches it (WORK_PER_CHARACTER). */
+function readAs(text: string): Reading {
+  work = 0
+  budget = WORK_BASE + WORK_PER_CHARACTER * text.length
   const read = reading('shell')
   walk(read, unmarked(text), { cwd: '.', vars: new Map([['HOME', ['~']], ['TMPDIR', ['/tmp']], ['CLAUDE_PROJECT_DIR', [ROOT]]]) }, 0)
   return read
+}
+
+/** One reading of what two readings of a command do: every write, path and link of either, and each flag either raised. */
+function both(a: Reading, b: Reading): Reading {
+  return {
+    by: a.by,
+    writes: [...a.writes, ...b.writes],
+    cli: a.cli ?? b.cli,
+    unsure: a.unsure || b.unsure,
+    session: a.session || b.session,
+    starts: a.starts ?? b.starts,
+    names: new Set([...a.names, ...b.names]),
+    links: [...a.links, ...b.links],
+  }
 }
 
 const POWERSHELL_WRITE_HEAD =
@@ -1233,7 +1628,11 @@ const ABOUT: Readonly<Record<Exclude<Breach['why'], 'cli' | 'automation' | 'fail
   file: 'The file is in a design folder.',
   shell: 'This command writes in a design folder.',
   tool: 'This tool call writes in a design folder.',
-  unsure: 'This command writes and names a design folder, and its text does not say where it writes. If it writes somewhere else, spell that path out, or read in one command and write in another.',
+  // TRDD-GKQV3AF2: inline code is read for the paths it names and never run, so a path spelled out inside it does not
+  // tell where it writes; the text names what is read exactly instead: a write whose own words name its path.
+  unsure:
+    'This command writes and names a design folder, and its text does not say where it writes (a path in a variable it did not set, or in inline code such as python - or node -e, which is read and not run). ' +
+    'If it writes somewhere else, write each file with a command whose own words name its path, such as fastedit or a redirect, or read in one command and write in another.',
   unplaced: 'The path it writes goes through a link that leads nowhere, so where it lands cannot be told.',
   session: 'It starts a Claude session about the design folder, which would write as a main agent.',
   guard: 'That file holds the switches of this plugin, the design guard among them.',

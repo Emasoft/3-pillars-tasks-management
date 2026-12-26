@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sourced (never executed) by bin/{trddgrep,prrdgrep,specgrep} and scripts/uninstall-rules.sh, and by scripts/ensure-deps.sh
+# Sourced (never executed) by bin/{trddgrep,prrdgrep,specgrep,kanbangrep} and scripts/uninstall-rules.sh, and by scripts/ensure-deps.sh
 # and scripts/install-rules.sh until the plugin-setup mod replaced them (TRDD-P0F9IGRW 5d). ONE picker for all of them
 # (TRDD-WSJZJBMS): before, the rules installer and uninstaller had their own copy (find-node18.sh) with a different
 # candidate list, so the two drifted.
@@ -79,7 +79,7 @@ _pn_run() {
 }
 pick_node() { _pn_run "$@"; }
 # pick_node_native prints the same as pick_node with no argument: the native range (NATIVE_MIN-NATIVE_MAX). WHY a named
-# zero-argument function (TRDD-GNP3YBVA): its callers (bin/{trddgrep,prrdgrep,specgrep}) want the native range and pass no
+# zero-argument function (TRDD-GNP3YBVA): its callers (bin/{trddgrep,prrdgrep,specgrep,kanbangrep}) want the native range and pass no
 # arguments. Calling pick_node with no arguments reads like a forgotten argument, and once this file is sourced shellcheck
 # reports it as SC2119. A function that takes no positional parameters states the intent and needs no disable directive.
 pick_node_native() { _pn_run; }

@@ -35,7 +35,7 @@ import { allOn, defineSwitches, isOn, readSigned, setSwitches, writeSigned } fro
 const PANE = 'requirements-drafts-pick'
 const MOD = 'requirements-drafts'
 
-// TRDD-5IK59SQ2 (PRRD G13.1): each function of the mod switches on and off by itself, through the shared registry
+// TRDD-5IK59SQ2 (PRRD G58.1): each function of the mod switches on and off by itself, through the shared registry
 // (../switches). The older release kept one switch for the whole mod under the store key `enabled`; each function reads
 // it while it has no value of its own, so a mod switched off before stays off, and the session start then signs that
 // value under each function's own key and drops the old one.
@@ -85,11 +85,10 @@ type Saved = { id: string } | undefined
 
 /**
  * The first-save notice of a project (TRDD-4CMN5E0B): one transcript line after the first draft saved there, then a
- * signed mark under `key`, so that later saves in that project stay quiet. It runs after the draft is written, so it
- * must not reject: a draft that was saved must not reach the catch of trySave, which would toast "Not saved" and
- * leave the row without its saved mark. The two store calls are the only calls awaited here, and each has its own
- * catch; the log calls return nothing to await. A store that cannot be read or written is logged, and the notice is
- * then shown once more rather than never.
+ * signed mark under `key`, so that later saves in that project stay quiet. It runs after the draft is written, inside
+ * afterWrite, which also catches what throws here. The two store calls are the only calls awaited here, and each has
+ * its own catch, so that its line says which mark failed. A store that cannot be read or written is logged, and the
+ * notice is then shown once more rather than never.
  */
 async function tellFirstSave($: EngineInterface, key: string, dir: string, inRepository: boolean): Promise<void> {
   let told = false
@@ -111,6 +110,32 @@ async function tellFirstSave($: EngineInterface, key: string, dir: string, inRep
   } catch (error) {
     // Without this catch a store that cannot be written would fail a save whose draft is already on disk.
     logEvent($, MOD, `requirements-drafts: the first-save mark of this project could not be written, so the notice shows again at the next save here: ${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
+/**
+ * What follows the write of a draft (TRDD-C6XH2LBF): the saved toast, then the first-save notice (tell). The draft is on
+ * disk by now, so neither may reach the catch of trySave, which would toast "Not saved" and leave the row without its
+ * saved mark although the file is there. Each step is guarded on its own, so a toast that throws still lets the notice
+ * run, and what throws is logged; a log that throws too is dropped, since nothing is left to tell with.
+ */
+export async function afterWrite($: EngineInterface, id: string, toast: string, tell: () => Promise<void>): Promise<void> {
+  const note = (error: unknown): void => {
+    try {
+      logEvent($, MOD, `requirements-drafts: draft ${id} was saved, but a step after the write failed: ${error instanceof Error ? error.message : String(error)}`)
+    } catch {
+      // The log line itself threw: nothing is left to tell with, and the draft stays saved.
+    }
+  }
+  try {
+    $.ui.toast(toast)
+  } catch (error) {
+    note(error)
+  }
+  try {
+    await tell()
+  } catch (error) {
+    note(error)
   }
 }
 
@@ -203,6 +228,10 @@ async function saveDraft(
   // Built before the write, because nothing that can reject may stand between the write and the end of the save. The
   // key holds the start of a hash of the real path of the base, never the path (firstSaveKey).
   const toldKey = firstSaveKey(hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(folder.realBase))))
+  // The text of the saved toast, built before the write for the same reason. The summary says the stored text differs
+  // from the message sent, and what was replaced, so a redacted draft is no surprise (owner ruling of 2026-11-03, item
+  // 4): one line, kinds in plain words.
+  const saved = redacted.count > 0 ? `Saved requirement draft ${id} (masked ${redactedSummary(redacted.kinds)})` : `Saved requirement draft ${id}`
   const target = `${folder.dir}/${id}.md`
   // The id is <stamp>-<hash12>, so the same text saved in the same second gets this very name, and $.fs.write would
   // silently replace a file of that name: one the duplicate check passed over (it has no end line, so it is not
@@ -213,13 +242,10 @@ async function saveDraft(
     throw new Error(`a file named ${id}.md already exists; save again in a second to make a separate draft`)
   }
   await $.fs.write(target, body)
-  // The summary says the stored text differs from the message sent, and what was replaced, so a
-  // redacted draft is no surprise (owner ruling of 2026-11-03, item 4): one line, kinds in plain words.
-  $.ui.toast(redacted.count > 0 ? `Saved requirement draft ${id} (masked ${redactedSummary(redacted.kinds)})` : `Saved requirement draft ${id}`)
   // "In a repository" is whether the session has one, not whether its root is the base: with a repository at the home
-  // folder the base is the session root, which still lies in that working tree. tellFirstSave catches a failure of
-  // each of its two store calls; its log calls are not guarded.
-  await tellFirstSave($, toldKey, folder.dir, repo !== null)
+  // folder the base is the session root, which still lies in that working tree. afterWrite guards the toast and the
+  // notice, so the save ends as saved whatever they do (TRDD-C6XH2LBF).
+  await afterWrite($, id, saved, () => tellFirstSave($, toldKey, folder.dir, repo !== null))
   return { id }
 }
 
