@@ -92,7 +92,6 @@ The board is greppable — no server required:
 ```
 
 `kanbangrep` only reads and holds nothing of its own: the TRDD files are the kanban.
-Which tool and verb answers a question: the skill `3-pillars-tasks-management:trdd-prrd-spec-commands`.
 
 Render it for the USER as a compact table (column → TRDDs with
 `TRDD-<id8>` + title) whenever asked "what's on the board" / "status".

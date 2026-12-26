@@ -23,7 +23,6 @@ or **USER-scoped** — see step 1 for the roots and their git status.
 > Holds the id/timestamp recipe, full frontmatter schema, column-transition matrix, folder
 > lifecycle, grep cheat-sheet, v1→v2 migration, and rationale. Everything below is normative
 > on its own; the reference only expands it.
-> Which tool and verb answers a question: the skill `3-pillars-tasks-management:trdd-prrd-spec-commands`.
 
 ## The normative core
 
