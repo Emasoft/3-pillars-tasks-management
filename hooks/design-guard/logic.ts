@@ -1233,7 +1233,11 @@ const ABOUT: Readonly<Record<Exclude<Breach['why'], 'cli' | 'automation' | 'fail
   file: 'The file is in a design folder.',
   shell: 'This command writes in a design folder.',
   tool: 'This tool call writes in a design folder.',
-  unsure: 'This command writes and names a design folder, and its text does not say where it writes. If it writes somewhere else, spell that path out, or read in one command and write in another.',
+  // TRDD-GKQV3AF2: inline code is read for the paths it names and never run, so a path spelled out inside it does not
+  // tell where it writes; the text names what is read exactly instead: a write whose own words name its path.
+  unsure:
+    'This command writes and names a design folder, and its text does not say where it writes (a path in a variable it did not set, or in inline code such as python - or node -e, which is read and not run). ' +
+    'If it writes somewhere else, write each file with a command whose own words name its path, such as fastedit or a redirect, or read in one command and write in another.',
   unplaced: 'The path it writes goes through a link that leads nowhere, so where it lands cannot be told.',
   session: 'It starts a Claude session about the design folder, which would write as a main agent.',
   guard: 'That file holds the switches of this plugin, the design guard among them.',
