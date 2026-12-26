@@ -1,10 +1,10 @@
 ---
 trdd-id: X4DZSZ2E
 title: compare the design guard with zsh forms that bash does not have
-column: backburner
+column: dev
 status: tasked
 created: 2026-12-26T15:14:24+0100
-updated: 2026-12-26T15:16:24+0100
+updated: 2026-12-26T15:37:37+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -30,7 +30,9 @@ Left open by TRDD-BIZ604LV: the comparison of the guard with real shells holds n
 ## Notes
 
 - 2026-12-26: 29 forms of zsh tried one by one: two write and are not seen, a write inside a =( ) word and the redirections that join &> with ! or |; the old guard missed them too. Both are being fixed for 0.5.0. A correction to the closing note of TRDD-BIZ604LV: the second reading as zsh starts at one known difference only, a single quote inside a double-quoted expansion, and not wherever the two shells differ. A cost limit reported by the builder: 32,000 short commands in one text took 9.5 s, which the work budget does not cut, because each is cheap; the guard then ends by its own time limit and refuses.
+2026-12-26, later: the two forms are read since commit 14ec686e; where bash and zsh read a redirection differently (bash takes &>! as &> and a file named !), both readings are kept. My own list of 84 hostile cases then found three more that zsh writes and the guard does not see: =( ) in an assignment, in an appending assignment, and as an element of an array. The builder has them.
 
 ## Approval log
 
 - 2026-12-26T15:14:24+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-26T15:37:37+0100 — column → dev by main-agent@3-pillars-tasks-management. being built for 0.5.0. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch (--allow-skip).
