@@ -4,7 +4,7 @@ title: the kanban page shows a project of eight letters in capitals as if it wer
 column: backburner
 status: tasked
 created: 2026-12-26T16:40:22+0100
-updated: 2026-12-26T16:40:22+0100
+updated: 2026-12-26T16:46:30+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -26,6 +26,10 @@ blockersOf in scripts/realtime-kanban/projects.mjs reads any eight letters as an
 ## Acceptance
 
 - [ ] a card with depends-on shows such a project as it is written, and an older header still shows a bare id in capitals; held by a test
+
+## Notes
+
+2026-12-26, a correction: kanbangrep had the fault from its first version until the fix of that day, not for an hour.
 
 ## Approval log
 
