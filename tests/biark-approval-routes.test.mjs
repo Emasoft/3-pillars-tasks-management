@@ -12,6 +12,10 @@ import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import matter from 'gray-matter'
 
+// WHY (TRDD-J5KNKAPR): the fixtures under os.tmpdir() must have no Git repository above them. A TMPDIR inside one would give
+// them one, so /tmp is taken then.
+const inRepository = (dir) => fs.existsSync(path.join(dir, '.git')) || (path.dirname(dir) !== dir && inRepository(path.dirname(dir)))
+if (inRepository(fs.realpathSync(os.tmpdir()))) process.env.TMPDIR = '/tmp'
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const DIST = path.join(ROOT, 'bin', 'lib', 'trddgrep.mjs')
 const picked = spawnSync('bash', ['-c', '. "' + ROOT + '/scripts/find-node.sh"; pick_node'], { encoding: 'utf8' })

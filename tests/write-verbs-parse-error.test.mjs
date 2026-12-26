@@ -92,6 +92,19 @@ beforeEach(() => {
 // WHY the guard: when beforeEach fails (no Node 22-26) T is unset, and rmSync(undefined) would throw a TypeError that masks the real failure.
 afterEach(() => { if (T) fs.rmSync(T, { recursive: true, force: true }); T = undefined })
 
+// WHY (TRDD-42IJUC7M): these cases run the library inside this process, where it reads this process's HOME. Each one gets the
+// throwaway HOME of the test, as the spawned CLI does, so nothing it reads or writes is the developer's.
+async function withTestHome(run) {
+  const realHome = process.env.HOME
+  process.env.HOME = T
+  try {
+    return await run()
+  } finally {
+    if (realHome === undefined) delete process.env.HOME
+    else process.env.HOME = realHome
+  }
+}
+
 const VERBS = [
   ['set a field', ['set', 'REPRO001', 'severity', 'high']],
   ['set title', ['set', 'REPRO001', 'title', 'renamed card']],
@@ -344,7 +357,7 @@ test('fix --path, and fix of an id that does not exist: the unparsed card is ref
 // named `tasks` must get a by-hand hint (no trddgrep command, so no --design-dir; an ancestor-walking version would name that unrelated ancestor's parent).
 // The CLI cannot produce such a card (every card it lists is <root>/<zone>/<file>, so `fix --path` on a file outside the corpus is
 // "no TRDD at path"), so the exported unparsedCardRefusal is called on a bundle of the store, as the s4 test does for fixCorpus.
-test('the repair hint of a broken card outside any zone dir, under an ancestor named tasks, is a by-hand repair (no trddgrep command, no --design-dir)', async () => {
+test('the repair hint of a broken card outside any zone dir, under an ancestor named tasks, is a by-hand repair (no trddgrep command, no --design-dir)', () => withTestHome(async () => {
   const { buildSync } = await import('esbuild')
   const out = path.join(T, 'trdd-store.mjs')
   buildSync({
@@ -366,9 +379,9 @@ test('the repair hint of a broken card outside any zone dir, under an ancestor n
   assert.doesNotMatch(outside, /only `trddgrep edit`/)
   const inside = unparsedCardRefusal({ ...broken, filePath: path.join(T, 'tasks', path.basename(CARD_REL)) }, 'fix')
   assert.match(inside, new RegExp('trddgrep --design-dir .* edit REPRO001'), 'control: a card directly in a zone dir names its root')
-})
+}))
 // WHY: status alone proves nothing here: promoteTrdd and refuseTrdd also return 409 for a tasks/ card without the guard ("Only a proposal can be approved"), so the error prefix is asserted too.
-test('every library write function refuses an unparsed card with status 409 and writes nothing', async () => {
+test('every library write function refuses an unparsed card with status 409 and writes nothing', () => withTestHome(async () => {
   const { buildSync } = await import('esbuild')
   const out = path.join(T, 'trdd-store.mjs')
   buildSync({
@@ -398,9 +411,9 @@ test('every library write function refuses an unparsed card with status 409 and 
     assert.ok(r.error.startsWith(`could not run — ${verb} refused, nothing written: REPRO001 frontmatter does not parse (`), `${verb}: error prefix, got: ${r.error}`)
     assert.deepEqual(snapshot(), before, `${verb}: a file under design/ changed`)
   }
-})
+}))
 // #39: creating the STATE alias must mint the CANONICAL heading (the one findHeadingLine matches), never a bare `## STATE`.
-test('append STATE --create mints the canonical heading right after the title; other markers stay at EOF, before a trailing Approval log', async () => {
+test('append STATE --create mints the canonical heading right after the title; other markers stay at EOF, before a trailing Approval log', () => withTestHome(async () => {
   const { buildSync } = await import('esbuild')
   const out = path.join(T, 'trdd-store.mjs')
   buildSync({
@@ -438,7 +451,7 @@ test('append STATE --create mints the canonical heading right after the title; o
   const l2 = lines()
   assert.ok(l2.indexOf('## Fresh') > 0 && l2.indexOf('## Fresh') < l2.indexOf('## Approval log'), 'the new section goes before the trailing Approval log')
   assert.ok(l2.lastIndexOf('- one entry') > l2.indexOf('## Fresh'), 'the Approval log stays last, with its entries')
-})
+}))
 const childEnv = () => ({ ...process.env, HOME: T, NO_COLOR: '1', NODE_PATH: path.join(ROOT, 'node_modules') })
 const UPDATED_1 = 'updated: 2026-11-04T12:00:00+0100'
 const UPDATED_2 = 'updated: 2026-11-04T13:00:00+0100'
@@ -618,7 +631,7 @@ test('s6 control: a parent whose child does not exist at all still gets the "res
 
 // S4: the batch caller of fixCorpus (no selector; the CLI `fix` always passes one) over a corpus holding an unparsed card.
 // The unparsed card reads as `{}`, so a repair rule that did not skip it would "repair" it from nothing.
-test('s4: a batch fixCorpus leaves an unparsed card byte-identical and still repairs the healthy card beside it', async () => {
+test('s4: a batch fixCorpus leaves an unparsed card byte-identical and still repairs the healthy card beside it', () => withTestHome(async () => {
   const { buildSync } = await import('esbuild')
   const out = path.join(T, 'trdd-doctor.mjs')
   buildSync({
@@ -635,7 +648,7 @@ test('s4: a batch fixCorpus leaves an unparsed card byte-identical and still rep
   assert.match(read(KID_REL), /^status: tasked$/m, 'the repair landed on the healthy card')
   assert.ok(!results.some((x) => x.id === 'REPRO001'), 'the unparsed card is not in the results')
   assert.equal(read(), bytes, 'the unparsed card is byte-identical')
-})
+}))
 
 test('control: every write verb still works on a healthy card', () => {
   put(CARD_REL, card({ column: 'backburner', extra: [] }))

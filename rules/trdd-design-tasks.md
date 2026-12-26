@@ -112,10 +112,12 @@ or **USER-scoped** — see step 1 for the roots and their git status.
 12. **Terminal columns are frozen — AFTER the transition that made them terminal.** No body
     edits on `complete`/`completed`/`cancelled`/`superseded`/`published`/`live`, nor on any TRDD
     in `design/archived/` (an archived `failed` TRDD is definitive; a `failed` TRDD in
-    `design/tasks/` stays open for retry); new work = new TRDD. Only
-    `updated:` (and, when superseding, `superseded-by:`) may change. Narrow exceptions: the
-    closing edit itself; `## Approval log` (append-only, EXEMPT); every terminal column
-    archives AS ITSELF, no rename on the way in (archived as a matter of routine:
+    `design/tasks/` stays open for retry); new work = new TRDD. **An archived TRDD is never changed**
+    (USER, 2026-09-24): not its header, not `updated:`, not its Approval log; the one exception that
+    reaches it is the false line at the end of this step. On a finished TRDD that is not archived yet,
+    only `updated:` (and, when superseding, `superseded-by:`) may change. Narrow exceptions: the
+    closing edit itself; `## Approval log` (append-only, EXEMPT until the TRDD is archived); every
+    terminal column archives AS ITSELF, no rename on the way in (archived as a matter of routine:
     `complete|completed|cancelled|superseded|published|live`; absent `release-via:` defaults
     to `none`; any other TRDD only by a decision to give it up, with `{{3P_BIN_DIR}}/trddgrep archive <id>`,
     and for good); and a FALSELY, MACHINE-VERIFIABLY contradicting body line MAY be removed. Why
@@ -190,6 +192,21 @@ or **USER-scoped** — see step 1 for the roots and their git status.
     each names one precise subject in lower-case words joined by hyphens, and is searched as a whole.
     Similar ones exclude each other: `frontend-testing` is not `backend-testing`. Find by one with
     `{{3P_BIN_DIR}}/trddgrep --key-phrase <phrase>`.
+20. **The design and the plan are written by an expert and reviewed by another one** (USER,
+    2026-12-07). In the columns `design` and `plan` the main agent spawns an expert subagent of the
+    TRDD's domain (for example an expert on mods for a mod, an iOS expert for an iOS app feature) to
+    write the design and the implementation plan. A generic worker is never trusted with them.
+    Another expert agent, never the author, reviews the design (column `design_ai_review`) and the
+    plan: a TRDD does not go on to `design_human_review` or `todo` without the review of its design,
+    and does not leave `plan` without the review of its plan. An expert subagent writes its design,
+    plan or review in `design_dev/` and reports the path; the main agent alone decides whether to
+    accept it and copies the accepted text into the TRDD body (step 17). **Where there is no
+    expert, the main agent is the fallback.** If no expert agent specialized in the task is
+    available, the main agent writes the design and the implementation plan itself. If no expert
+    agent can review them, it also does the review itself, and may correct its own design and plan
+    as often as it needs, on its own responsibility. Before it designs and before it plans, the
+    main agent spawns Haiku subagents to investigate, measure and research what the design or the
+    plan depends on, and designs or plans only from their verified findings.
 
 ## `review-after:` — the expiring, self-releasing park
 

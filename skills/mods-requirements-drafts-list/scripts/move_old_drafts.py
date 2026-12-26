@@ -5,6 +5,7 @@ Older releases saved every draft in ONE folder (default ~/.claude/requirements-d
 in `<project>/design/requirements-drafts/` of the project named by its `project-root` frontmatter field. For
 each `*.md` of the source folder this decides one result (incomplete, no project recorded, skipped, project
 folder not found, a no-project reason, already at destination, destination differs, move) and prints a table.
+A recorded root <repo>/.claude/worktrees/<name> that is gone counts as <repo> while <repo> exists.
 Without --apply NOTHING is written: that is the plan. With --apply a draft is copied (never over an existing
 file), read back and compared byte for byte, and only then is the original moved into the kept folder
 `<parent of source>/requirements-drafts-moved-<stamp>/`. The originals are KEPT, nothing is ever deleted, and a
@@ -40,43 +41,64 @@ def is_under(real: str, root: str) -> bool:
     return parts[: len(root_parts)] == root_parts
 
 
-def decide(source_file: Path, skip_roots: list[str]) -> tuple[str, str, Path | None]:
-    """Return (recorded project root, result, destination file or None) for one draft of the source folder."""
+def repository_of_removed_worktree(recorded: str) -> str | None:
+    """<repo> when `recorded` is <repo>/.claude/worktrees/<name>, that folder is gone and <repo> is there, else None.
+
+    Such a worktree was removed after its work, and its drafts belong to the repository (TRDD-HR2XXX8C).
+    """
+    worktree = Path(recorded)
+    if os.path.exists(recorded) or worktree.parts[-3:-1] != (".claude", "worktrees"):
+        return None
+    repository = str(worktree.parents[2])
+    # Not Path.is_dir: before Python 3.14 it raises for a folder that may not be looked at, which would end the whole run.
+    return repository if os.path.isdir(repository) else None
+
+
+def decide(source_file: Path, skip_roots: list[str]) -> tuple[str, str, Path | None, bool]:
+    """Decide one draft of the source folder.
+
+    Returns (recorded project root, result, destination file or None, whether a removed worktree counts as
+    its repository).
+    """
     data = source_file.read_bytes()
     text = data.decode("utf-8", errors="replace").rstrip()
     # The same completeness test as drafts.parse: only the LAST non-empty line being the end marker means the
     # mod finished writing; a file still being written must not be moved.
     if text.split("\n")[-1].strip() != END_MARKER:
-        return "", "incomplete", None
+        return "", "incomplete", None, False
     fields, _ = split_frontmatter(text)
     recorded = fields.get("project-root", "").strip()
     if not recorded:
-        return "", "no project recorded", None
+        return "", "no project recorded", None, False
     # A relative root would be read against this script's working directory, which is no project of that draft.
     # It is refused before the skip test, because realpath below would resolve it against that working directory.
     if not os.path.isabs(recorded):
-        return recorded, "project folder not found", None
+        return recorded, "project folder not found", None, False
     # Real paths, because a recorded root can be reached through a link; by parts, see is_under.
     real = os.path.realpath(recorded)
     if any(is_under(real, skip) for skip in skip_roots):
-        return recorded, "skipped", None
-    # The recorded folder is gone (for example a deleted worktree), so there is nowhere to move the draft.
+        return recorded, "skipped", None, False
+    root, removed = recorded, False
     if not os.path.isdir(recorded):
-        return recorded, "project folder not found", None
+        repository = repository_of_removed_worktree(recorded)
+        # Any other folder that is gone leaves nowhere to move the draft.
+        if repository is None:
+            return recorded, "project folder not found", None, False
+        root, removed = repository, True
     # The main working tree of the repository that holds the root, also for a subfolder or a linked worktree:
     # the folder the mod saves under; else the root itself.
-    base = default_base(cwd=recorded)
+    base = default_base(cwd=root)
     reason = no_project_reason(base)
     if reason is not None:
-        return recorded, reason, None
+        return recorded, reason, None, removed
     destination = Path(base) / DRAFTS_FOLDER / source_file.name
     if destination.exists():
         # Same bytes: the draft is already there and only the original is left to keep. Other bytes: two drafts
         # share a name but differ, so neither is overwritten and the original stays where it is.
         if destination.read_bytes() == data:
-            return recorded, "already at destination", destination
-        return recorded, "destination differs", destination
-    return recorded, "move", destination
+            return recorded, "already at destination", destination, removed
+        return recorded, "destination differs", destination, removed
+    return recorded, "move", destination, removed
 
 
 def copy_checked(source_file: Path, destination: Path) -> str | None:
@@ -116,19 +138,22 @@ def run(args: argparse.Namespace) -> int:
     print("| draft | recorded project | result | destination |")
     print("| --- | --- | --- | --- |")
     counts: dict[str, int] = {}
-    for path, recorded, result, destination in decisions:
+    for path, recorded, result, destination, _ in decisions:
         counts[result] = counts.get(result, 0) + 1
         print(f"| {cell(path.name)} | {cell(recorded)} | {cell(result)} | {cell(str(destination or ''))} |")
     print()
     for result in sorted(counts):
         print(f"{counts[result]} {result}")
+    removed_worktrees = sum(removed for *_, removed in decisions)
+    if removed_worktrees:
+        print(f"drafts of a removed worktree, counted for its repository: {removed_worktrees}")
     if not args.apply:
         return 0
     # One kept folder per run, local time with offset and no colon (a colon breaks Windows file names); made only
     # when the first original is renamed.
     kept = source.parent / f"requirements-drafts-moved-{datetime.now().astimezone().strftime('%Y%m%d_%H%M%S%z')}"
     renamed = False
-    for path, _, result, destination in decisions:
+    for path, _, result, destination, _ in decisions:
         if result == "move" and destination is not None:
             error = copy_checked(path, destination)
             if error is not None:

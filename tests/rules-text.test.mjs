@@ -208,3 +208,85 @@ test('the schema in the TRDD reference names every field of the tool list and no
   const list = [...source.match(/TRDD_FIELDS[^=]*= new Set\(\[([^]*?)\]\)/)[1].matchAll(/'([a-z-]+)'/g)].map((m) => m[1])
   assert.deepEqual(named.sort(), list.sort())
 })
+
+// TRDD-M2U9S8TR: the opening rule of the reference was copied from the rule file and pointed at numbered steps that the
+// reference does not have. WHY names are checked against the headings: a renamed section would leave a dead pointer again.
+test('the opening rule of the TRDD reference names sections that exist and says a PROJECT TRDD is a tracked artifact', () => {
+  const reference = read('references/trdd-design-tasks-full.md')
+  const opening = reference.match(/^\*\*Rule:\*\*[\s\S]*?\n\n/m)[0].replace(/\s+/g, ' ')
+  assert.doesNotMatch(opening, /\bsteps? \d/)
+  assert.doesNotMatch(reference, /\(step \d+\)|of step \d+/, 'the reference has no numbered steps of its own')
+  assert.ok(opening.includes('A PROJECT TRDD is a git-tracked artifact of the project'), opening)
+  assert.ok(opening.includes('The frontmatter alone answers the ordinary questions about a TRDD'), opening)
+  const headings = [...reference.matchAll(/^#{2,3} (.+)$/gm)].map((m) => m[1])
+  const named = [...opening.matchAll(/see "([^"]+)"/g)].map((m) => m[1])
+  assert.equal(named.length, 2, opening)
+  for (const name of named) assert.ok(headings.includes(name), `no section "${name}"`)
+})
+
+// TRDD-4LVR2DP8: the installed kanban rule is read in projects that have none of this repository's source files, so it owns the
+// column vocabulary itself. WHY the source is read here: the rule's lists must stay equal to what the tools accept.
+test('the kanban rule owns the column vocabulary: it lists every column the tools accept and cites no source path', () => {
+  const kanban = read('universal-kanban.md')
+  for (const rel of ['universal-kanban.md', 'references/universal-kanban-3p300-columns.md']) assert.doesNotMatch(read(rel), /\bsrc\//, `rules/${rel}`)
+  const section = kanban.slice(kanban.indexOf('## The ratified 22-column vocabulary'), kanban.indexOf('## Mono-agent operation'))
+  // Only the fenced list and the backticked values count: a column named in a sentence of prose ("live in") is not listed.
+  const fenced = section.match(/```\n([^]*?)```/)[1].match(/[a-z_]+/g)
+  const backticked = [...section.replace(/```[^]*?```/g, '').matchAll(/`([a-z_]+)`/g)].map((m) => m[1])
+  const listed = new Set([...fenced, ...backticked])
+  const types = fs.readFileSync(path.join(ROOT, 'src', 'types', 'task.ts'), 'utf8')
+  const vocabulary = fs.readFileSync(path.join(ROOT, 'src', 'lib', 'trdd-vocabulary.ts'), 'utf8')
+  const quoted = (text) => [...text.matchAll(/'([a-z_]+)'/g)].map((m) => m[1])
+  const lifecycle = quoted(types.match(/DEFAULT_STATUSES: string\[\] = \[([^\]]*)\]/)[1])
+  const bracket = quoted(vocabulary.match(/BRACKET_COLUMNS = \[([^\]]*)\]/)[1])
+  assert.deepEqual([lifecycle.length, bracket.length], [22, 5])
+  for (const column of [...lifecycle, ...bracket]) assert.ok(listed.has(column), `rules/universal-kanban.md does not list "${column}"`)
+})
+
+// TRDD-2VWB5W24: the golden rules of 2026-12-07 on who writes and who reviews the design and the plan. WHY each half is checked:
+// a text that names the expert and drops the fallback would leave a project without expert agents unable to move a TRDD on.
+test('the design and plan columns go to an expert and a second expert reviews, with the main agent as the fallback', () => {
+  const step = read('trdd-design-tasks.md').match(/^20\. [\s\S]*?(?=^## )/m)
+  assert.ok(step, 'rules/trdd-design-tasks.md: step 20 is missing')
+  const text = step[0].replace(/\s+/g, ' ')
+  for (const s of [
+    'the main agent spawns an expert subagent of the TRDD\'s domain',
+    'A generic worker is never trusted with them.',
+    'Another expert agent, never the author, reviews the design (column `design_ai_review`) and the plan',
+    'does not leave `plan`',
+    'writes its design, plan or review in `design_dev/` and reports the path',
+    'copies the accepted text into the TRDD body',
+    'If no expert agent specialized in the task is available, the main agent writes the design and the implementation plan itself.',
+    'it also does the review itself',
+    'the main agent spawns Haiku subagents to investigate, measure and research',
+  ]) assert.ok(text.includes(s), `rules/trdd-design-tasks.md: step 20 lacks "${s}"`)
+  const columns = read('references/universal-kanban-3p300-columns.md').split(/^(?=- )/m)
+  for (const [column, words] of [['design', ['expert', 'Haiku', 'step 20']], ['design_ai_review', ['another expert agent', 'never the author', 'main agent', 'step 20']], ['plan', ['expert', 'Haiku', 'another expert agent', 'main agent', 'step 20']]]) {
+    const bullet = columns.find((part) => part.startsWith(`- \`${column}\` —`)).replace(/\s+/g, ' ')
+    for (const s of words) assert.ok(bullet.includes(s), `the column ${column} lacks "${s}": ${bullet}`)
+  }
+  const reference = read('references/trdd-design-tasks-full.md')
+  assert.ok(reference.split('\n').includes('| | `design_ai_review` | an expert agent that did not write the design reviews it (the main agent where the project has none) |'), 'the column table does not say who reviews the design')
+})
+
+// TRDD-BL10B7PS: USER, 2026-09-24, an archived TRDD never changes (issue 63). WHY: step 12 called the Approval log exempt with no
+// bound, so a reader expected an append to an archived TRDD to pass, and every write verb refuses it.
+test('the TRDD rule keeps the Approval log exemption to a finished TRDD that is not archived yet', () => {
+  const step = read('trdd-design-tasks.md').match(/^12\. [\s\S]*?(?=^13\. )/m)[0].replace(/\s+/g, ' ')
+  assert.ok(step.includes('**An archived TRDD is never changed**'), step)
+  assert.ok(step.includes('`## Approval log` (append-only, EXEMPT until the TRDD is archived)'), step)
+  assert.ok(step.includes('On a finished TRDD that is not archived yet, only `updated:`'), step)
+})
+
+// TRDD-WG26MB3Y: the rules that every worker brief names lived in a gitignored folder, so git could neither show a change of
+// them nor restore them. WHY the machine paths are checked: a tracked file is read on other machines and published.
+test('the common rules for workers are tracked in docs/ without a path of a machine and hold what their TRDDs ask for', () => {
+  const text = fs.readFileSync(path.join(ROOT, 'docs', 'worker-common-rules.md'), 'utf8')
+  assert.doesNotMatch(text, /\/Volumes\/|\/Users\/|\/home\/[a-z]/)
+  const flat = text.replace(/\s+/g, ' ')
+  for (const s of [
+    'The main session mints a TRDD, before the commit,', // TRDD-A3IHZ66X
+    "`fastedit create <file> <<'EOF'`", '`--content-file <path>`', '`--content-is-literal`', // TRDD-P9GXNDD6
+    `P='<phrase>' awk '(i = index($0, p = ENVIRON["P"]))`, // TRDD-XRUHNU23
+  ]) assert.ok(flat.includes(s), `docs/worker-common-rules.md lacks "${s}"`)
+})

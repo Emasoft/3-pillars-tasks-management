@@ -11,6 +11,10 @@ import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
+// WHY (TRDD-J5KNKAPR): the fixtures under os.tmpdir() must have no Git repository above them. A TMPDIR inside one would give
+// them one, so /tmp is taken then.
+const inRepository = (dir) => fs.existsSync(path.join(dir, '.git')) || (path.dirname(dir) !== dir && inRepository(path.dirname(dir)))
+if (inRepository(fs.realpathSync(os.tmpdir()))) process.env.TMPDIR = '/tmp'
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const DIST = (tool) => path.join(ROOT, 'bin', 'lib', `${tool}.mjs`)
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
@@ -567,12 +571,17 @@ test('a design/ holding only requirements/ or only a PRRD gets no index and no .
   }
 })
 
+// WHY (TRDD-T22R5QOK): the registry refuses a corpus under a temp root. When this checkout lies under one, a case that needs
+// a registered corpus cannot work, and is skipped with this reason.
+const underTemp = (dir) => [os.tmpdir(), '/tmp'].some((t) => fs.existsSync(t) && (dir + path.sep).startsWith(fs.realpathSync(t) + path.sep))
+const NO_REGISTRY = underTemp(path.join(fs.realpathSync(ROOT), 'tests_dev')) && `tests_dev/ of this checkout lies under a temp folder, where no corpus is registered: ${ROOT}`
+
 // The three-verb bootstrap of the C1 row (session decision). FIXTURE OUTSIDE os.tmpdir(): the registry refuses corpora under
 // the temp roots, so under T the "registers nothing" assertions would hold vacuously; the final board's registration is the
 // positive control that proves they can fail. `new` gets --author user: the fixture has no
 // PRRD project-id. The registry block runs BEFORE the verb (trddgrep.mjs, "Host corpus registry"), so `new` observes the
 // pre-card folder and registers nothing either; the next board is the first sight of a corpus.
-test('bootstrap in a specs-only design/: board writes and registers nothing; new creates the zone folder and the card and builds no index; board then builds the index and the .gitignore and registers the corpus', () => {
+test('bootstrap in a specs-only design/: board writes and registers nothing; new creates the zone folder and the card and builds no index; board then builds the index and the .gitignore and registers the corpus', { skip: NO_REGISTRY }, () => {
   const base = path.join(ROOT, 'tests_dev')
   fs.mkdirSync(base, { recursive: true })
   const B = fs.realpathSync(fs.mkdtempSync(path.join(base, 'bootstrap-')))

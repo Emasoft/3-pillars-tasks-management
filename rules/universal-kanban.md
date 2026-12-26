@@ -20,7 +20,7 @@ drift out of sync — the TRDDs ARE the board.
 
 ## The ratified 22-column vocabulary (3-pillars 3.0.0)
 
-The 22-column set was ratified by the USER on 2026-08-23. Its source is `DEFAULT_STATUSES` in `src/types/task.ts`, line 32; the 27-value legal set is `VALID_COLUMNS` in `src/lib/trdd-vocabulary.ts`, line 184, which adds the five bracket values.
+The 22-column set was ratified by the USER on 2026-08-23. This rule owns the column vocabulary: the lists below name the 22 columns and the 27 legal values that the tools accept.
 
 **22 columns**, 1:1 with the TRDD `column:` enum — **19 lifecycle**:
 

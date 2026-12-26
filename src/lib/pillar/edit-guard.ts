@@ -348,7 +348,7 @@ export function pillarPreWriteCheck(
               violations.push(
                 `line ${lineNo}: clause ids are stable (${prevId} -> ${nextId}) — a rename dangles every ` +
                   `citation of ${prevId}. Do renames as a deliberate corpus-wide change verified by ` +
-                  `\`yarn pillars:lint\`, not a line edit.`,
+                  `\`specgrep lint\`, not a line edit.`,
               )
             }
           }

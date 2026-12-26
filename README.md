@@ -50,10 +50,10 @@ A card is PROJECT scope (tracked) by default. `trddgrep new --local ...` mints a
 `prrdgrep add` and `prrdgrep edit` are distinct: add creates a new rule and never modifies one, edit modifies an existing rule by number and never creates one. Rule numbers are never reused once the PRRD carries the `highest-rule-number:` frontmatter line: it keeps the highest number ever declared, add numbers past it, edit raises it when it removes a rule, and the guard refuses lowering or dropping it. `prrdgrep init --upgrade` adds the line to an older PRRD; without it a deleted top rule can be reissued.
 
 Moves into `design/archived/`, to `refused`, or from a proposal to `planned` record an approver.
-With no `--approver`, those moves use `main-agent@<project-id>` from the PRRD and refuse if it has no `project-id:`.
-Without a declared project ID, pass `--approver` with your own identity. If you are the project's main session,
-use `main-agent@<project-id>` with your project's actual identifier. In this case the CLI checks the format,
-not the project ID. The recorded identity is self-declared; it does not authenticate the caller.
+With no `--approver`, those moves use `main-agent@<project-id>` with the `project-id:` of the PRRD, or with the name of the
+project folder when the PRRD declares none. `trddgrep env` names it, and an invented `main-agent@` name is refused.
+Pass `--approver` where the folder name gives no such name. The recorded identity is self-declared; it does not
+authenticate the caller.
 
 Exit codes: 0 ok, 1 no match or findings, 2 could not run, 3 partial answer. Run `<tool> --version` to check which copy runs.
 For a program that calls a tool, `--error-class` (or `THREEP_ERROR_CLASS=1`) adds one last line to stderr after a refusal,

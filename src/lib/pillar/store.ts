@@ -10,7 +10,7 @@
  *    empty, never merely unread. (ai-maestro#96 L2.)
  *
  * 2. THE PRIMARY READ IS AN ITERATOR, NOT AN ARRAY — and that alone was not enough.
- *    Measured end-to-end on a generated 100 000-card corpus (`yarn trdd:doctor`):
+ *    Measured end-to-end on a generated 100 000-card corpus (the corpus linter, today `trddgrep lint`):
  *
  *      before  exit 134 (OOM crash)   4.45 GB peak RSS   died at 23 s
  *      after   exit 0                 2.43 GB peak RSS       22.6 s

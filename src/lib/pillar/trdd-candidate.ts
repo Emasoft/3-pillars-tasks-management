@@ -461,7 +461,7 @@ export function validateTrddCandidate(
 
   // `status:` is a REAL field (the specs carry `status: normative`) — what it may never
   // hold is a pipeline value, which lives in `column:`. Keyed on the VALUE, never the
-  // field name: keying on the name is what made `trdd:fix` delete a legitimate field.
+  // field name: keying on the name is what made `trddgrep fix` delete a legitimate field.
   if (has('status') && isPipelineStateValue(fm['status'])) {
     bad.push(
       `status: may not hold the pipeline value ${JSON.stringify(fm['status'])} — ` +

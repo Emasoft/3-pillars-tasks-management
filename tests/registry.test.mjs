@@ -1,7 +1,7 @@
 // C2 (TRDD-3Z8RW9PB): the host corpus registry at <home>/.claude/3-pillars/corpora.json (plan DD12 / 3P-CPY-05, supervisor rulings).
 // Runs the BUILT CLI (bin/lib/trddgrep.mjs) under a Node 22-26. No Node 22-26 => FAIL loudly, never skip.
 // FIXTURES LIVE OUTSIDE os.tmpdir(): the registry refuses corpora under the temp roots, so a fixture there would never register.
-import { test, beforeEach, afterEach } from 'node:test'
+import { test as nodeTest, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -11,7 +11,12 @@ import { fileURLToPath } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const CLI = path.join(ROOT, 'bin', 'lib', 'trddgrep.mjs')
-const BASE = path.join(ROOT, 'tests_dev') // gitignored (*_dev/), inside the repo, outside every temp root
+const BASE = path.join(ROOT, 'tests_dev') // gitignored (*_dev/), inside the repo
+// WHY (TRDD-T22R5QOK): the registry refuses a corpus under a temp root. When this checkout lies under one, a case that needs
+// a registered corpus cannot work, and is skipped with this reason.
+const underTemp = (dir) => [os.tmpdir(), '/tmp'].some((t) => fs.existsSync(t) && (dir + path.sep).startsWith(fs.realpathSync(t) + path.sep))
+const NO_REGISTRY = underTemp(path.join(fs.realpathSync(ROOT), 'tests_dev')) && `tests_dev/ of this checkout lies under a temp folder, where no corpus is registered: ${ROOT}`
+const test = (name, fn) => nodeTest(name, { skip: NO_REGISTRY }, fn)
 const picked = spawnSync('bash', ['-c', `. "${ROOT}/scripts/find-node.sh"; pick_node`], { encoding: 'utf8' })
 const NODE = picked.stdout.trim()
 let T
