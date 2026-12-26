@@ -4,7 +4,7 @@ title: the pre-commit hook runs the secrets shield on every commit
 column: backburner
 status: tasked
 created: 2026-12-26T05:06:01+0100
-updated: 2026-12-26T12:35:40+0100
+updated: 2026-12-26T15:16:24+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -31,6 +31,7 @@ Until 2026-12-26 git-hooks/pre-commit ended with exit 0 as soon as the Ultimate 
 ## Notes
 
 - 2026-12-26: a side effect: since the shield runs on every commit, it also scans the built programs in bin/lib, which .ubsignore leaves out because their source is scanned. Its scan of trddgrep.mjs ends as unfinished (a fixed work limit of the scanner) and refuses the commit. The janitor has issues 409 and 438 open for that. Until then a commit by hand that holds those files is refused.
+- 2026-12-26: the change of git-hooks/pre-commit is not part of release 0.5.0, neither the line on a clean scan (TRDD-JF0UYCVU) nor the shield on every commit. It waits for the USER, whom the janitor asks to look at the hook.
 
 ## Approval log
 

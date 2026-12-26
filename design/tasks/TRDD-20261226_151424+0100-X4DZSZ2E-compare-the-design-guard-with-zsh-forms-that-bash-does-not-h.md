@@ -4,7 +4,7 @@ title: compare the design guard with zsh forms that bash does not have
 column: backburner
 status: tasked
 created: 2026-12-26T15:14:24+0100
-updated: 2026-12-26T15:14:24+0100
+updated: 2026-12-26T15:16:24+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -26,6 +26,10 @@ Left open by TRDD-BIZ604LV: the comparison of the guard with real shells holds n
 ## Acceptance
 
 - [ ] the comparison tool has a list of parts for zsh alone, and ten seeds of 2,000 miss nothing and lose nothing
+
+## Notes
+
+- 2026-12-26: 29 forms of zsh tried one by one: two write and are not seen, a write inside a =( ) word and the redirections that join &> with ! or |; the old guard missed them too. Both are being fixed for 0.5.0. A correction to the closing note of TRDD-BIZ604LV: the second reading as zsh starts at one known difference only, a single quote inside a double-quoted expansion, and not wherever the two shells differ. A cost limit reported by the builder: 32,000 short commands in one text took 9.5 s, which the work budget does not cut, because each is cheap; the guard then ends by its own time limit and refuses.
 
 ## Approval log
 
