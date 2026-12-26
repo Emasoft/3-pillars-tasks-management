@@ -1,10 +1,10 @@
 ---
 trdd-id: I5NPXKK8
 title: Generate the per-tool reference pages from help output
-column: todo
-status: tasked
+column: cancelled
+status: archived
 created: 2026-11-09T23:15:48+0100
-updated: 2026-11-09T23:16:59+0100
+updated: 2026-12-26T17:01:08+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -26,6 +26,11 @@ Order (plan section 10): after K140.
 ## Done when
 - [ ] skills/3pillars-tools/references/{trddgrep,prrdgrep,specgrep,kanbangrep}.md are produced by a script from each tool's help; a test fails on drift
 
+## Notes
+
+2026-12-26, not built: the pages would be a second copy of what each tool prints with the verb help (185, 151, 67 and 24 lines), about 37 KB. The skill names that verb. The help always belongs to the copy that runs, and a page would not when an older copy comes first on PATH, which is the very trap the skill warns of. The probe of TRDD-W2NFHTI3 needed no such page.
+
 ## Approval log
 
 - 2026-11-09T23:15:48+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-26T17:01:08+0100 — CANCELLED by main-agent@3-pillars-tasks-management. the help of each tool is that page, and it is always the one of the copy that runs.
