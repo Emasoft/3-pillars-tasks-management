@@ -4,7 +4,7 @@ title: the USER says how golden rule G86.3 is to be read
 column: backburner
 status: tasked
 created: 2026-12-26T16:56:12+0100
-updated: 2026-12-26T17:00:14+0100
+updated: 2026-12-26T17:30:11+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -28,11 +28,12 @@ TRDD-YRYQDIQK and TRDD-SN2U1GIM were closed on the Linux job of commit dfaa00c. 
 ## Acceptance
 
 - [ ] the answer of the USER stands here in their words, and step 20 of the rule matches it
-- [ ] the result of GitHub's run on 3837643 stands here
+- [x] the result of GitHub's run on 3837643 stands here
 
 ## Notes
 
 2026-12-26, a correction to TRDD-W2NFHTI3, which is archived: the note says that a second run of the probe was right ten times of ten too. There were two runs, and the answer of one of them was lost behind the last line that a stop hook asked for, so only one run counts. The commands were tried with real ids and a text file in place of the ones that the session wrote; specgrep found no clause for its words in the small project and none in this one, which is a correct answer.
+2026-12-26: GitHub's run on 3837643 passed all 16 checks. One group for macOS had been cancelled, because no machine was free for 15 minutes, and passed when it was started again.
 
 ## Approval log
 
