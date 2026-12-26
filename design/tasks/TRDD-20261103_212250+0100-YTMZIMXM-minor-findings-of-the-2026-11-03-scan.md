@@ -4,7 +4,7 @@ title: minor findings of the 2026-11-03 scan
 column: verify_assumptions
 status: tasked
 created: 2026-11-03T21:22:50+0100
-updated: 2026-12-03T14:09:00+0100
+updated: 2026-12-26T21:57:47+0100
 current-owner: user
 created-by: user
 task-type: audit
@@ -85,3 +85,4 @@ f0c1b87 (2026-11-04): strict-verb --help/-h print the verb usage and exit 0 befo
 2026-11-20 main agent: box 18 ticked. b52ec0f runs the fix verb fixCorpus call inside withTrddLock(designDir, target.id), the key the move verbs take; fixCorpus reloads the corpus under the lock, so the read that picks the write path and the write are both locked. The target lookup and the before-lint stay outside and write nothing. tests/ytmzimxm-c.test.mjs fails on the old dist and passes now (main checkout 1/1; ytmzimxm-b 8/8). A writer that takes no lock is still not covered.
 - 2026-11-30 (main agent): the TTY half of tests/trddgrep-no-color.test.mjs (946520a) has run only on macOS; it uses Python pty.spawn, and its Linux behaviour is unverified until the first CI run.
 2026-12-03 (main agent): correction of the move reason of 1db8e3b, which said 'nothing has touched it'. That overstates the evidence: the card carries ticked boxes backed by landed commits (6288664, 7c89f1f) and a recorded dispatch to worker w-YTMZIMXM. The supported claim is only that no worker is live now: no worktree exists and nothing in this session is working the card.
+2026-12-26, the 18 open boxes measured on today's tools (reports_dev/sonnet-worker, ytmzimxm-leads): 3 fixed, 2 gone, 5 harmless, 1 a wording, 7 real. The seven were tried again by the main agent in a scratch project; the worst is that prrdgrep add silver -h writes a rule named -h. They are being fixed together.
