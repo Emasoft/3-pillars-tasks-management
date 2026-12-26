@@ -26,12 +26,6 @@ export const MOD = 'plugin-setup'
  * runs none now. A copy of the config made for schema 1 is refused, so its build is never read as if it still ran.
  */
 export const SCHEMA = 2
-/**
- * The functions, in the order a session start runs them: the bundles first, then what may load them. The shims come
- * before the rules, as in scripts/install-rules.mjs, so a rule never names a shim that is not there yet.
- */
-export const FUNCTIONS = ['bundles', 'deps', 'shims', 'rules', 'path'] as const
-export type SetupFunction = (typeof FUNCTIONS)[number]
 
 /** The names Node and the build matrices use: os darwin, linux or win32; arch x64 or arm64 (others pass as reported). */
 export type Platform = { os: string; arch: string }
