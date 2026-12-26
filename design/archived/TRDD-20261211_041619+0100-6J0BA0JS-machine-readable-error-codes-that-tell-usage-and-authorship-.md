@@ -1,10 +1,10 @@
 ---
 trdd-id: 6J0BA0JS
 title: machine-readable error codes that tell usage and authorship refusals from tool failures
-column: testing
-status: tasked
+column: complete
+status: archived
 created: 2026-12-11T04:16:19+0100
-updated: 2026-12-25T08:01:40+0100
+updated: 2026-12-26T19:47:10+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -36,14 +36,16 @@ Proposal 3 of GitHub issue 46, split from TRDD-3TO6TJQT. Asked: stable machine-r
 - [x] each of the seven classes is printed for a real case of trddgrep, and those that prrdgrep and specgrep have for them too; held by tests
 - [x] without the option stdout, stderr and the exit codes are what they were; held by a test over the cases above
 - [x] a test fails when a tool ends with 1, 2 or 3 without a class
-- [ ] the help and the contract notes for consumers name the option and the classes, and issue 46 is answered after the release
+- [x] the help and the contract notes for consumers name the option and the classes, and issue 46 is answered after the release
 
 ## Evidence
 
 - 2026-12-25: tests/error-class.test.mjs holds 38 refusals of the three tools, PARTIAL in all three, the answers that have no class, the option after the end marker, and that only src/lib/pillar/finish.ts ends a tool with a code that is not 0. All pass; 114 tests of the files that check messages and help pass too. The build of 0.4.0 and the new one gave the same stdout, stderr and exit code for 47 commands without the option.
+- 2026-12-26: 0.5.0 is released and installed. With the installed copy wrong use, an author that is no identity and an unknown id end with USAGE, AUTHOR and NOT-FOUND, the other three tools with USAGE, the variable works like the option, and without both no class line is printed. Issue 46 is answered and closed. The help and docs/trddgrep-contract-notes-for-consumers.md name the option and the classes.
 
 ## Approval log
 
 - 2026-12-11T04:16:19+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-25T04:50:22+0100 — column → design by main-agent@3-pillars-tasks-management. taken up for issue 46; built after the release of 0.4.0, so that the tested state is not touched.
 - 2026-12-25T06:51:46+0100 — column → testing by main-agent@3-pillars-tasks-management. built and tested; the last box waits for the release after 0.4.0 and the answer to issue 46. Skipped design_ai_review, todo, verify_assumptions, plan, dispatch, dev (--allow-skip).
+- 2026-12-26T19:47:10+0100 — COMPLETE by main-agent@3-pillars-tasks-management. released in 0.5.0, tried with the installed copy, issue 46 answered. Skipped ai_review (--allow-skip).

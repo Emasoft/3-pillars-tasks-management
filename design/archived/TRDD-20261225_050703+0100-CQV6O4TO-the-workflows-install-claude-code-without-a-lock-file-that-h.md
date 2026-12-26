@@ -1,10 +1,10 @@
 ---
 trdd-id: CQV6O4TO
 title: the workflows install Claude Code without a lock file that holds its checksum
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-12-25T05:07:03+0100
-updated: 2026-12-26T17:50:22+0100
+updated: 2026-12-26T19:47:11+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -34,13 +34,15 @@ Put a small folder with its own `package.json` and `package-lock.json` in the re
 - [x] Both workflows and `scripts/pinned-claude.mjs` install Claude Code from a lock file with checksums.
 - [x] A changed checksum in the lock file makes the install fail (tried once).
 - [x] The two code scanning alerts are closed by GitHub after the change is on `main`.
-- [ ] A user who installs the plugin does not get this folder's packages (tried with a real install).
+- [x] A user who installs the plugin does not get this folder's packages (tried with a real install).
 
 ## Notes
 
 2026-12-26: GitHub closed the two alerts, 5 and 6, at 16:24:53Z, right after pull request 73 was merged.
 2026-12-26, the checksum trial: in a copy with one character changed in every checksum of the lock file, scripts/pinned-claude.mjs ended with an error of npm, EINTEGRITY, and installed nothing. Both workflows call that script.
+2026-12-26: the installed 0.5.0 holds the two small files of .github/claude-code and no package of them: its node_modules has only what the root of the plugin names.
 
 ## Approval log
 
 - 2026-12-25T05:07:03+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-26T19:47:11+0100 — COMPLETE by main-agent@3-pillars-tasks-management. all four boxes tried, the last with the installed release. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).
