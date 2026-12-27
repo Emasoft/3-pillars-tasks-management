@@ -1,10 +1,10 @@
 ---
 trdd-id: 3QXDD87D
 title: an agent can claim the mandate of a manager and nobody can correct it
-column: backburner
+column: testing
 status: tasked
 created: 2026-12-27T00:13:08+0100
-updated: 2026-12-27T07:03:47+0100
+updated: 2026-12-27T13:19:26+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -43,3 +43,4 @@ Tried with 0.5.0 on 2026-12-27: a main-agent author is let through with --author
 ## Approval log
 
 - 2026-12-27T00:13:08+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-27T13:19:26+0100 — column → testing by main-agent@3-pillars-tasks-management. built in d9704ac1 and 313b3f1d; waits for the release and the answer on its issue. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev (--allow-skip).

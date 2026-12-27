@@ -1,10 +1,10 @@
 ---
 trdd-id: 043ZEJRF
 title: a header field cannot be removed and set stores a value that looks like an option
-column: backburner
+column: testing
 status: tasked
 created: 2026-12-27T00:13:06+0100
-updated: 2026-12-27T07:03:52+0100
+updated: 2026-12-27T13:19:22+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -39,3 +39,4 @@ Issue 76 of the repository (from the janitor project, 0.5.0). set <id> review-af
 ## Approval log
 
 - 2026-12-27T00:13:06+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-27T13:19:22+0100 — column → testing by main-agent@3-pillars-tasks-management. built in d9704ac1 and 313b3f1d; waits for the release and the answer on its issue. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev (--allow-skip).

@@ -1,10 +1,10 @@
 ---
 trdd-id: KYEO4W2C
 title: a spec file that begins with a byte order mark escapes the check of its status
-column: backburner
+column: testing
 status: tasked
 created: 2026-12-27T00:22:15+0100
-updated: 2026-12-27T00:22:15+0100
+updated: 2026-12-27T13:19:08+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -30,3 +30,4 @@ Found by the review for TRDD-4RA6VW47 on 2026-12-27 and tried again by the main 
 ## Approval log
 
 - 2026-12-27T00:22:15+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-27T13:19:08+0100 — column → testing by main-agent@3-pillars-tasks-management. built in 99da066c; waits for the full suite of the release. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev (--allow-skip).

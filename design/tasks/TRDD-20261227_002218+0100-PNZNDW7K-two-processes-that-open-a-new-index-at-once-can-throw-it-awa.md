@@ -1,10 +1,10 @@
 ---
 trdd-id: PNZNDW7K
 title: two processes that open a new index at once can throw it away and nobody hears of it
-column: backburner
+column: testing
 status: tasked
 created: 2026-12-27T00:22:18+0100
-updated: 2026-12-27T01:01:30+0100
+updated: 2026-12-27T13:19:11+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -37,3 +37,4 @@ Correction of the message of commit that brought these cards in and of the closi
 ## Approval log
 
 - 2026-12-27T00:22:18+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-27T13:19:11+0100 — column → testing by main-agent@3-pillars-tasks-management. built in 99da066c; waits for the full suite of the release. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev (--allow-skip).

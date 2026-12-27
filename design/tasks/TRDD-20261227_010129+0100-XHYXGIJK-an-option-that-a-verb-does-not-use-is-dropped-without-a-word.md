@@ -1,10 +1,10 @@
 ---
 trdd-id: XHYXGIJK
 title: an option that a verb does not use is dropped without a word
-column: backburner
+column: testing
 status: tasked
 created: 2026-12-27T01:01:29+0100
-updated: 2026-12-27T01:01:29+0100
+updated: 2026-12-27T13:19:16+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -32,3 +32,4 @@ Left by TRDD-YTMZIMXM (2026-12-27): next and board take --min-severity and --rul
 ## Approval log
 
 - 2026-12-27T01:01:29+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-27T13:19:16+0100 — column → testing by main-agent@3-pillars-tasks-management. built in 99da066c; waits for the full suite of the release. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev (--allow-skip).

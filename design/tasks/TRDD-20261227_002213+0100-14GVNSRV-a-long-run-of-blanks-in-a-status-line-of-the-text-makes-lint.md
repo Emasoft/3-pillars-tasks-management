@@ -1,10 +1,10 @@
 ---
 trdd-id: 14GVNSRV
 title: a long run of blanks in a Status line of the text makes lint take seconds
-column: backburner
+column: testing
 status: tasked
 created: 2026-12-27T00:22:13+0100
-updated: 2026-12-27T00:32:18+0100
+updated: 2026-12-27T13:19:05+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -35,3 +35,4 @@ The figure for 100,000 blanks is the one of the reviewer; the main agent measure
 ## Approval log
 
 - 2026-12-27T00:22:13+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-27T13:19:05+0100 — column → testing by main-agent@3-pillars-tasks-management. built in 99da066c; waits for the full suite of the release. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev (--allow-skip).
