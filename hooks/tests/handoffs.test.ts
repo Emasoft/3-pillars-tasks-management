@@ -72,6 +72,8 @@ type World = {
   grep: { value: Run } | { deny: string } | 'board'
   /** Every call of that filter, apart from the calls about the commits. */
   grepCalls: Array<{ argv: string[]; cwd: unknown; timeoutMs: unknown }>
+  /** design/ is a link (TRDD-F3A04NRW point 10): git does not follow it in a pathspec. */
+  designLinked: boolean
   /** For $.fs.stat with resolve: a path spelling and the real path it lands on. Any other path lands on itself. */
   realPaths: Map<string, string>
   /** When set, every $.fs.stat is refused with this reason, as when a hook refuses the call. */
@@ -124,6 +126,7 @@ function world(on: any, store: Record<string, unknown> = {}, engine = true): Wor
     // By default the filter cannot run, as with no git: the tests of the bounded reading hold the reading of every head.
     grep: { deny: 'git cannot start: spawn git ENOENT' },
     grepCalls: [],
+    designLinked: false,
     realPaths: new Map(),
     statDeny: undefined,
     unresolved: new Set(),
@@ -201,17 +204,23 @@ function world(on: any, store: Record<string, unknown> = {}, engine = true): Wor
     w.files.set(e.path, e.text)
     return { value: undefined }
   })
-  // TRDD-E5UTGA3X: what `git grep --no-index -l` answers from the board, by the same column line as gitGrepArgs.
-  const boardGrep = (cwd: unknown): { value: Run } => {
-    const prefix = `${String(cwd).replace(/\/+$/, '')}/design/tasks/`
+  // TRDD-E5UTGA3X: what `git grep --no-index -l` answers from the board, by the same column line as gitGrepArgs: the files
+  // of the folder its pathspec names under its cwd, one level deep, each by its path from the cwd. TRDD-F3A04NRW point 10:
+  // with `designLinked`, a pathspec through the link at design/ finds nothing and exits 1, as real git does
+  // (tests/handoffs-git-grep.test.mjs); a cwd reached through the link is the folder the link leads to.
+  const boardGrep = (argv: readonly string[], cwd: unknown): { value: Run } => {
+    const spec = argv[argv.length - 1]!
+    if (w.designLinked && /^design(?:\/|$)/.test(spec)) return ran(1, '')
+    const base = String(cwd).replace(/\/+$/, '')
+    const folder = spec === '.' ? base : `${base}/${spec}`
     const line = /^column:[ \t]*(verify_assumptions|plan|dispatch|dev|testing|ai_review|human_review)[ \t\r]*$/m
-    const hits = [...w.files.entries()].filter(([path, text]) => path.startsWith(prefix) && !path.slice(prefix.length).includes('/') && line.test(text))
-    return ran(hits.length > 0 ? 0 : 1, hits.map(([path]) => `design/tasks/${path.slice(prefix.length)}\n`).join(''))
+    const hits = [...w.files.entries()].filter(([path, text]) => path.startsWith(`${folder}/`) && !path.slice(folder.length + 1).includes('/') && line.test(text))
+    return ran(hits.length > 0 ? 0 : 1, hits.map(([path]) => `${spec === '.' ? '' : `${spec}/`}${path.slice(folder.length + 1)}\n`).join(''))
   }
   on('process.run', ($: any, e: any) => {
     if (e.argv[1] === 'grep') {
       w.grepCalls.push({ argv: [...e.argv], cwd: e.init?.cwd, timeoutMs: e.init?.timeoutMs })
-      return w.grep === 'board' ? boardGrep(e.init?.cwd) : w.grep
+      return w.grep === 'board' ? boardGrep(e.argv, e.init?.cwd) : w.grep
     }
     w.processCalls.push({ argv: [...e.argv], cwd: e.init?.cwd, timeoutMs: e.init?.timeoutMs })
     // Answered by its arguments: the call that asks whether HEAD names a commit gets `gitHead`, the one that asks
@@ -1399,14 +1408,28 @@ describe('handoffs: the git grep filter of the tasks folder', () => {
   const tasksRead = (w: World): unknown[] => w.reads.filter((read) => String(read.path).startsWith(`${TASKS}/`)).map((read) => read.path)
   const PATTERN = '^column:[[:space:]]*(verify_assumptions|plan|dispatch|dev|testing|ai_review|human_review)[[:space:]]*$'
 
-  test('one git grep in the project folder finds the files in work, and only their heads are read', SLOW, async ($, on) => {
+  test('one git grep in the tasks folder finds the files in work, and only their heads are read', SLOW, async ($, on) => {
     const w = world(on)
     w.grep = 'board'
     board(w)
     await start($)
     expect(await compact($, 'manual')).toEqual(ENGINE_ANSWER)
-    expect(w.grepCalls).toEqual([{ argv: ['git', 'grep', '--no-index', '-l', '-E', PATTERN, '--', 'design/tasks'], cwd: ROOT, timeoutMs: 2000 }])
+    expect(w.grepCalls).toEqual([{ argv: ['git', 'grep', '--no-index', '--max-depth', '0', '-l', '-E', PATTERN, '--', '.'], cwd: TASKS, timeoutMs: 2000 }])
     // The todo card holds no such line; the file that is no TRDD and the link are not read either.
+    expect(tasksRead(w)).toEqual([CARD_DEV, CARD_REVIEW].map((name) => `${TASKS}/${name}`))
+    expectHandoff(w, handoffs(w)[0]!, 'manual', BOARD_WORK, TWO_LISTED)
+  })
+
+  // TRDD-F3A04NRW point 10: with design/ a link, git finds nothing through a pathspec that crosses the link (exit 1), and
+  // the handoff said that no TRDD was in work. Run in the tasks folder, the process starts where the link leads.
+  test('with design/ a link, the cards in work are still found', SLOW, async ($, on) => {
+    const w = world(on)
+    w.grep = 'board'
+    w.designLinked = true
+    board(w)
+    await start($)
+    expect(await compact($, 'manual')).toEqual(ENGINE_ANSWER)
+    expect(w.grepCalls.map((call) => call.cwd)).toEqual([TASKS])
     expect(tasksRead(w)).toEqual([CARD_DEV, CARD_REVIEW].map((name) => `${TASKS}/${name}`))
     expectHandoff(w, handoffs(w)[0]!, 'manual', BOARD_WORK, TWO_LISTED)
   })

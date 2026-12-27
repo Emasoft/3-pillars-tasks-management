@@ -21,6 +21,7 @@ import {
   type Place,
   type Reading,
   SWITCH_DEF,
+  type Source,
   absolute,
   both,
   doesNothing,
@@ -148,7 +149,8 @@ async function holdsCorpus($: EngineInterface, facts: Facts, spelled: string, re
 /**
  * At most this many shell files are read for one call, this long each and this long together; past any of them the call
  * is unsure. WHY these sizes: the reader took 0.38 s on a 64 KiB file under a load of 225 (2026-12-27), and the hook's
- * own time is bounded; a script of a task is a few KiB.
+ * own time is bounded; a script of a task is a few KiB. TRDD-F3A04NRW: a larger file, nvm.sh (144 KB) say, stays unsure
+ * and refuses a call that names a design folder; reading it in one command and writing in another passes.
  */
 const MAX_SOURCES = 8
 const MAX_SOURCE_CHARS = 16 * 1024
@@ -158,15 +160,16 @@ const MAX_SOURCES_CHARS = 32 * 1024
  * TRDD-SIADVR8L point 6: the call's reading with the text of each shell file it sources or runs joined to it, and theirs
  * in turn. A batch of a reviewer wrote in design from functions of a sourced file, and only the file's name was read. A
  * file that cannot be read (not there yet, refused, too long, one too many) makes the call unsure, so a design path it
- * names refuses it.
+ * names refuses it. TRDD-F3A04NRW point 3: each file is read in the folder the command stood in when it named the file.
  */
 async function withSources($: EngineInterface, read: Reading, facts: Facts): Promise<Reading> {
   let joinedRead = read
-  const todo = [...read.sources]
+  const todo: Source[] = [...read.sources]
   const seen = new Set<string>()
   let spent = 0
   while (todo.length > 0) {
-    const path = folded(absolute(todo.shift()!, facts))
+    const source = todo.shift()!
+    const path = folded(absolute(source.path, facts))
     if (seen.has(path)) continue
     seen.add(path)
     const text = seen.size > MAX_SOURCES || path.includes(OPEN) ? undefined : await $.fs.read(path).catch(() => undefined)
@@ -174,7 +177,7 @@ async function withSources($: EngineInterface, read: Reading, facts: Facts): Pro
       joinedRead = { ...joinedRead, unsure: true }
       continue
     }
-    const inner = readCommand(text)
+    const inner = readCommand(text, source.cwd)
     joinedRead = both(joinedRead, inner)
     todo.push(...inner.sources)
   }
@@ -212,9 +215,13 @@ async function breachOf($: EngineInterface, given: Reading, mayWrite: boolean): 
     } else if (what !== undefined) return { why: what }
     if (write.tree) {
       // A folder that cannot be read stays as before: unsure, refused when the call names a design path.
-      const top = knownFolder(unglobbed(absolute(write.path, facts)).path)
+      // TRDD-F3A04NRW point 12: a path cut at a part that cannot be read (part-$N), in a folder that holds this plugin's
+      // files, may reach them, since the value may hold /../ or the rest of a name (.cl$N): it stays refused, as unsure,
+      // which is the true reason. A path read whole that holds them is refused as the plugin's own.
+      const spelled = unglobbed(absolute(write.path, facts)).path
+      const top = knownFolder(spelled)
       roots ??= await guardRoots($)
-      if (top !== undefined && roots.some((root) => within(root, folded(top)))) return { why: 'guard' }
+      if (top !== undefined && roots.some((root) => within(root, folded(top)))) return { why: top === spelled ? 'guard' : 'unsure' }
     }
     const below = !mayWrite && (write.tree || knownFolder(write.path) !== write.path)
     if (below && (await holdsCorpus($, facts, write.path, write.repo))) {
@@ -224,11 +231,14 @@ async function breachOf($: EngineInterface, given: Reading, mayWrite: boolean): 
   }
   if (read.session && (await holdsCorpus($, facts, facts.root, true))) return { why: 'session' }
   if (!unsure) return undefined
-  for (const name of read.names) {
+  // TRDD-F3A04NRW point 2: a program the call runs by its path (the plugin's own trddgrep, say) is no change of the plugin:
+  // it counts only as a design path, and as any other name when the call reads $_, which hands that path on.
+  for (const name of read.usesLast ? [...read.names, ...read.ran] : read.names) {
     // Not a path the call is known to write: one that cannot be looked at is no design path.
     const what = await whatIs($, facts, name).catch(() => undefined)
     if (what === 'guard' || (what === 'corpus' && !mayWrite)) return { why: what === 'guard' ? 'guard' : 'unsure' }
   }
+  if (!read.usesLast && !mayWrite) for (const name of read.ran) if ((await whatIs($, facts, name).catch(() => undefined)) === 'corpus') return { why: 'unsure' }
   return undefined
 }
 
@@ -285,8 +295,12 @@ async function hintFor($: EngineInterface, tool: string, call: Record<string, un
     .then((config) => binOf(config, $.plugin.name, $.plugin.root))
     .catch(() => undefined)
   const bin = await binDir
-  for (const zone of zones) told.add(`${who} ${zone}`)
-  return hintText(zones, bin)
+  // TRDD-F3A04NRW point 8: reads that run side by side each passed the check above before any of them got here. Asked again
+  // after the last await, with none between this and the add, so that only the first of them names the tool.
+  const fresh = new Set([...zones].filter((zone) => !told.has(`${who} ${zone}`)))
+  if (fresh.size === 0) return undefined
+  for (const zone of fresh) told.add(`${who} ${zone}`)
+  return hintText(fresh, bin)
 }
 
 // ---- The change check (TRDD-SIADVR8L point 1, ./watch.ts) ------------------------------------------------------------

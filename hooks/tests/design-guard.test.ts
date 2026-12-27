@@ -1079,6 +1079,140 @@ describe('a file the command sources or runs as a shell script (point 6)', () =>
   })
 })
 
+// ---- Defects of the release candidate (TRDD-F3A04NRW, 2026-12-27) -------------------------------------------------
+
+describe('the defects of the release candidate (TRDD-F3A04NRW)', () => {
+  const DATA = `${HOME}/.claude/plugins/data/${PLUGIN}-inline`
+  const LAUNCHER = `${HOME}/.claude/plugins/cache/emasoft-plugins/${PLUGIN}/0.5.0/bin/trddgrep`
+  const RULES = `3-pillars: rules are read with ${DATA}/bin/prrdgrep "word", a ranked search of the PRRD.`
+  const PRRD: Call = { tool: 'Read', file_path: `${PROJ}/design/requirements/PRRD.md` }
+
+  test('point 1: a report that only mentions a card passes; a here-document that may become paths is refused', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    const passed = [bash("cat > \"$R/x.md\" <<'EOF'\nThe card design/tasks/TRDD-1.md is done.\nEOF"), bash('tee "$R/x.md" <<EOF\nSee design/tasks/TRDD-1.md\nEOF')]
+    const refused = [
+      bash("cat <<'EOF' | xargs touch\ndesign/tasks/a.md\nEOF"),
+      bash("while read f; do echo x > \"$f\"; done <<'EOF'\ndesign/tasks/a.md\nEOF"),
+      bash("cat > \"$R/x.md\" <<'EOF'\ndesign/tasks/a.md\nEOF\nxargs touch < \"$R/x.md\""),
+      bash("cat > \"$(cat <<'EOF'\ndesign/tasks/a.md\nEOF\n)\" <<'EOF2'\nx\nEOF2"),
+    ]
+    expect(await wrong($, w, passed, 'passed')).toEqual([])
+    expect(await wrong($, w, refused, 'refused')).toEqual([])
+  })
+
+  test('point 1: a report written with mkdir -p and cat passes; a mkdir with a substitution, or any other step, is refused as before', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    const CARD = "<<'EOF'\nThe card design/tasks/TRDD-1.md is done.\nEOF"
+    expect(await wrong($, w, [bash(`mkdir -p "$R" && cat > "$R/x.md" ${CARD}`)], 'passed')).toEqual([])
+    const refused = [
+      `mkdir -p "$(dirname "$F")" && cat > "$F" ${CARD}`,
+      `mkdir -p "$R" && cat > "$R/x.md" ${CARD}\nbash "$R/x.md"`,
+      `mkdir -p "$R" && cat > "$R/x" ${CARD}\nrsync -a --files-from="$R/x" /other/ ./`,
+      `mkdir -p "$R" && cat > "$R/x.md" <<'EOF'\nreport\nEOF\nls design/tasks`,
+      `mkdir -p "$R/x" design/tasks/new && cat > "$R/x.md" ${CARD}`,
+      'mkdir -p "$R" && ls design/tasks',
+    ].map(bash)
+    expect(await wrong($, w, refused, 'refused')).toEqual([])
+  })
+
+  test("point 2: the plugin's own tool run by its path is no change of the plugin; a write to it still is", SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    expect(await wrong($, w, [bash(`${DATA}/bin/trddgrep show ABCD1234 > "$OUT"`), bash(`${LAUNCHER} show ABCD1234 > "$OUT"`)], 'passed')).toEqual([])
+    const refused = [
+      bash(`echo x > ${DATA}/bin/trddgrep`),
+      bash(`python3 -c "open('${DATA}/bin/trddgrep','w').write('x')"`),
+      bash(`${DATA}/bin/trddgrep; echo x > "$_"`),
+      bash(`cp /tmp/a "$OUT"; ls ${DATA}/bin`),
+    ]
+    expect(await wrong($, w, refused, 'refused')).toEqual([])
+  })
+
+  test('point 3: a script runs in the folder the command changed to', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    w.texts.set('/tmp/w/setup.sh', 'git init -q\ngit stash')
+    w.texts.set('/tmp/x.sh', 'touch tasks/a.md')
+    await start($)
+    expect(await wrong($, w, [bash('cd /tmp/w && bash setup.sh')], 'passed')).toEqual([])
+    expect(await wrong($, w, [bash('cd design && bash /tmp/x.sh')], 'refused')).toEqual([])
+  })
+
+  test('point 4: a script behind shell options, or given as the input of a shell, is read', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    w.texts.set('/tmp/w.sh', 'touch design/tasks/a.md')
+    w.texts.set('/tmp/rc.sh', 'true')
+    w.texts.set('/tmp/ok.sh', 'touch /tmp/ok')
+    await start($)
+    const refused = [
+      'bash -o pipefail /tmp/w.sh',
+      'bash +O extglob /tmp/w.sh',
+      'bash -euo pipefail /tmp/w.sh',
+      'bash --rcfile /tmp/rc.sh /tmp/w.sh',
+      'bash < /tmp/w.sh',
+      'bash -s < /tmp/w.sh',
+      "bash -co pipefail 'touch design/tasks/a.md'",
+    ].map(bash)
+    expect(await wrong($, w, refused, 'refused')).toEqual([])
+    expect(await wrong($, w, ['bash -o pipefail /tmp/ok.sh', 'bash -s < /tmp/ok.sh', 'bash -c "ls design/tasks"'].map(bash), 'passed')).toEqual([])
+  })
+
+  test('point 7: a word searched for or printed does not use up the hint', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    w.reply = (e) => ({ result: 'ran', text: 'out', ...(e.tool === 'Bash' ? { isReadOnly: true } : {}) })
+    await start($)
+    for (const command of ['grep -rn "design/requirements" src', 'echo design/requirements/PRRD.md']) expect([command, (await byMain($, bash(command))).context]).toEqual([command, undefined])
+    expect((await byMain($, PRRD)).context).toEqual([RULES])
+  })
+
+  test('point 8: reads that run side by side get the hint once', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    w.reply = () => ({ result: 'ran', text: 'out' })
+    await start($)
+    const answers = await Promise.all([byMain($, PRRD), byMain($, PRRD), byMain($, PRRD)])
+    expect(answers.filter((answer) => answer.context !== undefined).map((answer) => answer.context)).toEqual([[RULES]])
+  })
+
+  test('point 9: claude options before a plugin command do not hide it', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    expect(await wrong($, w, [bash(`claude --verbose plugin disable ${PLUGIN}`), bash(`claude --model haiku plugin disable ${PLUGIN}`)], 'refused')).toEqual([])
+    expect(await wrong($, w, [bash('claude --verbose plugin disable llm-externalizer'), bash('claude --model haiku plugin list')], 'passed')).toEqual([])
+  })
+
+  // The coordinator's final rule of 2026-12-27: a name cut at a part the guard cannot read stays refused in the home folder
+  // (its value may hold /../, and one with no slash, aude in .cl$N, can still name the plugin's folder); only the reason is
+  // the true one. A whole-path variable ("$N") passed in the candidate (99da066c) and passes still: no new refusal.
+  test('point 12: in the home folder, a move of a name cut at a part that cannot be read is refused as unsure; one that names the plugin, as its file', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    w.cwd = HOME
+    w.root = HOME
+    await start($)
+    const why = async (command: string): Promise<string> => {
+      const deny = String((await fire($, bash(command))).deny ?? '')
+      return !deny.startsWith(REFUSED) ? 'passed' : deny.includes('That file belongs to this plugin') ? 'plugin file' : deny.includes('does not say where it writes') ? 'unsure' : 'other'
+    }
+    const answers: Array<[string, string]> = []
+    for (const command of ['mv "part-$N" out', 'trash "part-$N"', 'mv "$N" /tmp/out', 'mv ".cl$N" /tmp/out', 'mv "part-$N/../.claude" /tmp/out', 'trash "$HOME/.claude/$N"']) answers.push([command, await why(command)])
+    // A value the command sets itself is read: one that climbs into ~/.claude names the plugin's folder.
+    for (const command of ['N=x/../.claude; mv "part-$N" /tmp/out', 'mv ~/.claude/plugins /tmp/old']) answers.push([command, await why(command)])
+    // Literal words are read too, and a name that cannot reach the plugin passes, as before.
+    answers.push(['for N in 1 2; do mv "part-$N" out; done', await why('for N in 1 2; do mv "part-$N" out; done')])
+    expect(answers).toEqual([
+      ['mv "part-$N" out', 'unsure'],
+      ['trash "part-$N"', 'unsure'],
+      ['mv "$N" /tmp/out', 'passed'],
+      ['mv ".cl$N" /tmp/out', 'unsure'],
+      ['mv "part-$N/../.claude" /tmp/out', 'unsure'],
+      ['trash "$HOME/.claude/$N"', 'unsure'],
+      ['N=x/../.claude; mv "part-$N" /tmp/out', 'plugin file'],
+      ['mv ~/.claude/plugins /tmp/old', 'plugin file'],
+      ['for N in 1 2; do mv "part-$N" out; done', 'passed'],
+    ])
+  })
+})
+
 describe('the plugin itself (point 2)', () => {
   const DATA = `${HOME}/.claude/plugins/data/${PLUGIN}-inline`
 

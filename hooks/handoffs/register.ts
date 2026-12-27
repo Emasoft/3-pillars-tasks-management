@@ -114,16 +114,16 @@ function personLine($: EngineInterface, outcome: HandoffOutcome, home: string | 
 type InWork = { pointers: TrddPointer[]; unread: number; oldestRead?: string }
 
 /**
- * The files of the tasks folder that hold a column line of a work column, by one git grep in `base` (TRDD-E5UTGA3X,
+ * The files of the tasks folder that hold a column line of a work column, by one git grep in that folder (TRDD-E5UTGA3X,
  * decided 2026-12-26: in the probe of TRDD-XHHL29MP it took 22 to 39 ms against 247 to 296 ms for the reading of every
  * head, and it is the only way that finds a card in work past the cap of files). Undefined when git cannot start, still
  * runs at TASKS_MAX_MS, or gives an answer grepHits cannot take: the bounded reading of every head then runs as before,
  * with its line that the list is partial when a bound cut it. WHY TASKS_MAX_MS as the timeout: the person's /compact
  * waits for this hook, so a git that hangs costs at most one bound more than before.
  */
-async function grepped($: EngineInterface, base: string, files: readonly string[]): Promise<string[] | undefined> {
+async function grepped($: EngineInterface, tasks: string, files: readonly string[]): Promise<string[] | undefined> {
   try {
-    return grepHits(await $.process.run(['git', ...gitGrepArgs()], { cwd: base, timeoutMs: TASKS_MAX_MS }), files)
+    return grepHits(await $.process.run(['git', ...gitGrepArgs()], { cwd: tasks, timeoutMs: TASKS_MAX_MS }), files)
   } catch {
     return undefined
   }
@@ -145,7 +145,8 @@ async function inWorkOf($: EngineInterface, handoffsDir: string): Promise<InWork
   // Only a regular file is read: a link is listed as `other` (types, FsEntry), and it can lead out of the project.
   const sizes = new Map<string, number>()
   for (const entry of await $.fs.list(dir)) if (entry.kind === 'file') sizes.set(entry.name, entry.size)
-  const hits = await grepped($, base.replace(/[\\/]+$/, ''), [...sizes.keys()])
+  // TRDD-F3A04NRW point 10: in the tasks folder itself, so that a design folder that is a link is followed.
+  const hits = await grepped($, dir, [...sizes.keys()])
   const plan = hits === undefined ? tasksToRead([...sizes.keys()]) : { names: hits, left: 0 }
   const pointers: TrddPointer[] = []
   let unread = plan.left

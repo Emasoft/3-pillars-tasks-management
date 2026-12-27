@@ -22,6 +22,7 @@ import {
   projectDesignsOf,
   readCall,
   readCommand,
+  type Reading,
   refusalText,
   refusedLine,
   startedAutomation,
@@ -710,17 +711,21 @@ describe('a file the command sources or runs as a shell script (point 6)', () =>
   // A batch of a reviewer passed on 2026-12-27: every write of it ran in shell functions of a file it sourced, and the
   // reader saw only the file's name. The hook now reads such a file as part of the command (design-guard.test.ts).
   test('is named for the hook to read, so the command no longer does nothing', () => {
-    expect(readCommand('. /tmp/rv5/lib.sh').sources).toEqual(['/tmp/rv5/lib.sh'])
-    expect(readCommand('source lib.sh; mkproj a').sources).toEqual(['./lib.sh'])
-    expect(readCommand('bash -e /tmp/x.sh').sources).toEqual(['/tmp/x.sh'])
-    expect(readCommand('sh x.sh a b').sources).toEqual(['./x.sh'])
-    expect(readCommand('./run.sh --fast').sources).toEqual(['./run.sh'])
+    const paths = (command: string) => readCommand(command).sources.map((source) => source.path)
+    expect(paths('. /tmp/rv5/lib.sh')).toEqual(['/tmp/rv5/lib.sh'])
+    expect(paths('source lib.sh; mkproj a')).toEqual(['./lib.sh'])
+    expect(paths('bash -e /tmp/x.sh')).toEqual(['/tmp/x.sh'])
+    expect(paths('sh x.sh a b')).toEqual(['./x.sh'])
+    expect(paths('./run.sh --fast')).toEqual(['./run.sh'])
     expect(doesNothing(readCommand('. /tmp/rv5/lib.sh\nmkproj a; t move AAAA1111 planned'))).toBe(false)
-    for (const command of ['cat lib.sh', 'grep -n x run.sh', 'bash -c "echo x"', 'ls']) expect([command, readCommand(command).sources]).toEqual([command, []])
+    for (const command of ['cat lib.sh', 'grep -n x run.sh', 'bash -c "echo x"', 'ls']) expect([command, paths(command)]).toEqual([command, []])
   })
 
-  test('a here-document is read for the paths it names, in case the command sources what it wrote', () => {
-    expect([...readCommand("cat > /tmp/l.sh <<'EOF'\nmkdir -p design/tasks\nEOF").names]).toContain('./design/tasks')
+  // TRDD-F3A04NRW point 1: the paths of a here-document count when the command sources or runs a shell file, the reason
+  // of point 6; a report that only mentions a card is no script.
+  test('a here-document is read for the paths it names when the command sources what it wrote', () => {
+    expect([...readCommand("cat > /tmp/l.sh <<'EOF'\nmkdir -p design/tasks\nEOF\n. /tmp/l.sh").names]).toContain('./design/tasks')
+    expect([...readCommand("cat > /tmp/l.sh <<'EOF'\nmkdir -p design/tasks\nEOF").names]).not.toContain('./design/tasks')
   })
 
   test('when the check itself fails, a command that sources a file counts as one that may write', () => {
@@ -767,6 +772,144 @@ describe('claude plugin commands that would switch, remove or update this plugin
   test('marketplaceOf: the marketplace of an installed copy; none for a folder given with --plugin-dir', () => {
     expect(marketplaceOf('/home/tester/.claude/plugins/cache/emasoft-plugins/3-pillars-tasks-management/0.5.0', '3-pillars-tasks-management')).toBe('emasoft-plugins')
     expect(marketplaceOf('/work/checkout', '3-pillars-tasks-management')).toBeUndefined()
+  })
+})
+
+// ---- Defects of the release candidate (TRDD-F3A04NRW, 2026-12-27) -------------------------------------------------
+
+describe('the defects of the release candidate (TRDD-F3A04NRW)', () => {
+  const namesDesign = (read: Reading): boolean => [...read.names].some((name) => /design\/tasks/.test(name))
+  const only = (named: string[], hits: string[] = []) => ({ named, hits })
+
+  test('point 1: a here-document that cat or tee only copies into a file names no path; one that may become paths does', () => {
+    for (const command of [
+      "cat > \"$R/x.md\" <<'EOF'\nThe card design/tasks/TRDD-1.md is done.\nEOF",
+      'tee "$R/x.md" <<EOF\nSee design/tasks/TRDD-1.md\nEOF',
+      "cat <<'EOF' > \"$R/x.md\"\nThe card design/tasks/TRDD-1.md is done.\nEOF",
+    ]) {
+      const read = readCommand(command)
+      // Still unsure: where the copy lands cannot be read.
+      expect([command, read.unsure, namesDesign(read)]).toEqual([command, true, false])
+    }
+    for (const command of [
+      "cat <<'EOF' | xargs touch\ndesign/tasks/a.md\nEOF",
+      "while read f; do echo x > \"$f\"; done <<'EOF'\ndesign/tasks/a.md\nEOF",
+      "cat > /tmp/l.sh <<'EOF'\nmkdir -p design/tasks\nEOF\n. /tmp/l.sh",
+      "cat > \"$R/x.md\" <<'EOF'\ndesign/tasks/a.md\nEOF\nxargs touch < \"$R/x.md\"",
+      "cat > \"$(cat <<'EOF'\ndesign/tasks/a.md\nEOF\n)\" <<'EOF2'\nx\nEOF2",
+      "read R; cat > \"$R/x.md\" <<'EOF'\ndesign/tasks/a.md\nEOF",
+      'cat > "$R/x.md" <<EOF\n$(touch "$X")design/tasks/a.md\nEOF',
+      // Another write may read the copy as a list of paths.
+      "cat > \"$R/x\" <<'EOF'\ndesign/tasks/a.md\nEOF\nrsync -a --files-from=\"$R/x\" /other/ ./",
+    ])
+      expect([command, namesDesign(readCommand(command))]).toEqual([command, true])
+  })
+
+  // The coordinator's order of 2026-12-27: mkdir reads no file, so it joins the copy of a here-document; nothing else does.
+  test('point 1: a mkdir that makes the folder of the copy joins it; a substitution in it, or any other step, does not', () => {
+    const CARD = "<<'EOF'\nThe card design/tasks/TRDD-1.md is done.\nEOF"
+    for (const command of [`mkdir -p "$R" && cat > "$R/x.md" ${CARD}`, 'mkdir -p "$R"\ncat > "$R/x.md" <<EOF\nSee design/tasks/TRDD-1.md\nEOF']) {
+      const read = readCommand(command)
+      expect([command, read.unsure, namesDesign(read)]).toEqual([command, true, false])
+    }
+    for (const command of [
+      `mkdir -p "$(dirname "$F")" && cat > "$F" ${CARD}`,
+      `mkdir -p "$R" && cat > "$R/x.md" ${CARD}\nbash "$R/x.md"`,
+      `mkdir -p "$R" && cat > "$R/x" ${CARD}\nrsync -a --files-from="$R/x" /other/ ./`,
+      `mkdir -p "$R" && touch "$R/y" && cat > "$R/x.md" ${CARD}`,
+      `mkdir -p "$R" && cat > "$R/x.md" <<'EOF'\nreport\nEOF\nls design/tasks`,
+      'mkdir -p "$R" && ls design/tasks',
+    ])
+      expect([command, namesDesign(readCommand(command))]).toEqual([command, true])
+    expect(writesOf(`mkdir -p "$R/x" design/tasks/new && cat > "$R/x.md" ${CARD}`)).toContain('/work/proj/src/design/tasks/new')
+  })
+
+  test("point 2: the path of the plugin's own tool that a command runs is kept apart from the paths it names", () => {
+    const DATA = '/home/tester/.claude/plugins/data/3-pillars-tasks-management-emasoft-plugins'
+    const read = readCommand(`${DATA}/bin/trddgrep show ABCD1234 > "$OUT"`)
+    expect({ unsure: read.unsure, ran: [...read.ran], named: [...read.names].filter((name) => name.includes(DATA)), last: read.usesLast }).toEqual({ unsure: true, ran: [`${DATA}/bin/trddgrep`], named: [], last: false })
+    // A path in inline code, an argument, or one that $_ hands on is named as before.
+    expect([...readCommand(`python3 -c "open('${DATA}/x','w').write('off')"`).names].some((name) => name.includes(DATA))).toBe(true)
+    expect([...readCommand(`cp /tmp/a "$OUT"; ls ${DATA}/bin`).names]).toContain(`${DATA}/bin`)
+    expect(readCommand(`${DATA}/x; echo off > "$_"`).usesLast).toBe(true)
+  })
+
+  test('point 3: a file the command sources or runs is read in the folder the command changed to', () => {
+    expect(readCommand('cd design && bash /tmp/x.sh').sources).toEqual([{ path: '/tmp/x.sh', cwd: './design' }])
+    expect(readCommand('cd /tmp/w && . ./setup.sh').sources).toEqual([{ path: '/tmp/w/setup.sh', cwd: '/tmp/w' }])
+    expect(readCommand('touch tasks/a.md', './design').writes.map((write) => write.path)).toEqual(['./design/tasks/a.md'])
+  })
+
+  test('point 4: shell options with a word of their own hide no script, and a shell that reads its input reads that file', () => {
+    const paths = (command: string) => readCommand(command).sources.map((source) => source.path)
+    for (const [command, expected] of [
+      ['bash -o pipefail /tmp/x.sh', ['/tmp/x.sh']],
+      ['bash +o pipefail /tmp/x.sh', ['/tmp/x.sh']],
+      ['bash -O extglob /tmp/x.sh', ['/tmp/x.sh']],
+      ['bash +O extglob /tmp/x.sh', ['/tmp/x.sh']],
+      ['bash -eo pipefail /tmp/x.sh', ['/tmp/x.sh']],
+      ['bash -euo pipefail /tmp/x.sh a', ['/tmp/x.sh']],
+      ['zsh -o errexit /tmp/x.sh', ['/tmp/x.sh']],
+      ['bash --rcfile /tmp/rc.sh /tmp/x.sh', ['/tmp/rc.sh', '/tmp/x.sh']],
+      ['bash --init-file /tmp/rc.sh -i /tmp/x.sh', ['/tmp/rc.sh', '/tmp/x.sh']],
+      ['bash -- /tmp/x.sh', ['/tmp/x.sh']],
+      ['bash < /tmp/x.sh', ['/tmp/x.sh']],
+      ['bash -s < /tmp/x.sh', ['/tmp/x.sh']],
+      ['bash -e -s a b < /tmp/x.sh', ['/tmp/x.sh']],
+    ] as const)
+      expect([command, paths(command)]).toEqual([command, [...expected]])
+    for (const command of ["bash -co pipefail 'touch design/tasks/a.md'", "bash -o pipefail -c 'touch design/tasks/a.md'", "bash -eo pipefail -c 'touch design/tasks/a.md'"])
+      expect([command, writesOf(command)]).toEqual([command, ['/work/proj/src/design/tasks/a.md']])
+  })
+
+  test('point 6: a path at the end of a sentence loses its dots', () => {
+    expect([...readCommand('ls design/tasks/a.md.').names]).toContain('./design/tasks/a.md')
+    expect([...readCommand(`ls x${'.'.repeat(20_000)}a`).names]).toEqual(['.'])
+  })
+
+  test('point 7: a word that is searched for or printed is no path the hint counts; the guard still does', () => {
+    for (const command of [
+      'grep -rn "design/tasks" src',
+      'grep -e design/specs -rn src',
+      'rg design/requirements src',
+      'echo design/requirements/PRRD.md',
+      "printf '%s\\n' design/tasks/TRDD-1.md",
+      "find . -path './design/tasks/*' -name '*.md'",
+      "cat <<'EOF'\nsee design/tasks/TRDD-1.md\nEOF",
+    ])
+      expect([command, spotted('Bash', { command }, 'out', true)]).toEqual([command, undefined])
+    expect(spotted('Bash', { command: 'grep -rn design/tasks design/requirements' }, 'out', true)).toEqual(only(['./design/requirements']))
+    expect(spotted('Bash', { command: 'grep -e design/tasks -rn design/specs' }, 'out', true)).toEqual(only(['./design/specs']))
+    expect(spotted('Bash', { command: 'grep -f design/requirements/words.txt -rn src' }, 'out', true)).toEqual(only(['./design/requirements']))
+    expect(spotted('Bash', { command: 'cat design/requirements/PRRD.md; echo design/tasks' }, 'out', true)).toEqual(only(['./design/requirements']))
+    const read = readCommand('echo design/tasks/a.md | xargs touch')
+    expect([read.unsure, namesDesign(read)]).toEqual([true, true])
+  })
+
+  test('point 9: claude options before a plugin command do not hide it', () => {
+    const changes = (command: string) => readCommand(command).claudePlugin
+    expect(changes('claude --verbose plugin disable 3-pillars-tasks-management')).toEqual([{ change: 'claude plugin disable', plugin: '3-pillars-tasks-management' }])
+    expect(changes('claude --model haiku plugin disable 3-pillars-tasks-management')).toEqual([{ change: 'claude plugin disable', plugin: '3-pillars-tasks-management' }])
+    expect(changes('claude --model haiku plugins update 3-pillars-tasks-management --scope user')).toEqual([{ change: 'claude plugins update', plugin: '3-pillars-tasks-management' }])
+    expect(changes('claude --verbose plugin list')).toEqual([])
+    // The whole call is still read as a session: a prompt about design after the word plugin starts one.
+    expect(readCommand('claude --append-system-prompt plugin "edit design/tasks/x.md"').session).toBe(true)
+  })
+
+  test('point 11: a Windows path, and a hit written with backslashes, are read for the hint', () => {
+    expect(spotted('Read', { file_path: 'C:\\proj\\design\\tasks\\a.md' }, '', true)).toEqual(only(['C:/proj/design/tasks']))
+    expect(spotted('Grep', { pattern: 'x', path: 'C:\\proj\\design\\requirements' }, '', true)).toEqual(only(['C:/proj/design/requirements']))
+    expect(spotted('Grep', { pattern: 'x' }, 'design\\tasks\\x.md:12:x\nC:\\proj\\design\\specs\\a.md:3:x', true)).toEqual(only([], ['design/tasks', 'C:/proj/design/specs']))
+    for (const path of ['C:\\proj\\src\\a.ts', 'C:\\proj\\designer\\tasks\\a.md']) expect([path, spotted('Read', { file_path: path }, '', true)]).toEqual([path, undefined])
+    expect(spotted('Grep', { pattern: 'x' }, 'src\\design.md:1:x\nC:\\proj\\redesign\\a.md:1:x', true)).toBeUndefined()
+  })
+
+  // The coordinator's final rule of 2026-12-27: a name the guard cannot read stays refused (its value may hold /../, and
+  // one with no slash, aude in .cl$N, can still name the plugin's folder); only the reason changes, to the unsure one.
+  test('point 12: the unsure refusal says where the write goes cannot be read, for a design folder or one that holds the plugin', () => {
+    const text = refusalText({ why: 'unsure' })
+    for (const part of ['does not say where it writes', 'a design folder', "this plugin's files"]) expect(text).toContain(part)
+    expect(text).not.toContain('That file belongs to this plugin')
   })
 })
 

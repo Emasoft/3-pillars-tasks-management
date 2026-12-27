@@ -411,29 +411,36 @@ describe('the git grep filter of the tasks folder', () => {
   const A = 'TRDD-20261116_090000+0100-AAAA1111-a.md'
   const B = 'TRDD-20261118_104038+0100-0AL0B4Z0-b.md'
 
-  test('the call: no index, names only, the work columns of a column line, in design/tasks', () => {
+  // TRDD-F3A04NRW point 10: run in the tasks folder itself with the pathspec '.', one level deep. With design/ a link,
+  // `git grep --no-index ... -- design/tasks` from the project printed nothing and exited 1: git does not follow a link
+  // in a pathspec, and the process starts in the folder the link leads to (tests/handoffs-git-grep.test.mjs, real git).
+  test('the call: no index, one level, names only, the work columns of a column line, in the tasks folder itself', () => {
     expect(gitGrepArgs()).toEqual([
       'grep',
       '--no-index',
+      '--max-depth',
+      '0',
       '-l',
       '-E',
       '^column:[[:space:]]*(verify_assumptions|plan|dispatch|dev|testing|ai_review|human_review)[[:space:]]*$',
       '--',
-      'design/tasks',
+      '.',
     ])
   })
 
   test('its hits that are TRDD files of the listing are read, the newest name first; exit 1 is no hit', () => {
-    expect(grepHits(run(0, `design/tasks/${A}\ndesign/tasks/${B}\ndesign/tasks/README.md\n`), [A, B, 'README.md'])).toEqual([B, A])
+    expect(grepHits(run(0, `${A}\n${B}\nREADME.md\n`), [A, B, 'README.md'])).toEqual([B, A])
     // A hit that is no regular file of the listing (a link is listed as other) is not read.
-    expect(grepHits(run(0, `design/tasks/${A}\ndesign/tasks/${B}\n`), [A])).toEqual([A])
+    expect(grepHits(run(0, `${A}\n${B}\n`), [A])).toEqual([A])
     expect(grepHits(run(1, ''), [A, B])).toEqual([])
   })
 
   test('an answer it cannot take is none: another exit, a cut answer, or a line it does not know', () => {
     expect(grepHits(run(128, ''), [A])).toBeUndefined()
-    expect(grepHits(run(2, `design/tasks/${A}\n`), [A])).toBeUndefined()
-    expect(grepHits(run(0, `design/tasks/${A}\n`, true), [A])).toBeUndefined()
+    expect(grepHits(run(2, `${A}\n`), [A])).toBeUndefined()
+    expect(grepHits(run(0, `${A}\n`, true), [A])).toBeUndefined()
+    // A name with a folder in it: the call names the tasks folder itself, one level deep, so this answer is not its own.
+    expect(grepHits(run(0, `design/tasks/${A}\n`), [A])).toBeUndefined()
     expect(grepHits(run(0, `/work/proj/design/tasks/${A}\n`), [A])).toBeUndefined()
   })
 })

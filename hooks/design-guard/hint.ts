@@ -32,7 +32,9 @@ const DESIGN = /design/i
 // such a path further on, as git status and a log print it. The capture is designPart's: whole folders up to the first
 // one named design, and the part after it. Each folder can be taken one way only, so the scan is linear in the text; a
 // split per line instead took 105 ms on 1 MB of hits, this 20 ms (2026-12-26), and the text a model reads is far shorter.
-const HIT = /^(?:\.\/)?((?:[^\s:/]*\/)*?design\/[^\s:/]*)/gim
+// TRDD-F3A04NRW point 11: either slash, and a drive in front, as the tools print a path on Windows (design\tasks\x.md:12:);
+// the capture is read with forward slashes.
+const HIT = /^(?:\.[\\/])?((?:[A-Za-z]:)?(?:[^\s:\\/]*[\\/])*?design[\\/][^\s:\\/]*)/gim
 // A glob, or a part design-guard's reader could not read (its marks, in the private use area): every zone it may reach.
 const ANY_ZONE = /[*?[{\uE000-\uE00F]/
 /** The line stays under this many characters (TRDD-5XMB0D22). */
@@ -62,9 +64,11 @@ const wholeFolder = (part: string): boolean => {
 export function spotted(tool: string, input: Record<string, unknown>, output: string, readOnly: boolean): { named: string[]; hits: string[] } | undefined {
   const text = (key: string): string | undefined => (typeof input[key] === 'string' ? (input[key] as string) : undefined)
   let names: string[] = []
-  if (tool === 'Read') names = [text('file_path') ?? '']
-  else if (tool === 'Grep') names = [text('path') ?? '']
-  else if (tool === 'Glob') names = [text('path') === undefined ? (text('pattern') ?? '') : `${text('path')}/${text('pattern') ?? ''}`]
+  // TRDD-F3A04NRW point 11: a path a tool is given on Windows has backslashes; designPart and zoneOf read forward ones.
+  const slashed = (path: string | undefined): string => (path ?? '').replace(/\\/g, '/')
+  if (tool === 'Read') names = [slashed(text('file_path'))]
+  else if (tool === 'Grep') names = [slashed(text('path'))]
+  else if (tool === 'Glob') names = [text('path') === undefined ? slashed(text('pattern')) : `${slashed(text('path'))}/${text('pattern') ?? ''}`]
   else if (tool === 'Bash') {
     const command = text('command') ?? ''
     // WHY: a command that runs one of the four tools already uses them, and one the engine did not hold read-only is no read.
@@ -73,12 +77,14 @@ export function spotted(tool: string, input: Record<string, unknown>, output: st
       const read = readCommand(command)
       // WHY both checks: the engine's read-only check and the guard's own reading must agree that nothing is written.
       if (!doesNothing(read)) return undefined
-      names = [...read.names]
+      // TRDD-F3A04NRW point 7: a path that is only searched for or printed (a grep pattern, the text of echo) is not read,
+      // and naming it once used up the line for the zone.
+      names = [...read.names].filter((name) => !read.said.has(name))
     }
   } else return undefined
   const named = parted(names)
   const hits = new Set<string>()
-  if (tool !== 'Read' && (named.length === 0 || named.some(wholeFolder)) && DESIGN.test(output)) for (const match of output.matchAll(HIT)) hits.add(match[1]!)
+  if (tool !== 'Read' && (named.length === 0 || named.some(wholeFolder)) && DESIGN.test(output)) for (const match of output.matchAll(HIT)) hits.add(match[1]!.replace(/\\/g, '/'))
   return named.length > 0 || hits.size > 0 ? { named, hits: [...hits] } : undefined
 }
 
