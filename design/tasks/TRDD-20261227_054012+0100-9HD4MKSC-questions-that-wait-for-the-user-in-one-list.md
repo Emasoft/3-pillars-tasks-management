@@ -1,0 +1,50 @@
+---
+trdd-id: 9HD4MKSC
+title: questions that wait for the USER, in one list
+column: backburner
+status: tasked
+created: 2026-12-27T05:40:12+0100
+updated: 2026-12-27T05:40:12+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: docs
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-12-27T05:40:12+0100
+---
+
+# questions that wait for the USER, in one list
+
+The questions of the main agent that only the USER can answer, in one place, so that none is lost when a session is compacted. An answer goes to the card it belongs to, and its box is ticked here.
+
+## Acceptance
+
+- [ ] the author of the guarantor contract stopped working on 2026-12-26 at 22:56: did the USER stop it, or may it go on (TRDD-BKF4CA49)
+- [ ] the defaults of handoffs and drafts listed on TRDD-O6M1L71T, and the five cases without a handoff, are as the USER wants them
+- [ ] whether managed settings of an organization matter for this plugin (TRDD-O6M1L71T)
+- [ ] whether the check of AIM_AGENT_NAME may stay
+- [ ] whether the Exit button or a key closes the kanban page in Herdr (TRDD-951WLVZB)
+- [ ] whether the explanation of golden and silver rules becomes golden rules, against S63 to S65 and G14 (TRDD-RJS52J9V)
+- [ ] whether subagents may make scratch projects with cards outside real projects
+- [ ] whether the write guard also refuses changes to settings files, the marketplace clone and a --plugin-dir folder (TRDD-SIADVR8L)
+- [ ] whether it is right that a janitor agent started by a timer may write cards and the same one started by the main agent may not (TRDD-SIADVR8L)
+- [ ] which folder is meant in GitHub issue 22
+- [ ] what happens with ai-maestro pull request 193 and the branch that was made around the git guard
+- [ ] rule G86.3 (TRDD-LGAAA3IQ)
+- [ ] the words of the USER that TRDD-J29UO1OT, TRDD-53PCVAL1 and TRDD-44VKC4GW wait for
+- [ ] the change of the pre-commit hook (TRDD-1WZMAA99)
+- [ ] whether the key names AGENTROUTER_API_KEY and BAI_API_KEY are right
+- [ ] the stray link in node_modules
+- [ ] whether the janitor project is told about changes of the shared rules, and TRDD-98ZBVC5D
+- [ ] the open points O-1 to O-13 and section 17 of the guarantor contract, once its next revision has passed its audit
+- [ ] whether the plugin is installed for the whole user instead of this project alone
+
+## Approval log
+
+- 2026-12-27T05:40:12+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
