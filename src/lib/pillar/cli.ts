@@ -59,6 +59,7 @@ import { correctFrom } from './correction'
 import { groupRefusal } from './group-folders'
 import { readSpecSourceLines } from './spec-read'
 import { fencedLineMask } from './fence-mask'
+import { EDIT_SWITCHES, EDIT_VALUED, helpVerb, PILLAR_GLOBAL_VALUED, pillarVerbs, verbsWith } from './verb-options'
 
 /** Colour, but only for a human. A pipe or a test spawn gets clean bytes. */
 export function palette(useColour: boolean) {
@@ -108,6 +109,12 @@ export function parseEditFlags(argv: string[]): { edits: ParsedEdit[]; rest: str
     const eqAt = argv[i].startsWith("--") ? argv[i].indexOf("=") : -1
     const token = eqAt < 0 ? argv[i] : argv[i].slice(0, eqAt)
     const inline = eqAt < 0 ? undefined : argv[i].slice(eqAt + 1)
+    // WHY first: an option that the verb table does not list for `edit` is never read here, so the usage of `edit`
+    // names every option that this parse takes (TRDD-YTMZIMXM).
+    if (!EDIT_SWITCHES.includes(token) && !EDIT_VALUED.includes(token)) {
+      rest.push(argv[i])
+      continue
+    }
     // `--allow-empty-replace` is VALUELESS and binds to the edit whose `--replace` it follows
     // (TRDD-T27443EX): a batch where edit 1 opts in must not let edit 2 write an empty
     // replacement too. It is legal ONLY after that edit's `--replace`; it never opens an edit
@@ -403,6 +410,14 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     return finish(3, 'PARTIAL')
   }
 
+  // Before anything reads the line: a request for the usage of a verb runs none of that verb (TRDD-YTMZIMXM). `add silver -h`
+  // wrote a rule named "-h", and `init -h` created files.
+  const verbs = pillarVerbs(kind.name)
+  const helpOf = helpVerb(argv, verbs, PILLAR_GLOBAL_VALUED)
+  if (helpOf !== undefined) {
+    console.log(`usage: ${verbs.get(helpOf)?.usage.map((form) => `${run} ${form}`).join('  or  ')}`)
+    process.exit(0)
+  }
   correctFrom(tool, OPTIONS, [], argv)
   // FIRST of all options, so that a refusal of any other one is classed too.
   const [errorClassAsked, options] = takeSwitch(argv, '--error-class')
@@ -485,6 +500,8 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     const markerAt = optionsEnd(marked)
     const positional = [...marked.slice(0, markerAt), ...marked.slice(markerAt + 1)]
     const cmd = positional[0] ?? 'list'
+    // The verb table decides which verb an option belongs to (TRDD-YTMZIMXM); a search word takes none.
+    const takes = (option: string): boolean => verbsWith(option, pillarVerbs('prrd')).includes(cmd)
     const target = positional[1]
     // Bare structural validation stays zero-arity unless PRRD names a card.
     const trddSelector = kind.name === "prrd" && cmd === "validate" && target !== undefined &&
@@ -492,7 +509,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     // WHY (TRDD-CFNN5M55): silently ignoring a consumed write flag on a read verb hid typos such as
     // `prrdgrep show S7 --replace x` (exit 0, nothing written, nothing said). The parser has already
     // swallowed the flags, so refuse here, naming the ones actually present.
-    if (cmd !== 'edit' && rawEdits.length > 0) {
+    if (!takes('--at-line') && rawEdits.length > 0) {
       const present = [
         rawEdits.some((e) => e.line !== undefined) ? '--at-line' : null,
         rawEdits.some((e) => e.expect !== undefined) ? '--expect' : null,
@@ -503,15 +520,15 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     }
     // WHY (TRDD-4JWNJQEE): `--no-bump` only means something to `set` (it keeps `updated` as it is). On any other verb it
     // would be swallowed and ignored, the CFNN5M55 class of bug above, so it is refused there and named.
-    if (noBump && cmd !== 'set') throw new UsageError(`--no-bump applies only to \`set\` (got it on \`${cmd}\`)`)
+    if (noBump && !takes('--no-bump')) throw new UsageError(`--no-bump applies only to \`set\` (got it on \`${cmd}\`)`)
     // WHY refused, not ignored (the CFNN5M55 class of bug above): `--upgrade` only means something to `init` (TRDD-RY9I7EKB).
-    if (upgrade && cmd !== 'init') throw new UsageError(`--upgrade applies only to \`init\` (got it on \`${cmd}\`)`)
+    if (upgrade && !takes('--upgrade')) throw new UsageError(`--upgrade applies only to \`init\` (got it on \`${cmd}\`)`)
     // WHY refused, not ignored (the CFNN5M55 class of bug above): `--meta` was already swallowed by its flag taker, so on any
     // verb but `add` it would be dropped with an exit 0 and nothing written. WHY parsed here and not in the `add` case: a bad
     // entry must be refused (exit 2) before the corpus is looked up or read, so the file cannot be touched by an `add` that
     // was never going to be legal. WHY the duplicate key is refused here: the block would carry the key twice, and the gate
     // reports a duplicate only after the write was planned.
-    if (metaArgs.length > 0 && cmd !== 'add') throw new UsageError(`--meta applies only to \`add\` (got it on \`${cmd}\`)`)
+    if (metaArgs.length > 0 && !takes('--meta')) throw new UsageError(`--meta applies only to \`add\` (got it on \`${cmd}\`)`)
     const typedMeta: MetaEntry[] = []
     try {
       for (const raw of metaArgs) {
@@ -527,13 +544,13 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     if (json) {
       if (kind.name !== 'prrd') throw new UsageError(`--json applies only to prrdgrep (got it on ${tool})`)
       if (porcelain) throw new UsageError("--json and --porcelain cannot be used together: give one")
-      if (cmd !== "list" && cmd !== "show" && trddSelector === undefined) throw new UsageError(`--json applies only to \`list\`, \`show\`, or \`validate <TRDD>\` (got it on \`${cmd}\`)`)
+      if (trddSelector === undefined && (!takes('--json') || cmd === 'validate')) throw new UsageError(`--json applies only to \`list\`, \`show\`, or \`validate <TRDD>\` (got it on \`${cmd}\`)`)
     }
     // WHY refused, not ignored (TRDD-1GHIKENX; the CFNN5M55 class of bug above): `--path` names the document an `edit` writes, so on any
     // other verb it would be dropped with exit 0 and nothing written.
     // The spec and PRRD source views are the only read-only exceptions to the edit path flag.
     const specSourcePath = (kind.name === "spec" || kind.name === "prrd") && cmd === "show" ? pathVal : undefined
-    if (pathVal !== undefined && cmd !== "edit" && specSourcePath === undefined) throw new UsageError(`--path applies only to \`edit\` (got it on \`${cmd}\`)`)
+    if (pathVal !== undefined && !takes('--path') && specSourcePath === undefined) throw new UsageError(`--path applies only to \`edit\` (got it on \`${cmd}\`)`)
     const arg = positional[1]
     // A FIXED-COUNT verb refuses an extra positional (TRDD-WADR21A3). Measured at 0fff3dc on a fixture
     // PRRD and spec corpus: `show G1.1 extra` and `show G1.1 G2.1` printed G1.1, `lint extra`,
@@ -556,7 +573,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     // `--scope` names WHICH corpus init creates (TRDD-H4MWHRP0). On any other verb it would be silently
     // ignored — the CFNN5M55 class of bug — so it is refused there; the corpus a read verb uses is chosen
     // by cwd / --design-dir, as before.
-    if (scopeVal !== undefined && cmd !== 'init') throw new UsageError(`--scope applies only to \`init\` (got it on \`${cmd}\`)`)
+    if (scopeVal !== undefined && !takes('--scope')) throw new UsageError(`--scope applies only to \`init\` (got it on \`${cmd}\`)`)
     if (scopeVal !== undefined && scopeVal !== 'project' && scopeVal !== 'local' && scopeVal !== 'user') {
       throw new UsageError(`--scope takes project, local or user, not ${JSON.stringify(scopeVal)}`)
     }
@@ -1695,6 +1712,7 @@ ${C.b(t)} — query and EDIT the ${kind.label} corpus (offline; no server)
   ${C.c(`${cmd} show <id>`)}            one record with all its lines, and where it lives${kind.name === 'prrd' ? ' (a rule number alone, 58, is accepted)' : ''}
   ${kind.name === "spec" || kind.name === "prrd" ? `${C.c(`${cmd} show --path <file>`)}   numbered source lines of the whole document, prose included (each line as number TAB text; no record ID needed)\n  ` : ""}${C.c(`${cmd} <pattern>`)}            ranked search over id and text, all lines of a record included
 
+  ${C.c('-h, --help')}            behind a verb: the usage of that verb, and nothing else happens (behind -- it is a word)
   ${C.c('--error-class')}         on any verb: a refusal ends with one more line on stderr, error-class: <CLASS>,
       where CLASS is ${ERROR_CLASSES.join(', ')}. The same with
       THREEP_ERROR_CLASS=1. No match and findings (exit 1) are answers and print no class.

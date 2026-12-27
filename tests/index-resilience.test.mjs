@@ -6,7 +6,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const CLI = path.join(ROOT, 'bin', 'lib', 'trddgrep.mjs')
@@ -73,4 +73,21 @@ test('two spellings of one project (symlinked parent) share exactly one index fi
   }
   const dir = path.join(T, 'proj', 'design')
   assert.deepEqual(fs.readdirSync(dir).filter((f) => f.endsWith('_index_3ps.db')), ['project_scope_index_3ps.db'])
+})
+
+// TRDD-YTMZIMXM: two processes that healed at once wrote through one `<ledger>.tmp` and took each other's file.
+test('recordHeal writes through a name of its own: a file that stands at <ledger>.tmp is left alone', async () => {
+  const { buildSync } = await import('esbuild')
+  const out = path.join(T, 'index-db.mjs')
+  buildSync({
+    entryPoints: [path.join(ROOT, 'src', 'lib', 'pillar', 'index-db.ts')], outfile: out, tsconfig: path.join(ROOT, 'tsconfig.json'),
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
+    banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
+  })
+  const { recordHeal, readHealLedger } = await import(pathToFileURL(out).href)
+  const ledger = path.join(T, 'probe.db.heal.json')
+  fs.writeFileSync(`${ledger}.tmp`, 'another writer')
+  recordHeal(ledger, { at: 'now', reason: 'probe', faults: [] })
+  assert.equal(fs.readFileSync(`${ledger}.tmp`, 'utf8'), 'another writer')
+  assert.deepEqual(readHealLedger(ledger).map((e) => e.reason), ['probe'])
 })

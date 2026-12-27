@@ -6888,6 +6888,114 @@ var init_spec_read = __esm({
   }
 });
 
+// src/lib/pillar/verb-options.ts
+function pillarVerbs(kind) {
+  const prrd = kind === "prrd";
+  const user = prrd ? ["--user"] : [];
+  const userForm = prrd ? " [--user]" : "";
+  const jsonForm = prrd ? " | --json" : "";
+  const json = prrd ? ["--json"] : [];
+  const verb = (usage, switches = [], valued = []) => ({ usage, switches, valued, global: [] });
+  const verbs = [
+    ["list", verb([`list [--limit N] [--porcelain${jsonForm}]`], ["--porcelain", ...json], ["--limit"])],
+    ["show", verb([`show <id> [--porcelain${jsonForm}]`, "show --path <file>"], ["--porcelain", ...json], ["--path"])],
+    ["edit", verb(
+      [
+        `edit <id> [--at-line N] (--expect X | --expect-blank) --replace Y [--allow-empty-replace]${userForm}`,
+        "edit --path <document> --at-line N --expect X --replace Y"
+      ],
+      [...EDIT_SWITCHES, ...user],
+      [...EDIT_VALUED, "--path"]
+    )],
+    ["lint", verb(["lint"])],
+    ["validate", verb(prrd ? ["validate", "validate <TRDD ID or file path> [--json]"] : ["validate"], json)],
+    ["env", verb(["env"])]
+  ];
+  if (prrd) {
+    verbs.push(
+      ["init", verb(["init [--scope project|local|user] [--upgrade]"], ["--upgrade"], ["--scope"])],
+      ["add", verb(['add golden|silver "<text>" [--user] [--meta <key:value>]... [--porcelain]'], ["--user", "--porcelain"], ["--meta"])],
+      ["set", verb(["set <id> <key> <value> [--no-bump] [--user]"], ["--no-bump", "--user"])],
+      ["promote", verb(["promote <number> [--user] [--porcelain]"], ["--user", "--porcelain"])],
+      ["demote", verb(["demote <number> [--user] [--porcelain]"], ["--user", "--porcelain"])]
+    );
+  }
+  return new Map(verbs);
+}
+function verbsWith(option, verbs) {
+  return [...verbs].filter(([, o]) => [...o.switches, ...o.valued, ...o.global].includes(option)).map(([name]) => name);
+}
+function helpVerb(argv, verbs, globalValued) {
+  let verb;
+  for (let i = 0; i < argv.length; i++) {
+    const token = argv[i];
+    if (token === "--") return void 0;
+    if (globalValued.includes(token) || verb !== void 0 && verbs.get(verb)?.valued.includes(token)) {
+      i++;
+      continue;
+    }
+    const asks = token === "-h" || token === "--help";
+    if (verb === void 0) {
+      if (asks) return void 0;
+      if (!token.startsWith("-")) verb = token;
+    } else if (asks && verbs.has(verb)) return verb;
+  }
+  return void 0;
+}
+var takesThese, FINDINGS, EDIT_SWITCHES, EDIT_VALUED, TRDD_VERBS, PILLAR_GLOBAL_VALUED;
+var init_verb_options = __esm({
+  "src/lib/pillar/verb-options.ts"() {
+    takesThese = (switches = [], valued = [], global = []) => ({ switches, valued, global });
+    FINDINGS = ["--min-severity", "--rule"];
+    EDIT_SWITCHES = ["--expect-blank", "--allow-empty-replace"];
+    EDIT_VALUED = ["--at-line", "--expect", "--replace"];
+    TRDD_VERBS = /* @__PURE__ */ new Map([
+      ["lint", takesThese(["--strict"], [], [...FINDINGS, "--limit", "--porcelain"])],
+      ["validate", takesThese(["--strict"], [], [...FINDINGS, "--porcelain"])],
+      ["doctor", takesThese(["--strict"], [], [...FINDINGS, "--limit", "--porcelain"])],
+      ["show", takesThese([], [], ["--porcelain", "--json", "--design-body", "--no-design-body"])],
+      ["next", takesThese([], [], ["--porcelain", "--limit", "--column"])],
+      ["board", takesThese([], [], ["--porcelain", "--limit", "--column"])],
+      ["roots", takesThese([], [], ["--limit"])],
+      ["why", takesThese()],
+      ["unblocks", takesThese()],
+      ["cat", takesThese()],
+      ["env", takesThese()],
+      ["index-verify", takesThese(["--all", "--repair", "--take-over-foreign", "--prune"])],
+      ["fix", takesThese(["--dry-run"], [], ["--path"])],
+      ["edit", takesThese(["--no-bump", ...EDIT_SWITCHES], EDIT_VALUED)],
+      ["new", takesThese(
+        ["--local", "--allow-skip"],
+        [
+          "--title",
+          "--task-type",
+          "--author",
+          "--assignee",
+          "--min-approval",
+          "--authority",
+          "--parent",
+          "--derived",
+          "--npt",
+          "--eht",
+          "--depends-on",
+          "--key-phrases",
+          "--body",
+          "--body-file",
+          "--acceptance",
+          "--reason"
+        ],
+        ["--column"]
+      )],
+      ["move", takesThese(["--clear-blocker", "--allow-skip", "--no-stage"], ["--approver", "--reason", "--superseded-by", "--expect-column"])],
+      ["set", takesThese(["--no-bump"], ["--approver", "--reason"])],
+      ["append", takesThese(["--no-bump", "--create"])],
+      ["check-box", takesThese(["--uncheck", "--no-bump"])],
+      ["archive", takesThese(["--clear-blocker", "--allow-skip", "--no-stage"], ["--approver", "--as", "--reason", "--superseded-by"])]
+    ]);
+    PILLAR_GLOBAL_VALUED = ["--design-dir", "--limit", "--scope", "--meta", "--path", "--at-line", "--expect", "--replace"];
+  }
+});
+
 // src/lib/trdd-validation-classifier.ts
 function encodeTrddTierRequest(card, rules, maxBytes) {
   if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0 || !card.trim() || !rules.length || rules.some((rule) => !rule.trim())) {
@@ -7400,6 +7508,10 @@ function parseEditFlags(argv) {
     const eqAt = argv[i].startsWith("--") ? argv[i].indexOf("=") : -1;
     const token = eqAt < 0 ? argv[i] : argv[i].slice(0, eqAt);
     const inline = eqAt < 0 ? void 0 : argv[i].slice(eqAt + 1);
+    if (!EDIT_SWITCHES.includes(token) && !EDIT_VALUED.includes(token)) {
+      rest.push(argv[i]);
+      continue;
+    }
     if (token === "--allow-empty-replace" && inline === void 0) {
       if (!current || current.replace === void 0) {
         const where = current ? ` \u2014 edit #${edits.length} has no --replace yet` : " \u2014 no edit has started yet (it must follow an edit's --replace)";
@@ -7542,6 +7654,12 @@ async function runPillarCli(kind, argv) {
     for (const r of refused) console.error(`${tool}: ${r}`);
     return finish(3, "PARTIAL");
   };
+  const verbs = pillarVerbs(kind.name);
+  const helpOf = helpVerb(argv, verbs, PILLAR_GLOBAL_VALUED);
+  if (helpOf !== void 0) {
+    console.log(`usage: ${verbs.get(helpOf)?.usage.map((form) => `${run} ${form}`).join("  or  ")}`);
+    process.exit(0);
+  }
   correctFrom(tool, OPTIONS, [], argv);
   const [errorClassAsked, options] = takeSwitch(argv, "--error-class");
   askForErrorClass(errorClassAsked);
@@ -7588,9 +7706,10 @@ async function runPillarCli(kind, argv) {
     const markerAt = optionsEnd(marked);
     const positional = [...marked.slice(0, markerAt), ...marked.slice(markerAt + 1)];
     const cmd = positional[0] ?? "list";
+    const takes = (option) => verbsWith(option, pillarVerbs("prrd")).includes(cmd);
     const target = positional[1];
     const trddSelector = kind.name === "prrd" && cmd === "validate" && target !== void 0 && (/^(?:TRDD-)?[A-Z0-9]{8}$/i.test(target.trim()) || TRDD_KIND.isDocument(path15.basename(target))) ? target : void 0;
-    if (cmd !== "edit" && rawEdits.length > 0) {
+    if (!takes("--at-line") && rawEdits.length > 0) {
       const present = [
         rawEdits.some((e) => e.line !== void 0) ? "--at-line" : null,
         rawEdits.some((e) => e.expect !== void 0) ? "--expect" : null,
@@ -7599,9 +7718,9 @@ async function runPillarCli(kind, argv) {
       ].filter((f) => f !== null);
       throw new UsageError(`${present.join("/")} apply only to \`edit\` (got them on \`${cmd}\`)`);
     }
-    if (noBump && cmd !== "set") throw new UsageError(`--no-bump applies only to \`set\` (got it on \`${cmd}\`)`);
-    if (upgrade && cmd !== "init") throw new UsageError(`--upgrade applies only to \`init\` (got it on \`${cmd}\`)`);
-    if (metaArgs.length > 0 && cmd !== "add") throw new UsageError(`--meta applies only to \`add\` (got it on \`${cmd}\`)`);
+    if (noBump && !takes("--no-bump")) throw new UsageError(`--no-bump applies only to \`set\` (got it on \`${cmd}\`)`);
+    if (upgrade && !takes("--upgrade")) throw new UsageError(`--upgrade applies only to \`init\` (got it on \`${cmd}\`)`);
+    if (metaArgs.length > 0 && !takes("--meta")) throw new UsageError(`--meta applies only to \`add\` (got it on \`${cmd}\`)`);
     const typedMeta = [];
     try {
       for (const raw of metaArgs) {
@@ -7616,10 +7735,10 @@ async function runPillarCli(kind, argv) {
     if (json) {
       if (kind.name !== "prrd") throw new UsageError(`--json applies only to prrdgrep (got it on ${tool})`);
       if (porcelain) throw new UsageError("--json and --porcelain cannot be used together: give one");
-      if (cmd !== "list" && cmd !== "show" && trddSelector === void 0) throw new UsageError(`--json applies only to \`list\`, \`show\`, or \`validate <TRDD>\` (got it on \`${cmd}\`)`);
+      if (trddSelector === void 0 && (!takes("--json") || cmd === "validate")) throw new UsageError(`--json applies only to \`list\`, \`show\`, or \`validate <TRDD>\` (got it on \`${cmd}\`)`);
     }
     const specSourcePath = (kind.name === "spec" || kind.name === "prrd") && cmd === "show" ? pathVal : void 0;
-    if (pathVal !== void 0 && cmd !== "edit" && specSourcePath === void 0) throw new UsageError(`--path applies only to \`edit\` (got it on \`${cmd}\`)`);
+    if (pathVal !== void 0 && !takes("--path") && specSourcePath === void 0) throw new UsageError(`--path applies only to \`edit\` (got it on \`${cmd}\`)`);
     const arg = positional[1];
     const FIXED_ARITY = /* @__PURE__ */ new Map([["show", 1], ["edit", 1], ["set", 3], ["promote", 1], ["demote", 1], ["list", 0], ["lint", 0], ["validate", 0], ["env", 0], ["init", 0]]);
     const arity = specSourcePath !== void 0 ? 0 : trddSelector !== void 0 ? 1 : FIXED_ARITY.get(cmd);
@@ -7627,7 +7746,7 @@ async function runPillarCli(kind, argv) {
       const extra = [...positional.slice(1, markerAt).filter((t) => !t.startsWith("--")), ...positional.slice(markerAt)].slice(arity);
       if (extra.length > 0) throw new UsageError(`unrecognised argument(s) on \`${cmd}\`: ${extra.join(" ")} \u2014 see \`${run} help\``);
     }
-    if (scopeVal !== void 0 && cmd !== "init") throw new UsageError(`--scope applies only to \`init\` (got it on \`${cmd}\`)`);
+    if (scopeVal !== void 0 && !takes("--scope")) throw new UsageError(`--scope applies only to \`init\` (got it on \`${cmd}\`)`);
     if (scopeVal !== void 0 && scopeVal !== "project" && scopeVal !== "local" && scopeVal !== "user") {
       throw new UsageError(`--scope takes project, local or user, not ${JSON.stringify(scopeVal)}`);
     }
@@ -8379,6 +8498,7 @@ ${C.b(t)} \u2014 query and EDIT the ${kind.label} corpus (offline; no server)
   ${kind.name === "spec" || kind.name === "prrd" ? `${C.c(`${cmd} show --path <file>`)}   numbered source lines of the whole document, prose included (each line as number TAB text; no record ID needed)
   ` : ""}${C.c(`${cmd} <pattern>`)}            ranked search over id and text, all lines of a record included
 
+  ${C.c("-h, --help")}            behind a verb: the usage of that verb, and nothing else happens (behind -- it is a word)
   ${C.c("--error-class")}         on any verb: a refusal ends with one more line on stderr, error-class: <CLASS>,
       where CLASS is ${ERROR_CLASSES.join(", ")}. The same with
       THREEP_ERROR_CLASS=1. No match and findings (exit 1) are answers and print no class.
@@ -8539,6 +8659,7 @@ var init_cli = __esm({
     init_group_folders();
     init_spec_read();
     init_fence_mask();
+    init_verb_options();
     expectBothMessage = (n) => `edit #${n} has both --expect and --expect-blank \u2014 they are rival comparands for one line (--expect-blank would win and skip the --expect compare-and-swap); pass exactly one`;
     UsageError = class extends Error {
       errorClass = "USAGE";

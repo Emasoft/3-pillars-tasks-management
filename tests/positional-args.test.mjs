@@ -315,7 +315,7 @@ test('search: several words are one phrase — unquoted = quoted, flags never en
   for (const [flag, args] of [['--strict', ['alpha', '--strict', 'beta']], ['--dry-run', ['alpha', 'beta', '--dry-run']], ['--strict', ['--strict', 'alpha']]]) {
     const r = cli(args)
     assert.equal(r.status, 2, `${args.join(' ')}: ${r.stdout}${r.stderr}`)
-    assert.ok(r.stderr.includes(`trddgrep: could not run — unknown option ${flag} — see \`${DIST} help\``), `${args.join(' ')}: ${r.stderr}`)
+    assert.ok(r.stderr.includes(`trddgrep: could not run — ${flag} belongs to `) && r.stderr.includes(`, not to a search — see \`${DIST} help\``), `${args.join(' ')}: ${r.stderr}`)
     assert.ok(!r.stdout.includes('match(es)') && !r.stdout.includes('no TRDD matches'), `${args.join(' ')} still searched: ${r.stdout}`)
   }
   // An invalid regex is a could-not-run with ONE line naming the pattern as the fault — never a stack trace.
@@ -362,9 +362,7 @@ test('TRDD-YTMZIMXM box 44: <verb> --help and <verb> -h on every strict verb pri
   // ONE usage source: the line `move --help` prints is the line the arity refusal prints.
   const usage = cli(['move', '--help']).stdout.trim().replace(/^usage: /, '')
   assert.ok(cli(['move', 'AAAA1111']).stderr.includes(`— usage: ${usage}`), 'help and refusal usage lines differ')
-  // Help is keyed on the token right after the verb ONLY: in a free-text value slot `--help` is still a value.
-  ok(cli(['set', 'AAAA1111', 'repo', '--help']), 'set <id> <field> --help')
-  assert.match(read('AAAA1111'), /^repo: --help$/m, 'the literal value --help was not written')
+  // A help token in a value slot is help too (the decision of 2026-12-26); only behind -- is it a value.
 })
 
 test('TRDD-YTMZIMXM box 45: a search miss under --porcelain prints nothing on stdout and still exits 1', () => {
@@ -382,15 +380,16 @@ test('TRDD-YTMZIMXM box 46: help says a -- search word is never searched, names 
   ok(help, 'help')
   const flat = help.stdout.replace(/\s+/g, ' ')
   assert.ok(flat.includes('a word starting with -- is never searched: a global flag (--porcelain, --limit,'), help.stdout)
-  assert.ok(flat.includes('is taken as that flag, and any other is refused as an unknown option (exit 2)'), help.stdout)
+  assert.ok(flat.includes('is taken as that flag, and any other is refused (exit 2)'), help.stdout)
   assert.ok(help.stdout.includes('"[-]-no-bump"'), help.stdout)
   // DASH1111's title holds both words, so a run that SEARCHED either one would print it.
   fs.writeFileSync(fileOf('DASH1111'), card('DASH1111').replace('title: positional probe', 'title: uses --no-bump and --strict probe'))
-  // Arm 1 — any other -- word is refused (exit 2), never searched: unknown to every verb, or owned by another verb.
-  for (const args of [['--no-bump'], ['probe', '--no-bump'], ['probe', '--strict'], ['probe', '--zzz']]) {
+  // Arm 1 — any other -- word is refused (exit 2), never searched: unknown to every verb, or owned by another verb, which it names.
+  for (const [args, why] of [[['--no-bump'], /--no-bump belongs to /], [['probe', '--no-bump'], /--no-bump belongs to /], [['probe', '--strict'], /--strict belongs to /],
+    [['probe', '--zzz'], /unknown option --zzz/]]) {
     const r = cli(args)
     assert.equal(r.status, 2, `${args.join(' ')}: ${r.stdout}${r.stderr}`)
-    assert.match(r.stderr, /unknown option --/, args.join(' '))
+    assert.match(r.stderr, why, args.join(' '))
     assert.ok(!r.stdout.includes('DASH1111'), `${args.join(' ')} searched: ${r.stdout}`)
   }
   // Arm 2 — a global flag is taken as that flag: --porcelain turns the search into TAB rows.
@@ -602,4 +601,132 @@ test('TRDD-KHR08EBL: validateTrddFieldEdits takes no blocked-by at all, whatever
   assert.deepEqual(validateTrddFieldEdits({ priority: '3' }, blocked, () => true, 'tasks'), { ok: true })
   assert.equal(validateTrddFieldEdits({ column: 'dev' }, blocked, () => true, 'tasks').ok, false)
   assert.equal(validateTrddFieldEdits({ column: 'blocked' }, { column: 'todo', 'blocked-by': [] }, () => true, 'tasks').ok, false)
+})
+
+// The verbs of each tool, written out: a verb that fell out of the table in the source is still asked for its help here.
+const HELP_VERBS = {
+  trddgrep: ['lint', 'validate', 'doctor', 'show', 'next', 'board', 'roots', 'why', 'unblocks', 'cat', 'env', 'index-verify', 'fix', 'edit', 'new',
+    'move', 'set', 'append', 'check-box', 'archive'],
+  prrdgrep: ['list', 'show', 'edit', 'lint', 'validate', 'env', 'init', 'add', 'set', 'promote', 'demote'],
+  specgrep: ['list', 'show', 'edit', 'lint', 'validate', 'env'],
+}
+const toolBin = (tool) => path.join(ROOT, 'bin', 'lib', `${tool}.mjs`)
+/** One of the three tools over the scratch corpus; the USER corpus and HOME are scratch too. */
+function toolRun(tool, args, designDir = DD) {
+  return spawnSync(NODE, [toolBin(tool), '--design-dir', designDir, ...args], {
+    encoding: 'utf8', cwd: T, env: { ...process.env, HOME: T, PILLARS_USER_DESIGN_DIR: path.join(T, 'user', 'design'), NO_COLOR: '1' },
+  })
+}
+
+test('TRDD-YTMZIMXM: -h or --help anywhere behind a verb prints the usage of that verb, exits 0 and writes nothing', () => {
+  const missing = path.join(T, 'nowhere', 'design')
+  for (const [tool, verbs] of Object.entries(HELP_VERBS)) {
+    for (const verb of verbs) {
+      for (const [rest, designDir] of [[['-h']], [['--help'], missing], [['AAAA1111', 'x', '-h']], [['--no-such-option', '--help']]]) {
+        const label = `${tool} ${verb} ${rest.join(' ')}`
+        const before = corpusSnapshot()
+        const r = toolRun(tool, [verb, ...rest], designDir)
+        ok(r, label)
+        assert.ok(r.stdout.startsWith(`usage: ${toolBin(tool)} ${verb}`), `${label}: ${r.stdout}`)
+        assert.equal(r.stderr, '', `${label}: ${r.stderr}`)
+        assert.deepEqual(corpusSnapshot(), before, `${label}: asking for help wrote`)
+      }
+    }
+  }
+})
+
+test('TRDD-YTMZIMXM: -h and --help that are the value of an option, or stand behind --, ask for no help', () => {
+  ok(cli(['set', 'AAAA1111', 'repo', '--', '--help']), 'set <id> <field> -- --help')
+  assert.match(read('AAAA1111'), /^repo: --help$/m, 'the literal value --help was not written')
+  const moved = cli(['move', 'BBBB2222', 'approval', '--reason', '-h'])
+  ok(moved, 'move --reason -h')
+  assert.ok(!moved.stdout.startsWith('usage:'), moved.stdout)
+  assert.match(read('BBBB2222'), /^column: approval$/m)
+  const marked = cli(['show', '--', '-h'])
+  assert.equal(marked.status, 1, `show -- -h: ${marked.stdout}${marked.stderr}`)
+  const stale = cli(['edit', 'AAAA1111', '--at-line', '3', '--expect', '-h', '--replace', 'x'])
+  assert.equal(stale.status, 2, `--expect -h: ${stale.stdout}${stale.stderr}`)
+  assert.match(stale.stderr, /STALE/)
+  // In front of the verb, -h asks for the help of the whole tool.
+  assert.equal(cli(['-h', 'show']).stdout, cli(['help']).stdout)
+})
+
+test('TRDD-YTMZIMXM: trddgrep help prints the help beside an option of another verb, and still refuses an unknown option', () => {
+  const plain = cli(['help'])
+  ok(plain, 'help')
+  for (const extra of [['--json'], ['--porcelain'], ['--title', 'x'], ['--path', 'x'], ['--no-bump'], ['--approver', 'user'],
+    ['--min-severity', 'error'], ['--design-body', '--no-design-body'], ['--limit=abc'], ['--strict']]) {
+    const r = cli(['help', ...extra])
+    ok(r, `help ${extra.join(' ')}`)
+    assert.equal(r.stdout, plain.stdout, `help ${extra.join(' ')}`)
+  }
+  const unknown = cli(['help', '--zzz'])
+  assert.equal(unknown.status, 2, unknown.stdout + unknown.stderr)
+})
+
+test('TRDD-YTMZIMXM: a search refuses --min-severity and --rule and searches nothing', () => {
+  for (const [args, option] of [[['probe', '--min-severity', 'error'], '--min-severity'], [['probe', '--rule', 'TITLE-COLON'], '--rule'],
+    [['--key-phrase', 'x', '--rule=TITLE-COLON'], '--rule']]) {
+    const r = cli(args)
+    assert.equal(r.status, 2, `${args.join(' ')}: ${r.stdout}${r.stderr}`)
+    assert.equal(r.stdout, '', `${args.join(' ')} searched: ${r.stdout}`)
+    assert.ok(r.stderr.includes(`${option} belongs to lint, validate and doctor, not to a search`), r.stderr)
+  }
+})
+
+test('TRDD-YTMZIMXM: the refusal of an option that another verb has names that verb', () => {
+  for (const [args, message] of [
+    [['probe', '--strict'], 'could not run — --strict belongs to lint, validate and doctor, not to a search'],
+    [['probe', '--no-bump'], 'could not run — --no-bump belongs to edit, set, append and check-box, not to a search'],
+    [['show', 'AAAA1111', '--title', 'x'], 'could not run — --title belongs to new, not to `show`'],
+    [['move', 'AAAA1111', 'approval', '--dry-run'], 'unrecognised option --dry-run on `move` (it belongs to fix)'],
+  ]) {
+    const before = read('AAAA1111')
+    const r = cli(args)
+    assert.equal(r.status, 2, `${args.join(' ')}: ${r.stdout}${r.stderr}`)
+    assert.ok(r.stderr.includes(message), `${args.join(' ')}: ${r.stderr}`)
+    assert.equal(read('AAAA1111'), before, `${args.join(' ')} wrote`)
+  }
+})
+
+/** The table that the parsers of the tools read, built as scripts/build.mjs builds it. */
+async function verbTables() {
+  const { buildSync } = await import('esbuild')
+  const out = path.join(T, 'verb-options.mjs')
+  buildSync({
+    entryPoints: [path.join(ROOT, 'src', 'lib', 'pillar', 'verb-options.ts')], outfile: out,
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
+  })
+  const { TRDD_VERBS, pillarVerbs } = await import(pathToFileURL(out).href)
+  return { trddgrep: TRDD_VERBS, prrdgrep: pillarVerbs('prrd'), specgrep: pillarVerbs('spec') }
+}
+
+test('TRDD-YTMZIMXM: the usage of every verb names exactly the options that its parser reads', async () => {
+  for (const [tool, table] of Object.entries(await verbTables())) {
+    assert.deepEqual([...table.keys()].sort(), [...HELP_VERBS[tool]].sort(), tool)
+    for (const [verb, o] of table) {
+      const r = toolRun(tool, [verb, '--help'])
+      ok(r, `${tool} ${verb} --help`)
+      // The launcher path is cut first, so that a folder name with `--` in it is not read as an option.
+      const named = [...new Set(r.stdout.replaceAll(toolBin(tool), '').match(/--[a-z][a-z-]*/g) ?? [])].sort()
+      assert.deepEqual(named, [...new Set([...o.switches, ...o.valued, ...o.global])].sort(), `${tool} ${verb}: ${r.stdout}`)
+    }
+  }
+})
+
+test('TRDD-YTMZIMXM: no verb refuses an option that its usage names', async () => {
+  // A value that the option itself accepts, so that only the ownership of the option is judged.
+  const VALUES = { '--min-severity': 'error', '--rule': 'TITLE-COLON', '--limit': '1', '--column': 'dev', '--at-line': '3', '--scope': 'project', '--meta': 'a:b', '--path': 'x' }
+  const NOT_AN_OPTION_OF_THE_VERB = /unknown option|unrecognised option|unrecognised argument|applies only to|apply only to|belongs to|has no meaning/
+  for (const [tool, table] of Object.entries(await verbTables())) {
+    for (const [verb, o] of table) {
+      // --json of `prrdgrep validate` belongs to its form with a card.
+      const words = tool === 'prrdgrep' && verb === 'validate' ? ['AAAA1111'] : []
+      const named = [...o.switches, ...o.valued, ...o.global].map((option) => (o.valued.includes(option) || Object.hasOwn(VALUES, option) ? [option, VALUES[option] ?? 'x'] : [option]))
+      for (const extra of named) {
+        const r = toolRun(tool, [verb, ...words, ...extra])
+        assert.doesNotMatch(r.stderr, NOT_AN_OPTION_OF_THE_VERB, `${tool} ${verb} ${extra.join(' ')}: ${r.stderr}`)
+      }
+    }
+  }
 })

@@ -22,6 +22,7 @@
 import fs from 'fs'
 import path from 'path'
 import { DEFAULT_BUSY_TIMEOUT_MS, loadSqlite, SqliteUnavailableError, type SqliteDb } from './sqlite-loader'
+import { atomicWriteSync } from './edit'
 
 /**
  * A SHIPPED version is IMMUTABLE. Adding a column always takes a NEW number and a
@@ -672,10 +673,9 @@ export function recordHeal(ledgerFile: string, ev: HealEvent, max = HEAL_LEDGER_
   }
   events.push(ev)
   if (events.length > max) events = events.slice(events.length - max)
-  const tmp = `${ledgerFile}.tmp`
   fs.mkdirSync(path.dirname(ledgerFile), { recursive: true })
-  fs.writeFileSync(tmp, JSON.stringify(events, null, 2))
-  fs.renameSync(tmp, ledgerFile)
+  // WHY the shared writer: a fixed `<ledger>.tmp` let two processes take each other's file, and the second rename threw.
+  atomicWriteSync(ledgerFile, JSON.stringify(events, null, 2))
 }
 
 export function readHealLedger(ledgerFile: string): HealEvent[] {

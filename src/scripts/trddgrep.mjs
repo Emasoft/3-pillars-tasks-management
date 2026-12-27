@@ -116,6 +116,47 @@ if (versionOnly) {
   console.log(versionLine())
   process.exit(0)
 }
+const { TRDD_VERBS, TRDD_GLOBAL_VALUED, helpVerb, helpWithoutOptions, verbsWith, listed } = await import('../lib/pillar/verb-options.ts')
+// THE USAGE LINE OF EACH MUTATING VERB (one that changes a card, or repairs the index, on purpose), in ONE place (TRDD-YTMZIMXM). Each verb's own parse reads its refusal
+// text from here, and `<verb> --help` / `<verb> -h` prints the same line, so the two cannot drift apart. `new`
+// has no parseVerbArgs call (it owns its stray-token check), so this is its only usage line; it lists `--column`
+// because `new` honours the globally-stripped `--column` as the card's starting column. `fix` and `index-verify`
+// are here although they are not STRICT_PARSE_VERBS: both are mutating (`index-verify` with --repair), and `fix -h`
+// used to look up a card called "-h" and exit 1 — the `archive -h` failure again (TRDD-YTMZIMXM).
+// Both help paths share the repair usage without a nullable map lookup (TRDD-9P8DRVEI).
+const FIX_USAGE = `${run} fix <id> [--dry-run]  or  ${run} fix --path <file> [--dry-run]`
+const MUTATING_VERB_USAGE = new Map([
+  ['edit', `${run} edit <id> --at-line N (--expect X | --expect-blank) --replace Y [--allow-empty-replace] [--no-bump]`],
+  ['new', `${run} new --title T --task-type X [--author W] [--assignee W] [--column C] [--allow-skip --reason TEXT] [--min-approval ROLE] [--authority ROLE] [--parent ID [--derived npt|eht]] [--key-phrases P,Q] [--depends-on TRDD-A,PROJECT] [--npt A,B] [--eht A,B] [--body TEXT | --body - | --body-file FILE] [--acceptance CHECKLIST] [--local]`],
+  ['move', `${run} move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--allow-skip] [--no-stage] [--expect-column C]`],
+  ['set', `${run} set <id> <field> <value> [--no-bump]  (min-approval-requirement also takes --approver user --reason <text>)`],
+  ['append', `${run} append <id> "## Approval log" "<text>" | - [--create] [--no-bump]`],
+  ['check-box', `${run} check-box <id> <1-based box number> [--uncheck] [--no-bump]`],
+  ['archive', `${run} archive <TRDD-ID | file path> [--approver <identity>] [--as completed|cancelled|superseded] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--allow-skip] [--no-stage]`],
+  ['fix', FIX_USAGE],
+  ['index-verify', `${run} index-verify [--all] [--repair] [--take-over-foreign] [--prune]`],
+])
+const VERB_USAGE = new Map([
+  ...MUTATING_VERB_USAGE,
+  ['lint', `${run} lint [<id>] [--strict] [--min-severity warn|error] [--rule CODE[,CODE]] [--limit N] [--porcelain]`],
+  ['validate', `${run} validate [--strict] [--min-severity warn|error] [--rule CODE[,CODE]] [--porcelain]`],
+  ['doctor', `${run} doctor [--strict] [--min-severity warn|error] [--rule CODE[,CODE]] [--limit N] [--porcelain]`],
+  ['show', `${run} show <id> [--porcelain | --json] [--design-body | --no-design-body]`],
+  ['next', `${run} next [--porcelain] [--limit N] [--column C]`],
+  ['board', `${run} board [--porcelain] [--limit N] [--column C]`],
+  ['roots', `${run} roots [--limit N]`],
+  ['why', `${run} why <id>`],
+  ['unblocks', `${run} unblocks <id>`],
+  ['cat', `${run} cat <id>`],
+  ['env', `${run} env`],
+])
+// A request for the usage of a verb is answered HERE, before the line is parsed, the corpus is looked for or anything is
+// written: `fix -h` once looked up a card called "-h" and `add silver -h` of prrdgrep wrote a rule.
+const helpOf = helpVerb(rawArgv, TRDD_VERBS, TRDD_GLOBAL_VALUED)
+if (helpOf !== undefined) {
+  console.log(`usage: ${VERB_USAGE.get(helpOf)}`)
+  process.exit(0)
+}
 /**
  * POSIX END OF OPTIONS (`--`, TRDD-5XA4KO31): the first `--` ends option parsing, so every token after it is a
  * POSITIONAL — even one spelled `-x` or `--foo`, a second `--` included — and it is never a flag and never a
@@ -143,7 +184,8 @@ function takeSwitch(list, name) {
 
 // A marker IN FRONT of the line is legal POSIX too (`trddgrep -- show <id>`): every token after it is a
 // positional, the verb included. Re-anchored behind that verb so ONE rule serves both spellings.
-const argLine = rawArgv[0] === "--" ? (rawArgv.length > 1 ? [rawArgv[1], "--", ...rawArgv.slice(2)] : []) : rawArgv
+const typed = helpWithoutOptions(rawArgv)
+const argLine = typed[0] === "--" ? (typed.length > 1 ? [typed[1], "--", ...typed.slice(2)] : []) : typed
 
 // FIRST of all options, so that a refusal of any other one is classed too.
 const errorClassSwitch = takeSwitch(argLine, "--error-class")
@@ -222,10 +264,14 @@ function takeFlag(list, name) {
  * the count refusal then triggers on more than required + optional, and the caller reads the optional one from `positionals`.
  * @param {string} verb
  * @param {string[]} tokens
- * @param {{ switches?: string[], valued?: string[], positionals: string[], optionalPositionals?: number, usage?: string, strictFlags?: boolean }} opts
+ * @param {{ positionals: string[], optionalPositionals?: number, strictFlags?: boolean }} opts
  * @returns {{ switches: Set<string>, values: Record<string, string>, positionals: string[] }}
  */
-function parseVerbArgs(verb, tokens, { switches = [], valued = [], positionals, optionalPositionals = 0, usage, strictFlags = true }) {
+function parseVerbArgs(verb, tokens, { positionals, optionalPositionals = 0, strictFlags = true }) {
+  // The options and the usage line of a verb come from one place each, so no call of this parse can take an option
+  // that the usage of the verb does not name (TRDD-YTMZIMXM).
+  const { switches, valued } = /** @type {import('../lib/pillar/verb-options.ts').VerbOptions} */ (TRDD_VERBS.get(verb))
+  const usage = VERB_USAGE.get(verb)
   const sw = new Set()
   /** @type {Record<string, string>} */
   const values = {}
@@ -262,7 +308,8 @@ function parseVerbArgs(verb, tokens, { switches = [], valued = [], positionals, 
       values[name] = v
       if (eqAt < 0) i++
     } else if (strictFlags && t.startsWith("--")) {
-      fail(`unrecognised option ${t} on \`${verb}\``)
+      const owners = verbsWith(t, TRDD_VERBS)
+      fail(`unrecognised option ${t} on \`${verb}\`${owners.length && !owners.includes(verb) ? ` (it belongs to ${listed(owners)})` : ''}`)
     } else {
       pos.push(t)
     }
@@ -412,6 +459,17 @@ if (keyPhraseVal !== undefined && argv.length > 0) {
   finish(2, 'USAGE')
 }
 const cmd = keyPhraseVal !== undefined ? '--key-phrase' : (argv[0] ?? 'board')
+/** Does the verb of this call have `option`, by the verb table? @param {string} option */
+const takes = (option) => verbsWith(option, TRDD_VERBS).includes(cmd)
+/** Refuse a `--` word that this call does not take; an option of other verbs names them (TRDD-YTMZIMXM). @param {string} option */
+function refuseOption(option) {
+  const owners = verbsWith(option, TRDD_VERBS)
+  const what = owners.length === 0 || owners.includes(cmd)
+    ? `unknown option ${option}`
+    : `${option} belongs to ${listed(owners)}, not to ${TRDD_VERBS.has(cmd) ? `\`${cmd}\`` : 'a search'}`
+  console.error(`trddgrep: could not run — ${what} — see \`${run} help\``)
+  finish(2, 'USAGE')
+}
 // No `arg = argv[1]`: each verb reads its positionals through parseVerbArgs (TRDD-WADR21A3).
 
 // No write gate: writes target the caller's own project corpus (`<cwd>/design` or
@@ -462,55 +520,23 @@ const KNOWN_FLAGS = new Set([
   '--dry-run',     // fix
   '--design-body',    // show | search — stripped above; listed so acceptance is not
   '--no-design-body', // a function of which filter ran first
-  '--help',        // `trddgrep --help` itself (this scan includes argv[0]); after any verb a --help is that verb's to refuse or, on a mutating verb, print usage (TRDD-YTMZIMXM)
+  '--help',        // `trddgrep --help` itself (this scan includes argv[0]); behind a verb it was answered with the usage of that verb before any parse (TRDD-YTMZIMXM)
   '-h',            // INERT: this scan tests only `--` tokens, so -h never reaches it; listed for symmetry only (TRDD-YTMZIMXM)
 ])
 // `new` and `move` join `edit` in the exemption for the same stated reason: a MUTATING
 // verb must never IGNORE a token, and an allowlist can only ever ignore. Each rejects
 // every token it did not consume, which is strictly stronger than this check.
 const STRICT_PARSE_VERBS = new Set(['edit', 'new', 'move', 'set', 'append', 'check-box', 'archive'])
-// THE USAGE LINE OF EACH MUTATING VERB (one that changes a card, or repairs the index, on purpose), in ONE place (TRDD-YTMZIMXM). Each verb's own parse reads its refusal
-// text from here, and `<verb> --help` / `<verb> -h` below prints the same line, so the two cannot drift apart. `new`
-// has no parseVerbArgs call (it owns its stray-token check), so this is its only usage line; it lists `--column`
-// because `new` honours the globally-stripped `--column` as the card's starting column. `fix` and `index-verify`
-// are here although they are not STRICT_PARSE_VERBS: both are mutating (`index-verify` with --repair), and `fix -h`
-// used to look up a card called "-h" and exit 1 — the `archive -h` failure again (TRDD-YTMZIMXM).
-// Read verbs that build the index cache as a side effect are NOT here. This map and STRICT_PARSE_VERBS overlap but differ: a new mutating verb goes in this map, and in STRICT_PARSE_VERBS too when it must reject every token it does not consume.
-// Both help paths share the repair usage without a nullable map lookup (TRDD-9P8DRVEI).
-const FIX_USAGE = `${run} fix <id> [--dry-run]  or  ${run} fix --path <file> [--dry-run]`
-const MUTATING_VERB_USAGE = new Map([
-  ['edit', `${run} edit <id> --at-line N --expect X --replace Y [--no-bump]`],
-  ['new', `${run} new --title T --task-type X [--author W] [--assignee W] [--column C] [--allow-skip --reason TEXT] [--min-approval ROLE] [--authority ROLE] [--parent ID [--derived npt|eht]] [--key-phrases P,Q] [--depends-on TRDD-A,PROJECT] [--npt A,B] [--eht A,B] [--body TEXT | --body - | --body-file FILE] [--acceptance CHECKLIST] [--local]`],
-  ['move', `${run} move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--allow-skip] [--no-stage] [--expect-column C]`],
-  ['set', `${run} set <id> <field> <value> [--no-bump]  (min-approval-requirement also takes --approver user --reason <text>)`],
-  ['append', `${run} append <id> "## Approval log" "<text>" | - [--create] [--no-bump]`],
-  ['check-box', `${run} check-box <id> <1-based box number> [--uncheck] [--no-bump]`],
-  ['archive', `${run} archive <TRDD-ID | file path> [--approver <identity>] [--as completed|cancelled|superseded] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--allow-skip] [--no-stage]`],
-  ['fix', FIX_USAGE],
-  ['index-verify', `${run} index-verify [--all] [--repair] [--take-over-foreign] [--prune]`],
-])
-// `<verb> --help` / `<verb> -h` on every verb in MUTATING_VERB_USAGE prints that verb's usage on stdout and exits 0 (TRDD-YTMZIMXM).
-// Measured before: exit 2 on 13 of the 14 strict-verb spellings (strictFlags refused `--help`, `new` refused it as a
-// stray token, and `-h` was read AS the <id>, so `archive -h` looked up a card called "-h" and exited 1); `fix -h`
-// did the same lookup. It runs HERE, before the corpus assertion, the local-scope write refusal and the registry write,
-// so asking for help runs no verb code and writes nothing. Keyed on argv[1] ONLY: `set`/`append` take free text that
-// may legitimately be `--help` (`set <id> <field> --help` writes that literal), so a help token in a value slot must
-// stay a value.
+// Read verbs that build the index cache as a side effect are no mutating verbs. STRICT_PARSE_VERBS and the mutating usage map above
+// overlap but differ: a new mutating verb goes in that map, and in STRICT_PARSE_VERBS too when it must reject every token it does not consume.
 // What each verb takes, read from its usage line, so that a new option needs no second list (TRDD-GSRPMTMG).
 const { correctFrom, valueOf } = await import('../lib/pillar/correction.ts')
 const READ_OPTIONS = ['--design-dir', '--limit', '--column', '--min-severity', '--rule', '--key-phrase', '--porcelain', '--json', '--no-index', '--error-class', '--version', ...KNOWN_FLAGS]
 const OPTIONS = MUTATING_VERB_USAGE.has(cmd) ? ['--design-dir', '--no-index', '--error-class', ...(MUTATING_VERB_USAGE.get(cmd)?.match(/--[a-z-]+/g) ?? [])] : READ_OPTIONS
 correctFrom('trddgrep', OPTIONS)
-if (MUTATING_VERB_USAGE.has(cmd) && (argv[1] === '--help' || argv[1] === '-h')) {
-  console.log(`usage: ${MUTATING_VERB_USAGE.get(cmd)}`)
-  process.exit(0)
-}
 if (!STRICT_PARSE_VERBS.has(cmd)) {
   const unknownFlag = argvOptions.find((t) => t.startsWith('--') && !KNOWN_FLAGS.has(t))
-  if (unknownFlag) {
-    console.error(`trddgrep: could not run — unknown option ${unknownFlag} — see \`${run} help\``)
-    finish(2, 'USAGE')
-  }
+  if (unknownFlag) refuseOption(unknownFlag)
 }
 
 // A body-scope flag on a verb that reads NO body is a could-not-run, not a no-op.
@@ -521,34 +547,33 @@ if (!STRICT_PARSE_VERBS.has(cmd)) {
 // answers the unfiltered question with an exit code the caller reads as a verdict. The
 // default search is the FALL-THROUGH, so only the named verbs are refused — an unknown
 // token is a search pattern, and `trddgrep --design-body <pattern>` must work.
-const BODY_READING_VERBS = new Set(['show'])
-// WHY help, --help and -h are NOT here (TRDD-YTMZIMXM): help prints the help whatever the body scope, since a request for
-// usage must not be refused over an output-scope flag; `set --help --design-body` already prints its usage; no reason was
-// recorded for listing them (they came with 9998c96).
-const CORPUS_VERBS = new Set([
-  'why', 'unblocks', 'roots', 'next', 'show', 'cat', 'board', 'doctor', 'lint', 'validate',
-  'index-verify', 'fix', 'edit', 'env',
-])
+// help, --help and -h are no verbs of the table, and a call of help has lost these options before it gets here
+// (helpWithoutOptions), so a request for usage is never refused over an option (TRDD-YTMZIMXM).
 // TRDD-ERDX17AL: --path names the target of `fix` alone. Every other verb dropped it and read or wrote the resolved corpus.
 if (pathVal !== undefined && cmd !== 'fix') {
-  const verb = CORPUS_VERBS.has(cmd) || MUTATING_VERB_USAGE.has(cmd) || cmd === 'help' ? cmd : 'a search'
-  console.error(`trddgrep: --path applies only to fix, not to ${verb}`)
+  console.error(`trddgrep: --path applies only to fix, not to ${TRDD_VERBS.has(cmd) ? cmd : 'a search'}`)
   finish(2, 'USAGE')
 }
-// WHY MUTATING_VERB_USAGE too (TRDD-6FV4PY3I): measured at 78297be, new, move, set, append, check-box and archive
+// WHY the write verbs too (TRDD-6FV4PY3I): measured at 78297be, new, move, set, append, check-box and archive
 // were in no refusal set, so the flag was stripped and silently ignored — `move --design-body` moved the card and
 // exited 0. A write verb reads no prose to narrow, so every one of the nine is refused here, before any write.
-if (bodyScope !== 'all' && (CORPUS_VERBS.has(cmd) || MUTATING_VERB_USAGE.has(cmd)) && !BODY_READING_VERBS.has(cmd)) {
+if (bodyScope !== 'all' && TRDD_VERBS.has(cmd) && !takes('--design-body')) {
   console.error(
     `trddgrep: --${bodyScope === 'design' ? '' : 'no-'}design-body narrows which prose \`show\` and the ranked search read;` +
       ` it has no meaning on \`${cmd}\``,
   )
   finish(2, 'USAGE')
 }
+// A search has no findings to filter: the two options were dropped and the exit code read as an answer (TRDD-YTMZIMXM).
+if ((minSeverityVal !== undefined || ruleVal !== undefined) && !TRDD_VERBS.has(cmd)) {
+  const option = minSeverityVal !== undefined ? '--min-severity' : '--rule'
+  console.error(`trddgrep: ${option} belongs to ${listed(verbsWith(option, TRDD_VERBS))}, not to a search`)
+  finish(2, 'USAGE')
+}
 
 // The same for `--column` (TRDD-A5T7SA7L): it was taken from every command line and `next`, a search and `lint` answered as if it were not there.
 // The board, `next`, a search and `new` use it; a search is every word that is no verb.
-if (columnVal !== undefined && (CORPUS_VERBS.has(cmd) || MUTATING_VERB_USAGE.has(cmd)) && !['board', 'next', 'new'].includes(cmd)) {
+if (columnVal !== undefined && TRDD_VERBS.has(cmd) && !takes('--column')) {
   console.error(`trddgrep: --column narrows the board, \`next\` and a search, and names the first column of \`new\`; it has no meaning on \`${cmd}\``)
   finish(2, 'USAGE')
 }
@@ -568,8 +593,13 @@ async function refuseUnknownColumn(held) {
 
 // `--json` is a `show <id>` mode only (TRDD-E5TV4T47). Refused everywhere else rather than stripped and ignored — the
 // `--min-severity` defect again — and refused beside `--porcelain` or a body-scope flag, which ask for another output.
-if (json && cmd !== 'show') {
+if (json && !takes('--json')) {
   console.error(`trddgrep: --json is the \`show <id> --json\` output; it has no meaning on \`${cmd}\``)
+  finish(2, 'USAGE')
+}
+// why, unblocks and roots print prose, which a program that asked for rows would read as rows (TRDD-YTMZIMXM).
+if (porcelain && ['why', 'unblocks', 'roots'].includes(cmd)) {
+  console.error(`trddgrep: --porcelain has no meaning on \`${cmd}\`, which prints prose; it belongs to ${listed([...verbsWith('--porcelain', TRDD_VERBS), 'a search'])}`)
   finish(2, 'USAGE')
 }
 if (json && (porcelain || bodyScope !== 'all')) {
@@ -588,29 +618,14 @@ if (json && (porcelain || bodyScope !== 'all')) {
 // global flags (`--limit`, `--rule`, `--min-severity`, `--design-dir`, `--porcelain`, the body scope)
 // are stripped from argv above, so they never reach this parse. `board` and the `<pattern>` search
 // are deliberately NOT listed: bare tokens are how a multi-word search is typed, so neither refuses one.
-// A Map, never an object probed with `in`: `trddgrep toString` must stay a search (TRDD-HDJBEYKP).
-const NO_POSITIONAL_VERBS = new Map([
-  ['lint', ['--strict']],
-  ['validate', ['--strict']],
-  ['doctor', ['--strict']],
-  ['index-verify', ['--all', '--repair', '--take-over-foreign', '--prune']],
-  ['next', []],
-  ['roots', []],
-  ['env', []],
-])
+// A Set, never an object probed with `in`: `trddgrep toString` must stay a search (TRDD-HDJBEYKP).
+const NO_POSITIONAL_VERBS = new Set(['lint', 'validate', 'doctor', 'index-verify', 'next', 'roots', 'env'])
 // `lint` alone takes ONE optional card id (TRDD-A7S8L4AD, Emasoft/3-pillars-tasks-management#30): the id is read here and
 // the `lint` case narrows the corpus lint to that card. `validate` and `doctor` keep refusing every positional.
 /** @type {string | undefined} */
 let lintId
 if (NO_POSITIONAL_VERBS.has(cmd)) {
-  const switches = /** @type {string[]} */ (NO_POSITIONAL_VERBS.get(cmd))
-  const parsed = parseVerbArgs(cmd, argv.slice(1), {
-    switches,
-    positionals: [],
-    optionalPositionals: cmd === 'lint' ? 1 : 0,
-    // A mutating verb reads its line from MUTATING_VERB_USAGE, so its --help and its refusal agree (TRDD-YTMZIMXM).
-    usage: MUTATING_VERB_USAGE.get(cmd) ?? (cmd === 'lint' ? `${run} lint [<id>] [--strict] [--limit N] [--porcelain]` : `${run} ${cmd}${switches.map((s) => ` [${s}]`).join('')}`),
-  })
+  const parsed = parseVerbArgs(cmd, argv.slice(1), { positionals: [], optionalPositionals: cmd === 'lint' ? 1 : 0 })
   lintId = parsed.positionals[0]
 }
 // Rows a list-shaped answer prints before it STOPS AND SAYS SO.
@@ -848,11 +863,7 @@ function exitUnparsed(c, msg) {
 if (cmd === 'fix') {
   // A target is required: an id, or `--path <file>` (stripped globally above) — never both,
   // so an id beside `--path` is an extra positional, refused rather than silently ignored.
-  const fx = parseVerbArgs('fix', argv.slice(1), {
-    switches: ['--dry-run'],
-    positionals: pathVal ? [] : ['<id>'],
-    usage: MUTATING_VERB_USAGE.get('fix'), // the line `fix --help` prints (TRDD-YTMZIMXM)
-  })
+  const fx = parseVerbArgs('fix', argv.slice(1), { positionals: pathVal ? [] : ['<id>'] })
   const [fixId] = fx.positionals
   const { fixCorpus, lintCorpus, loadCorpus } = await import('../lib/trdd-doctor.ts')
   const dryRun = fx.switches.has('--dry-run')
@@ -1269,7 +1280,7 @@ switch (cmd) {
   }
 
   case 'why': {
-    const c = need(parseVerbArgs('why', argv.slice(1), { positionals: ['<id>'], usage: `${run} why <id>` }).positionals[0])
+    const c = need(parseVerbArgs('why', argv.slice(1), { positionals: ['<id>'] }).positionals[0])
     console.log(`\n${fmt(c)}\n`)
     const open = openBlockers(c)
     if (open.length === 0) {
@@ -1314,7 +1325,7 @@ switch (cmd) {
   }
 
   case 'unblocks': {
-    const c = need(parseVerbArgs('unblocks', argv.slice(1), { positionals: ['<id>'], usage: `${run} unblocks <id>` }).positionals[0])
+    const c = need(parseVerbArgs('unblocks', argv.slice(1), { positionals: ['<id>'] }).positionals[0])
     const direct = cards.filter((x) => !done(x.id) && blockers(x).includes(c.id))
     console.log(`\n${fmt(c)}\n`)
     if (direct.length === 0) {
@@ -1442,7 +1453,7 @@ switch (cmd) {
   }
 
   case 'show': {
-    const c = need(parseVerbArgs('show', argv.slice(1), { positionals: ['<id>'], usage: `${run} show <id> [--porcelain | --json] [--design-body | --no-design-body]` }).positionals[0])
+    const c = need(parseVerbArgs('show', argv.slice(1), { positionals: ['<id>'] }).positionals[0])
     // Under a body-scope flag the BODY decides whether this card answers AT ALL, so it is
     // read before anything is printed — the porcelain record included. A card with no
     // design body is not a match for a design question, and exiting 1 is the answer the
@@ -1596,7 +1607,7 @@ switch (cmd) {
   // The whole file as it is, for a reader that wants the text and not a summary (TRDD-2TLAWBAP). A TRDD whose header does not parse is printed
   // too: reading it is the first step of its repair.
   case 'cat': {
-    const { positionals } = parseVerbArgs('cat', argv.slice(1), { positionals: ['<id>'], usage: `${run} cat <id>` })
+    const { positionals } = parseVerbArgs('cat', argv.slice(1), { positionals: ['<id>'] })
     const c = byId.get(normalizeTrddRef(positionals[0]))
     if (!c) need(positionals[0])
     for (const other of cards) if (other.id === c.id && other !== c) console.error(`trddgrep: ${c.id} is in another file too: ${path.resolve(other.filePath)}`)
@@ -2008,11 +2019,7 @@ switch (cmd) {
     // verb, so `trddgrep edit ID … --dry-run` performed a REAL locked write to a governance
     // document and exited 0 — measured. A mutating verb must never ignore a token it does
     // not understand (`edit` has no --dry-run).
-    const ev = parseVerbArgs('edit', editRest, {
-      switches: ['--no-bump'],
-      positionals: ['<id>'],
-      usage: MUTATING_VERB_USAGE.get('edit'),
-    })
+    const ev = parseVerbArgs('edit', editRest, { positionals: ['<id>'] })
     // An identical triple must not report a write or bump the task timestamp (TRDD-DVHVCY7Z).
     const unchangedEditIndex = edits.findIndex(e => e.expect !== undefined && e.expect === e.replace)
     if (unchangedEditIndex !== -1) {
@@ -2058,9 +2065,17 @@ switch (cmd) {
     // rest positional and the stray-token refusal below names it.
     /** @param {string} name */
     const take = (name) => {
+      // WHY: the verb table is what `new --help` is held against; an option read here and missing there would be taken but never named.
+      const own = TRDD_VERBS.get('new')
+      if (!own?.valued.includes(name)) throw new Error(`new reads ${name}, which its verb table does not list`)
       const [value, next] = takeFlag(list, name)
       if (value !== undefined) list = next
       return value
+    }
+    /** The switch twin of `take`. @param {string} name */
+    const takeOwn = (name) => {
+      if (!TRDD_VERBS.get('new')?.switches.includes(name)) throw new Error(`new reads ${name}, which its verb table does not list`)
+      return takeSwitch(list, name)
     }
     const title = take('--title')
     const taskType = take('--task-type')
@@ -2083,11 +2098,11 @@ switch (cmd) {
     const acceptance = take("--acceptance")
     // TRDD-HTWXJ3HD (USER, 2026-11-28): --local mints a LOCAL-scope card (scope local, no project-id, name ending in
     // _localscope.md, gitignored by name) into THIS corpus. A switch, so it goes through takeSwitch (stops at the `--` marker).
-    const localSwitch = takeSwitch(list, '--local')
+    const localSwitch = takeOwn('--local')
     list = localSwitch[1]
     // TRDD-TJODVJQR (issue 50): creating a card at a later column is the same skip as a move over several columns.
     const reason = take('--reason')
-    const skipSwitch = takeSwitch(list, '--allow-skip')
+    const skipSwitch = takeOwn('--allow-skip')
     list = skipSwitch[1]
     const allowSkip = skipSwitch[0]
     // STRAY TOKENS ARE A REFUSAL, never a silent drop — the same contract `edit` carries.
@@ -2271,13 +2286,7 @@ switch (cmd) {
   // claimed a state it did not carry. A setter that INSERTS a missing field cannot
   // produce that shape.
   case 'set': {
-    const st = parseVerbArgs('set', argv.slice(1), {
-      switches: ['--no-bump'],
-      valued: ['--approver', '--reason'],
-      positionals: ['<id>', '<field>', '<value>'],
-      usage: MUTATING_VERB_USAGE.get('set'),
-      strictFlags: false,
-    })
+    const st = parseVerbArgs('set', argv.slice(1), { positionals: ['<id>', '<field>', '<value>'], strictFlags: false })
     const [setId, field, value] = st.positionals
     const noBump = st.switches.has('--no-bump')
     // TRDD-9WAVSETD: to ask for less approval than the TRDD does takes an order of the user. It is claimed here, not proven, and logged.
@@ -2343,12 +2352,7 @@ switch (cmd) {
   // line a `- [ ]` sits on. The line-number route is CAS-guarded and safe — what it is
   // not is honest about what is being addressed.
   case 'append': {
-    const ap = parseVerbArgs('append', argv.slice(1), {
-      switches: ['--no-bump', '--create'],
-      positionals: ['<id>', '<heading>', '<line>'],
-      usage: MUTATING_VERB_USAGE.get('append'),
-      strictFlags: false,
-    })
+    const ap = parseVerbArgs('append', argv.slice(1), { positionals: ['<id>', '<heading>', '<line>'], strictFlags: false })
     const [aId, heading] = ap.positionals
     const text = textOrStdin(ap.positionals[2])
     const aNoBump = ap.switches.has('--no-bump')
@@ -2376,12 +2380,7 @@ switch (cmd) {
   break
 
   case 'check-box': {
-    const cb = parseVerbArgs('check-box', argv.slice(1), {
-      switches: ['--uncheck', '--no-bump'],
-      positionals: ['<id>', '<box number>'],
-      usage: MUTATING_VERB_USAGE.get('check-box'),
-      strictFlags: false,
-    })
+    const cb = parseVerbArgs('check-box', argv.slice(1), { positionals: ['<id>', '<box number>'], strictFlags: false })
     const [bId, bOrdinal] = cb.positionals
     const ordinal = Number(bOrdinal)
     if (!Number.isInteger(ordinal) || ordinal < 1) {
@@ -2415,12 +2414,7 @@ switch (cmd) {
   // verb is a dispatcher over them, keyed on `expectedZone` so the CLI and the linter
   // cannot disagree about where a column belongs. It writes no transition logic of its own.
   case 'move': {
-    const mv = parseVerbArgs('move', argv.slice(1), {
-      switches: ['--clear-blocker', '--allow-skip', '--no-stage'],
-      valued: ['--approver', '--reason', '--superseded-by', '--expect-column'],
-      positionals: ['<id>', '<column>'],
-      usage: MUTATING_VERB_USAGE.get('move'),
-    })
+    const mv = parseVerbArgs('move', argv.slice(1), { positionals: ['<id>', '<column>'] })
     const [mvId, targetColumn] = mv.positionals
     const approver = mv.values['--approver']
     const reason = mv.values['--reason']
@@ -2580,12 +2574,7 @@ switch (cmd) {
   // land inside proposals/, tasks/ or archived/ of the resolved corpus — never used to
   // reach outside it.
   case 'archive': {
-    const ar = parseVerbArgs('archive', argv.slice(1), {
-      switches: ['--clear-blocker', '--allow-skip', '--no-stage'],
-      valued: ['--approver', '--as', '--reason', '--superseded-by'],
-      positionals: ['<TRDD-ID | file path>'],
-      usage: MUTATING_VERB_USAGE.get('archive'),
-    })
+    const ar = parseVerbArgs('archive', argv.slice(1), { positionals: ['<TRDD-ID | file path>'] })
     const [target] = ar.positionals
     const clearBlocker = ar.switches.has('--clear-blocker')
     const allowSkip = ar.switches.has('--allow-skip')
@@ -2768,7 +2757,8 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d(`    (the same join prrdgrep and specgrep use): ${run} a b = ${run} "a b"`)}
   ${C.d('  … a word starting with -- is never searched: a global flag (--porcelain, --limit,')}
   ${C.d('    --column, --design-body, --no-index, …) is taken as that flag, and any other is')}
-  ${C.d('    refused as an unknown option (exit 2), even one another verb owns (--strict); to')}
+  ${C.d('    refused (exit 2): an option of another verb with the verbs that have it (--strict), the')}
+  ${C.d('    rest as an unknown option. --min-severity and --rule are refused the same way; to')}
   ${C.d(`    search for one, write its first dash as a class: ${run} "[-]-no-bump"`)}
   ${C.d('  … a card whose frontmatter does not parse (bad YAML, a non-mapping top level, a')}
   ${C.d('    language fence such as ---js) has no readable row: board, next, search, show, why,')}
@@ -2787,12 +2777,14 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  … --min-severity warn|error and --rule CODE[,CODE…] narrow what is SHOWN; exit')}
   ${C.d('    reflects the shown set, so a filter matching nothing exits 0')}
 
+  ${C.c('-h, --help')}                behind a verb: the usage of that verb, and nothing else happens (behind -- it is a word)
   ${C.c('--error-class')}             on any verb: a refusal ends with one more line on stderr, error-class: <CLASS>
   ${C.d(`    CLASS is ${ERROR_CLASSES.join(', ')}. The same with THREEP_ERROR_CLASS=1.`)}
   ${C.d('    No match and findings (exit 1) are answers and print no class.')}
   ${C.c('--porcelain')}               machine-readable show, search and the bare board: one record per
   ${C.d('    line, TAB-separated, in this order (additive-only contract): path (absolute)')}
   ${C.d('    · id · column · zone · title (last — a rogue tab in it cannot shift fields).')}
+  ${C.d('    why, unblocks and roots print prose and refuse the flag (exit 2).')}
   ${C.d('    No prose on stdout; a capped search says so on stderr. Exit codes: 0 match · 1 none ·')}
   ${C.d(`    2 could-not-run · 3 partial answer (a card was omitted, see below). Bare ${run} --porcelain lists EVERY card,`)}
   ${C.d('    every zone, sorted by zone then path, uncapped unless --limit is given.')}
@@ -2945,15 +2937,12 @@ Repair of the mechanically-derivable findings: ${C.c(FIX_USAGE)}
     // search honours (--porcelain, --no-index, --limit, --column, the body scope, --design-dir, ...) is stripped from
     // argv above, so what reaches here is a KNOWN_FLAGS switch of ANOTHER verb (--strict, --dry-run, --all, ...).
     // It used to be filtered out of the phrase without a word: `alpha --strict beta` answered as if --strict were
-    // never typed, and `--strict alpha` searched /--strict alpha/i. Same words, same exit as prrdgrep's refusal
+    // never typed, and `--strict alpha` searched /--strict alpha/i. Same exit as prrdgrep's refusal; an option of other verbs names them
     // (lib/pillar/cli.ts), so the three tools answer one mistake one way. `cmd` is checked too: it is argv[0].
     // Only what comes BEFORE the end marker can be a flag; a post-marker token is a search word, even one spelled
     // `--foo` (TRDD-5XA4KO31), and the marker itself is never part of the phrase.
     const strayFlag = argvOptions.find((t) => t.startsWith('--'))
-    if (strayFlag) {
-      console.error(`trddgrep: could not run — unknown option ${strayFlag} — see \`${run} help\``)
-      finish(2, 'USAGE')
-    }
+    if (strayFlag) refuseOption(strayFlag)
     const pattern = [...argv.slice(0, optionsEnd(argv)), ...argv.slice(optionsEnd(argv) + 1)].join(' ')
     // An invalid regex is the CALLER's pattern at fault, so it is named as that (TRDD-D70AP7A0, review of a2a0007).
     // It already exited 2 through the uncaughtException handler, but as a bare "Invalid regular expression", which
