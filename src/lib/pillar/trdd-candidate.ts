@@ -351,7 +351,11 @@ export function recordOnlyRefusal(field: string): string {
   if (field === 'pre-block-column' || field === 'pre-fail-column') {
     return `${field}: is written only by the move verb, never by a generic field write`
   }
-  return `${field}: is written only by the create/approve code paths, never by a generic field write`
+  const only = `${field}: is written only by the create/approve code paths, never by a generic field write`
+  // TRDD-3QXDD87D: a false mandate has one way back, so the refusal names it.
+  return field === 'mandated-by'
+    ? `${only}. To lower a false one: \`${toolCommand('trddgrep')} set <id> mandated-by <lower title> --approver <who> --reason <why>\``
+    : only
 }
 
 export interface FieldWriteOpts {

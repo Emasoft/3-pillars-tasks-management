@@ -4,7 +4,7 @@ title: a refused proposal can be approved without being proposed again
 column: backburner
 status: tasked
 created: 2026-12-27T00:22:04+0100
-updated: 2026-12-27T00:22:04+0100
+updated: 2026-12-27T04:09:17+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -30,6 +30,10 @@ Found by the review for TRDD-4RA6VW47 on 2026-12-27 and tried again by the main 
 ## Acceptance
 
 - [ ] refused to planned is refused with the step named, refused to proposal to planned works, held by a test
+
+## Notes
+
+2026-12-27: the order table (src/lib/column-order.ts and its json) still calls refused to planned legal; it is brought in line with this card, with its test.
 
 ## Approval log
 

@@ -129,7 +129,7 @@ const MUTATING_VERB_USAGE = new Map([
   ['edit', `${run} edit <id> --at-line N (--expect X | --expect-blank) --replace Y [--allow-empty-replace] [--no-bump]`],
   ['new', `${run} new --title T --task-type X [--author W] [--assignee W] [--column C] [--allow-skip --reason TEXT] [--min-approval ROLE] [--authority ROLE] [--parent ID [--derived npt|eht]] [--key-phrases P,Q] [--depends-on TRDD-A,PROJECT] [--npt A,B] [--eht A,B] [--body TEXT | --body - | --body-file FILE] [--acceptance CHECKLIST] [--local]`],
   ['move', `${run} move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--allow-skip] [--no-stage] [--expect-column C]`],
-  ['set', `${run} set <id> <field> <value> [--no-bump]  (min-approval-requirement also takes --approver user --reason <text>)`],
+  ['set', `${run} set <id> <field> <value> [--no-bump]  (min-approval-requirement also takes --approver user --reason <text>; mandated-by <lower title> takes --approver <who> --reason <why>)`],
   ['append', `${run} append <id> "## Approval log" "<text>" | - [--create] [--no-bump]`],
   ['check-box', `${run} check-box <id> <1-based box number> [--uncheck] [--no-bump]`],
   ['archive', `${run} archive <TRDD-ID | file path> [--approver <identity>] [--as completed|cancelled|superseded] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--allow-skip] [--no-stage]`],
@@ -897,7 +897,13 @@ if (cmd === 'fix') {
   // Parse-error guard (see unparsedCardRefusal): fix repairs by RE-READING the header, and a header that does not parse
   // reads as empty, so before this it printed "nothing for `fix` to repair" on a card lint calls broken (it never wrote,
   // but said nothing was wrong). Same refusal as every write verb: exit 2, same prefix, the edit hint, nothing written.
-  const { unparsedCardRefusal, withDependencyLock, withTrddLock } = await import('../lib/trdd-store.ts')
+  const { unparsedCardRefusal, duplicateIdRefusal, withDependencyLock, withTrddLock } = await import('../lib/trdd-store.ts')
+  // TRDD-G2RJZ9T5: two files with one id would both be picked by the selector below.
+  const twice = duplicateIdRefusal(designDir, target.id, 'fix')
+  if (twice) {
+    console.error(`trddgrep: ${twice}`)
+    finish(2, 'RULE')
+  }
   const unparsedFix = unparsedCardRefusal(target, 'fix')
   if (unparsedFix) {
     console.error(`trddgrep: ${unparsedFix}`)
@@ -1074,6 +1080,8 @@ const need = (id) => {
     console.log(C.r(`\nno TRDD with id '${id}' in either root\n`))
     finish(1, 'NOT-FOUND')
   }
+  // TRDD-G2RJZ9T5: two files with one id. The answer is one of them; say there is the other.
+  for (const other of cards) if (other.id === c.id && other !== c) console.error(`trddgrep: ${c.id} is in another file too: ${path.resolve(other.filePath)}`)
   return c
 }
 
@@ -2027,7 +2035,13 @@ switch (cmd) {
       finish(2, 'USAGE')
     }
     const [editId] = ev.positionals
-    const { updatedBumpEdits, isoLocal } = await import('../lib/trdd-store.ts')
+    const { updatedBumpEdits, isoLocal, duplicateIdRefusal } = await import('../lib/trdd-store.ts')
+    // TRDD-G2RJZ9T5: the guarded line replace looks the card up on its own (prrdgrep and specgrep share it), so the guard stands here.
+    const twice = duplicateIdRefusal(designDir, editId, 'edit')
+    if (twice) {
+      console.error(`trddgrep: ${twice}`)
+      finish(2, 'RULE')
+    }
     const textBefore = textOf(editId)
     const deriveEdits = ev.switches.has('--no-bump') ? undefined : updatedBumpEdits(isoLocal().iso)
     // designDir IS the TRDD corpus root (TRDD_KIND.corpusSubdir is ''), so the lock key
@@ -2290,16 +2304,39 @@ switch (cmd) {
     const [setId, field, value] = st.positionals
     const noBump = st.switches.has('--no-bump')
     // TRDD-9WAVSETD: to ask for less approval than the TRDD does takes an order of the user. It is claimed here, not proven, and logged.
+    // TRDD-3QXDD87D: the same two options lower a false mandate; there the approver is any identity, and the store refuses all but a lowering.
     const { '--approver': orderedBy, '--reason': order } = st.values
+    const mandate = field === 'mandated-by'
     if (orderedBy !== undefined || order !== undefined) {
       const wrong =
-        field !== 'min-approval-requirement' ? '--approver and --reason apply to `set` only with min-approval-requirement'
-        : orderedBy === undefined || !order?.trim() ? '--approver user and --reason <what the user said> go together'
+        field !== 'min-approval-requirement' && !mandate ? '--approver and --reason apply to `set` only with min-approval-requirement or mandated-by'
+        : orderedBy === undefined || !order?.trim() ? (mandate ? '--approver <who> and --reason <why> go together' : '--approver user and --reason <what the user said> go together')
         : /[\r\n]/.test(order) ? '--reason must be one line'
         : null
       if (wrong) {
         console.error(`trddgrep: refusing the set — ${wrong}`)
         finish(2, 'USAGE')
+      }
+      if (mandate) {
+        const { lowerMandate, isoLocal } = await import('../lib/trdd-store.ts')
+        const { resolveCliIdentity } = await import('../lib/trdd-identity.ts')
+        const { corpusProjectNames } = await import('../lib/pillar/prrd-init.ts')
+        const { readProjectId } = await import('../lib/trdd-create.ts')
+        const pid = readProjectId(designDir)
+        const who = resolveCliIdentity({ explicit: orderedBy, flag: '--approver', projectId: 'id' in pid ? pid.id : null, fallbackProjectIds: corpusProjectNames(designDir) })
+        if (!who.ok) {
+          console.error(`trddgrep: refusing the set — ${who.error}`)
+          finish(2, 'AUTHOR')
+        }
+        const lowered = await lowerMandate(designDir, setId, value, { approver: who.identity, reason: /** @type {string} */ (order), iso: isoLocal().iso })
+        if (!lowered.ok) {
+          console.error(`trddgrep: ${lowered.error}`)
+          finish(lowered.status === 404 ? 1 : 2, classOfResult(lowered))
+        }
+        console.log(C.g(`${C.b(lowered.id)}  ${field}: ${value}`))
+        console.log(C.d(`  ${path.relative(process.cwd(), lowered.filePath)}  (logged in the Approval log)`))
+        if (lowered.cleanupWarning) console.log(C.y(`  ${lowered.cleanupWarning}`))
+        process.exit(0)
       }
       if (orderedBy !== 'user') {
         console.error(`trddgrep: refusing the set — lowering min-approval-requirement takes an order of the user: --approver user, not ${JSON.stringify(orderedBy)}`)
@@ -2425,7 +2462,7 @@ switch (cmd) {
     const allowSkip = mv.switches.has('--allow-skip')
     const noStage = mv.switches.has('--no-stage')
 
-    const { findTrdd, isoLocal, promoteTrdd, refuseTrdd, advanceColumn, archiveTrdd, unparsedCardRefusal, columnChanged } =
+    const { findTrdd, isoLocal, promoteTrdd, refuseTrdd, advanceColumn, archiveTrdd, unparsedCardRefusal, columnChanged, duplicateIdRefusal } =
       await import('../lib/trdd-store.ts')
     const { VALID_COLUMNS, expectedZone } = await import('../lib/trdd-vocabulary.ts')
 
@@ -2433,6 +2470,12 @@ switch (cmd) {
     if (!card) {
       console.error(`trddgrep: no TRDD ${JSON.stringify(mvId)} under ${designDir}`)
       finish(1, 'NOT-FOUND')
+    }
+    // TRDD-G2RJZ9T5: before the gates below, which judge the header of whichever file was found first.
+    const twice = duplicateIdRefusal(designDir, card.id, 'move')
+    if (twice) {
+      console.error(`trddgrep: ${twice}`)
+      finish(2, 'RULE')
     }
     // Parse-error guard (see unparsedCardRefusal): the header-driven gates below (expectedZone, identity
     // routing) read `card.frontmatter`, which is {} for a card whose header does not parse. Refused here, before
@@ -2535,6 +2578,12 @@ switch (cmd) {
       // writes the approval record for it. It lands on `planned` by definition, so a
       // request for any other column is two transitions; asking for them separately
       // keeps the approval honest instead of burying it inside an advance.
+      // TRDD-MY723WF9: "approve it first" is wrong advice for a refused card, which is proposed again before anything else.
+      if (card.column === 'refused' && targetColumn !== 'planned') {
+        const { refusedApprovalRefusal } = await import('../lib/trdd-store.ts')
+        console.error(`trddgrep: ${refusedApprovalRefusal(card.id)}`)
+        finish(2, 'RULE')
+      }
       if (targetColumn !== 'planned') {
         console.error(`trddgrep: ${card.id} is a proposal — approve it first with \`${run} move ${card.id} planned\`, then advance it to ${targetColumn}`)
         finish(2, 'RULE')
@@ -2584,8 +2633,8 @@ switch (cmd) {
     const reason = ar.values['--reason']
     const supersededBy = ar.values['--superseded-by']
 
-    const { TRDD_ZONES, trddIdFromFilename, TRDD_KIND } = await import('../lib/pillar/kinds.ts')
-    const { listTrddFiles, isoLocal, archiveTrdd, findTrdd, unparsedCardRefusal } = await import('../lib/trdd-store.ts')
+    const { TRDD_ZONES, trddIdFromFilename } = await import('../lib/pillar/kinds.ts')
+    const { isoLocal, archiveTrdd, findTrdd, unparsedCardRefusal, duplicateIdRefusal } = await import('../lib/trdd-store.ts')
 
     // Resolve the target to an id. A path must exist, realpath inside the corpus, and
     // land in one of the three TRDD zones — never used to escape the corpus root.
@@ -2616,19 +2665,13 @@ switch (cmd) {
       id = target
     }
 
-    // Duplicate-id guard: archiving is irreversible, so never silently pick one.
-    const want = TRDD_KIND.normalizeId(id)
-    const matches = []
-    for (const zone of TRDD_ZONES) {
-      for (const file of listTrddFiles(designDir, zone)) {
-        if (trddIdFromFilename(path.basename(file)) === want) matches.push(file)
-      }
-    }
-    if (matches.length > 1) {
-      console.error(`trddgrep: more than one file carries id ${want} — refusing to archive (irreversible, never picks one): ${matches.join(', ')}`)
+    // Archiving is irreversible, so never silently pick one of two files (the store refuses too; here before the identity step).
+    const twice = duplicateIdRefusal(designDir, id, 'archive')
+    if (twice) {
+      console.error(`trddgrep: ${twice}`)
       finish(2, 'RULE')
     }
-    if (matches.length === 0) {
+    if (!findTrdd(designDir, id)) {
       console.error(`trddgrep: no TRDD ${JSON.stringify(target)} under ${designDir}`)
       finish(1, 'NOT-FOUND')
     }
@@ -2809,6 +2852,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  card is a self-approved MANDATE in tasks/, below it a proposal awaiting the approver.')}
   ${C.d('  --authority defaults to none — the only default that can never over-grant. ROLE is one of')}
   ${C.d('  none | orchestrator | chief-of-staff | manager | user | maestro (the same ladder --min-approval reads).')}
+  ${C.d('  main-agent@X holds no title and takes none only; orchestrator, chief-of-staff and manager need an author of the form name#id.')}
   ${C.d('  With no PRRD project-id, `main-agent@X` must name the project folder (normalized).')}
   ${C.d('  --author is optional: without it the card records main-agent@<PRRD project-id>, or main-agent@<project folder name> when the PRRD has none.')}
   ${C.d('  Without --author, new is refused (exit 2, nothing written) only when neither gives a usable name. `env` prints which one applies.')}
@@ -2820,6 +2864,8 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  happen. Refuses `column` — that is half a transition; use move.')}
   ${C.d('  Filling and raising min-approval-requirement is free. Lowering it takes an order of the user:')}
   ${C.d('  --approver user --reason "<what the user said>". That is a claim the tool cannot check; it goes into the Approval log.')}
+  ${C.d('  A false mandated-by is lowered, never raised, with: set <id> mandated-by <lower title> --approver <who> --reason <why>.')}
+  ${C.d('  It writes that field and one Approval log line, also on an archived card. Who and why are claims the tool cannot check.')}
   ${C.d("  In a git repo, a tracked card's title change renames the file with git mv, which")}
   ${C.d('  stages the rename; commit it by naming both paths, or unstage it with git restore')}
   ${C.d('  --staged. An untracked card is renamed without staging.')}

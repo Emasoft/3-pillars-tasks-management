@@ -119,3 +119,92 @@ test('it is lowered on a claimed order of the user with a reason, and the Approv
   assert.equal(floor(), 'none')
   assert.match(read().split('\n').filter(Boolean).at(-1), /^- \S+ — min-approval-requirement changed from user to none by user\. the user: "no approval needed"/)
 })
+
+// TRDD-3QXDD87D (issue 77): mandated-by says who pre-approved a TRDD. A main agent holds no title and could claim one at `new`, and no verb
+// could take the false claim back.
+const MANDATE = (by, floor = 'manager') => [`${FIELD}: ${floor}`, 'mandate: true', `mandated-by: ${by}`, 'approved: true',
+  'approval-judge: main-agent@proj', 'approval-datetime: 2026-12-25T12:00:00+0100']
+const made = () => fs.readdirSync(path.join(DD, 'tasks')).filter((n) => n.endsWith('.md') && !n.includes(ID))
+const create = (...extra) => ['new', '--title', 'mandate probe', '--task-type', 'bugfix', ...extra]
+const fresh = () => {
+  fs.rmSync(DD, { recursive: true, force: true })
+  fs.mkdirSync(path.join(DD, 'tasks'), { recursive: true })
+}
+
+test('new refuses every title to a main agent and writes nothing', () => {
+  fresh()
+  for (const title of ['orchestrator', 'chief-of-staff', 'manager']) {
+    for (const extra of [[], ['--author', 'main-agent@proj']]) {
+      const r = cli(...create(...extra, '--authority', title, '--min-approval', title))
+      assert.equal(r.code, 2, r.all)
+      assert.match(r.all, /holds no title/)
+      assert.match(r.all, /Leave --authority out/)
+      assert.ok(r.all.endsWith('error-class: AUTHOR\n'), r.all)
+      assert.deepEqual(made(), [])
+    }
+  }
+})
+
+test('new still takes none from a main agent, and a title from an author of the form name#id', () => {
+  fresh()
+  passes(...create('--authority', 'none', '--min-approval', 'manager'))
+  assert.equal(fs.readdirSync(path.join(DD, 'proposals')).length, 1)
+  passes(...create('--author', 'bob#123e4567-e89b-12d3-a456-426614174000', '--authority', 'manager', '--min-approval', 'manager'))
+  assert.match(fs.readFileSync(path.join(DD, 'tasks', made()[0]), 'utf8'), /^mandated-by: manager$/m)
+})
+
+const LOWER = ['--approver', 'main-agent@proj', '--reason', 'no manager issued it']
+
+test('set lowers a false mandate, logs who and why, and touches nothing else', () => {
+  card(...MANDATE('manager'))
+  const was = read().split('\n')
+  const r = cli('set', ID, 'mandated-by', 'none', ...LOWER)
+  assert.equal(r.code, 0, r.all)
+  const now = read().split('\n')
+  const added = now.filter((l) => !was.includes(l))
+  assert.equal(added.length, 2, added.join('\n'))
+  assert.equal(added[0], 'mandated-by: none')
+  assert.match(added[1], /^- \S+ — mandated-by lowered from manager to none by main-agent@proj\. no manager issued it\./)
+  assert.match(added[1], /below min-approval-requirement: manager/)
+  assert.deepEqual(was.filter((l) => !now.includes(l)), ['mandated-by: manager'])
+  assert.equal(now.length, was.length + 1)
+  // Below its floor the card is reported, so the gap does not go unseen.
+  assert.match(cli('lint', ID).all, /MANDATE-FORGED/)
+})
+
+test('a lowering that reaches the floor says nothing about the floor', () => {
+  card(...MANDATE('manager', 'none'))
+  passes('set', ID, 'mandated-by', 'orchestrator', ...LOWER)
+  assert.doesNotMatch(read(), /below min-approval/)
+  assert.match(read(), /^mandated-by: orchestrator$/m)
+})
+
+test('set lowers a false mandate on an archived TRDD too, and lint reports it there', () => {
+  // An earlier test left its card in tasks/: two files with one id would not be written.
+  fs.rmSync(FILE, { force: true })
+  fs.mkdirSync(path.join(DD, 'archived'), { recursive: true })
+  FILE = path.join(DD, 'archived', path.basename(FILE))
+  try {
+    card(...MANDATE('chief-of-staff', 'chief-of-staff'))
+    passes('set', ID, 'mandated-by', 'none', ...LOWER)
+    assert.match(read(), /^mandated-by: none$/m)
+    assert.match(read(), /mandated-by lowered from chief-of-staff to none/)
+    assert.match(cli('lint', ID).all, /MANDATE-FORGED/)
+  } finally {
+    fs.rmSync(FILE, { force: true })
+  }
+})
+
+test('set never raises a mandate, never moves it sideways, and takes no word without a title', () => {
+  card(...MANDATE('manager'))
+  for (const value of ['user', 'maestro', 'manager']) refused(['set', ID, 'mandated-by', value, ...LOWER], 'RULE', /not lower/)
+  for (const value of ['boss', '', 'constructor']) refused(['set', ID, 'mandated-by', value, ...LOWER], 'USAGE', /none, orchestrator/)
+  refused(['set', ID, 'mandated-by', 'none'], 'RULE', /--approver <who> --reason <why>/)
+  refused(['set', ID, 'mandated-by', 'none', '--approver', 'main-agent@proj'], 'USAGE', /go together/)
+  refused(['set', ID, 'mandated-by', 'none', '--reason', 'x'], 'USAGE', /go together/)
+  refused(['set', ID, 'mandated-by', 'none', '--approver', 'main-agent@proj', '--reason', '  '], 'USAGE', /go together/)
+  refused(['set', ID, 'mandated-by', 'none', '--approver', 'main-agent@proj', '--reason', 'two\nlines'], 'USAGE', /one line/)
+  refused(['set', ID, 'mandated-by', 'none', '--approver', 'somebody', '--reason', 'x'], 'AUTHOR', /not an identity/)
+  card(`${FIELD}: none`)
+  refused(['set', ID, 'mandated-by', 'none', ...LOWER], 'RULE', /no mandated-by/)
+})

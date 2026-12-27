@@ -207,6 +207,11 @@ export function createTrdd(designDir: string, opts: CreateTrddOpts): CreateTrddR
   if (author !== 'user' && (opts.authorAuthority === 'user' || opts.authorAuthority === 'maestro')) {
     throw classedError('AUTHOR', 'human mandate authority is incompatible with an agent author')
   }
+  // TRDD-3QXDD87D (issue 77): a main agent holds no title. A title belongs to an author of the form name#id. Written into `mandated-by`, a
+  // title the author does not hold pre-approves the card past its floor, so it is refused here, before anything is written.
+  if (parseTrddIdentity(author)?.kind === 'main-agent' && opts.authorAuthority !== 'none') {
+    throw classedError('AUTHOR', `--authority ${opts.authorAuthority} is refused: ${author} is a main agent and holds no title, so it cannot issue a mandate as ${opts.authorAuthority}. Leave --authority out. With --min-approval above none the TRDD then becomes a proposal that waits for approval`)
+  }
   const authorRank = AUTHORITY_RANK[opts.authorAuthority]
 
   // THE MANDATE RULE (aimaestro-trdd-approval Part B): authority(author) >= floor ⇒ a

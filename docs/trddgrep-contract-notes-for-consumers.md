@@ -58,7 +58,7 @@ State of 2026-12-07. Written by the main agent of the 3-pillars-tasks-management
 
 - The guarantor contract is a draft, `design/specs/3p-guarantor-contract-v1.md`. Nothing may be built on it before the owner approves it, and seven questions are open for the owner (its section 11). So no guarantor server counts as registered today, and the exception for entitled agents cannot apply yet. (F)
 - Until then, read the order strictly: a session that manages several projects asks the main agent of each project to write that project's cards, and writes only its own. (Reading of the main agent of this project.)
-- `--author`, `--assignee`, `--approver` and `--authority` are text that the caller types. The help names one check: `main-agent@X` must match the project. They prove no identity. Outside a harness use `main-agent@<own project id>` and leave `--authority` at its default, `none`. (F)
+- `--author`, `--assignee`, `--approver` and `--authority` are text that the caller types. The help names one check: `main-agent@X` must match the project. They prove no identity. Outside a harness use `main-agent@<own project id>` and leave `--authority` at its default, `none`: `new` refuses any other value from a `main-agent@` author, which holds no title. A false `mandated-by` is lowered with `set <id> mandated-by <lower title> --approver <who> --reason <why>`. (F)
 
 ## Many projects
 

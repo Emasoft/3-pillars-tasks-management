@@ -266,3 +266,43 @@ test('TRDD-JEMBX02E: an open code fence above the log does not make a second log
   ok('move', A, 'plan', '--reason', 'two')
   assert.equal(read(A).split('## Approval log').length, 2)
 })
+
+/** A second file that carries the id of `id`, in `zone`. Returns both file names. */
+function twin(id, zone = 'tasks') {
+  const second = `TRDD-20261221_120000+0100-${id}-q.md`
+  fs.copyFileSync(fileOf(id), path.join(DD, zone, second))
+  return [`TRDD-20261220_120000+0100-${id}-p.md`, second]
+}
+
+test('TRDD-G2RJZ9T5: no verb writes one of two files that carry the same id, and each refusal names both', () => {
+  for (const zone of ['tasks', 'proposals', 'archived']) {
+    card(A, { extra: ['mandate: true', 'mandated-by: user'], body: ['- x', '- [ ] open'] })
+    const names = twin(A, zone)
+    const calls = [
+      ['set', A, 'priority', '3'], ['set', A, 'mandated-by', 'none', '--approver', 'user', '--reason', 'r'], ['append', A, 'Notes', '- y'],
+      editArgs(A, 'repo: a', 'repo: b'), ['check-box', A, '1'], ['check-box', A, '1', '--uncheck'], ['move', A, 'verify_assumptions'],
+      ['move', A, 'cancelled'], ['archive', A], ['fix', A], ['fix', '--path', path.join(DD, 'tasks', names[0])],
+      ['new', '--title', 'child', '--task-type', 'feature', '--author', 'user', '--parent', A, '--derived', 'eht'],
+    ]
+    for (const args of calls) {
+      refused(new RegExp(`more than one file carries id ${A}`), ...args)
+      const { out } = cli(...args)
+      for (const name of names) assert.ok(out.includes(name), `${zone} ${JSON.stringify(args)} does not name ${name}: ${out}`)
+    }
+    const lint = cli('lint', A).out
+    assert.match(lint, /ID-DUPLICATE/)
+    for (const name of names) assert.ok(lint.includes(name), `${zone}: lint does not name ${name}: ${lint}`)
+    // Reading goes on and says that there are two. Which file answers is not said, so either name may be the other one.
+    for (const verb of ['show', 'why', 'unblocks', 'cat']) assert.match(ok(verb, A), new RegExp(`${A} is in another file too: \\S+-${A}-[pq]\\.md`), verb)
+    fs.rmSync(path.join(DD, zone, names[1]))
+  }
+})
+
+test('TRDD-G2RJZ9T5: a dependent that has two files is named and not updated, and the move succeeds', () => {
+  card(A, { column: 'ai_review' })
+  card(B, { column: 'blocked', extra: ['pre-block-column: dev', `depends-on: [TRDD-${A}]`, `blocked-by: [TRDD-${A}]`] })
+  const names = twin(B)
+  const out = ok('move', A, 'complete', '--approver', 'user')
+  assert.match(out, new RegExp(`${B}[^\n]*not updated`))
+  for (const name of names) assert.match(fs.readFileSync(path.join(DD, 'tasks', name), 'utf8'), /^column: blocked$/m)
+})

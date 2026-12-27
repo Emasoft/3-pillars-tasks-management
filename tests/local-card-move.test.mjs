@@ -87,7 +87,66 @@ test('a move never overwrites a card already at the destination: refused, source
   const src = fs.readFileSync(path.join(PROJ, 'design', 'tasks', name), 'utf8')
   const r = cli(['move', id, 'cancelled', '--approver', 'user', '--reason', 'probe'])
   assert.notEqual(r.status, 0, out(r))
-  assert.match(out(r), /already exists — refusing to overwrite/)
+  // TRDD-G2RJZ9T5: the file at the destination has the same id, so the duplicate guard answers before the destination check.
+  assert.match(out(r), /more than one file carries id/)
   assert.equal(fs.readFileSync(dest, 'utf8'), 'OTHER CARD\n', 'the card at the destination was overwritten')
   assert.equal(fs.readFileSync(path.join(PROJ, 'design', 'tasks', name), 'utf8'), src, 'the refused move changed the source card')
+})
+
+// TRDD-6LLCO347: approving staged the rename without the changed fields, and a held index lock left a plain rename with nothing staged.
+/** A proposal that waits for the user, committed unless `tracked` is false. */
+function proposal(tracked = true) {
+  const r = cli(['new', '--title', 'move probe', '--task-type', 'docs', '--author', 'user', '--min-approval', 'user'])
+  assert.equal(r.status, 0, out(r))
+  const [name] = files('proposals')
+  if (tracked) {
+    git('add', 'design')
+    assert.equal(git('commit', '-q', '-m', 'card').status, 0)
+  }
+  return { name, id: idOf(name) }
+}
+const on = (zone, name) => path.join(PROJ, 'design', zone, name)
+
+test('approving a tracked proposal stages the file as it stands on disk', () => {
+  const { name, id } = proposal()
+  const r = cli(['move', id, 'planned', '--approver', 'user'])
+  assert.equal(r.status, 0, out(r))
+  assert.match(r.stdout, /the rename is STAGED/)
+  assert.equal(git('show', `:design/tasks/${name}`).stdout, fs.readFileSync(on('tasks', name), 'utf8'))
+  assert.match(git('show', `:design/tasks/${name}`).stdout, /^approved: true$/m)
+  assert.equal(git('diff', '--quiet').status, 0, 'nothing is left unstaged')
+})
+
+test('a held index lock refuses the move, names git, and leaves card and index as they were', () => {
+  const { name, id } = proposal()
+  const was = fs.readFileSync(on('proposals', name), 'utf8')
+  const lock = path.join(PROJ, '.git', 'index.lock')
+  for (const args of [['move', id, 'planned', '--approver', 'user'], ['archive', id, '--approver', 'user', '--as', 'cancelled']]) {
+    fs.writeFileSync(lock, '')
+    const r = cli(args)
+    fs.rmSync(lock)
+    assert.equal(r.status, 2, out(r))
+    assert.match(out(r), /git could not move/)
+    assert.match(out(r), /index\.lock/)
+    assert.equal(fs.readFileSync(on('proposals', name), 'utf8'), was)
+    assert.deepEqual([files('tasks'), files('archived')], [[], []])
+    assert.equal(git('status', '--porcelain').stdout, '', 'the index or the tree changed')
+  }
+})
+
+test('an untracked card in a repository still moves, and git is not made to track it', () => {
+  const { name, id } = proposal(false)
+  const r = cli(['move', id, 'planned', '--approver', 'user'])
+  assert.equal(r.status, 0, out(r))
+  assert.doesNotMatch(r.stdout, /STAGED/)
+  assert.deepEqual([files('proposals'), files('tasks')], [[], [name]])
+  assert.equal(git('ls-files', 'design').stdout, '')
+})
+
+test('a card in a folder that is no repository still moves', () => {
+  fs.rmSync(path.join(PROJ, '.git'), { recursive: true, force: true })
+  const { name, id } = proposal(false)
+  const r = cli(['move', id, 'planned', '--approver', 'user'])
+  assert.equal(r.status, 0, out(r))
+  assert.deepEqual([files('proposals'), files('tasks')], [[], [name]])
 })

@@ -4,7 +4,7 @@ title: a move stages the rename without the changed fields, or stages nothing, a
 column: backburner
 status: tasked
 created: 2026-12-27T00:22:01+0100
-updated: 2026-12-27T00:22:01+0100
+updated: 2026-12-27T04:03:51+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -33,6 +33,10 @@ Found by the review for TRDD-4RA6VW47 on 2026-12-27 and tried again by the main 
 - [ ] after an approval of a tracked proposal the staged file is the file on disk, held by a test
 - [ ] a held index lock refuses the move, names git, and leaves card and index as they were, held by a test
 - [ ] an untracked card and a folder without a repository still move, held by tests
+
+## Notes
+
+2026-12-27, two points that the builder left open, decided by the main agent. First: when git has moved the file and the staging of its changed fields fails, the verb says so in one line with the command that stages it, and exits 0, since the move is done. Second: set title asks git in the same way as a move, so a plain rename is only for an untracked file or without a repository, and any other failure is refused before the file is touched.
 
 ## Approval log
 
