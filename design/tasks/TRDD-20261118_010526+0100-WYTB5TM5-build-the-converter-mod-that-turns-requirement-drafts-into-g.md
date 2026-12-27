@@ -4,7 +4,7 @@ title: Build the converter mod that turns requirement drafts into golden PRRD ru
 column: dev
 status: tasked
 created: 2026-11-18T01:05:26+0100
-updated: 2026-12-27T13:06:56+0100
+updated: 2026-12-27T14:05:00+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -154,3 +154,4 @@ The USER's orders for this process are quoted whole in TRDD-N1WOZXB3 (the sixth 
 
 2026-12-27: llm-ext 14.7.18 takes no free profile for classify (llm-externalizer-plugin issue 36). Decided by the main agent: the check runs on local-decision, a remote profile only when the person names it, and a check without an answer stops the draft before anything is written. The check has not been seen live.
 2026-12-27: increments 2 to 6 are built and wired, not committed (report: reports_dev/mods-expert-developer-agent). The main agent read the code whole and found two defects: a draft can be converted twice at once in one session, and a project without a PRRD uses up the attempts. They are being fixed. Not built: a pane where a person settles a doubt, and the order of the conversation as context. The check has never run against a real classifier.
+2026-12-27, who can start the converter. By the types and one line of code of each plugin (ai-maestro-janitor 3.13.5, mods-expert-developer-plugin 1.0.1), the tools that run a slash command for an agent carry the origin plugin, not that of a person; no such run was watched. So on, off and profile are refused there, but a conversion by draft id was taken from any origin: it is taken from a person alone now. A command given to claude -p counts as typed by a person (seen in the live trial), so a subagent could start one that way; the write guard, which stops nested sessions that name cards, learns the names of the converter. Left open: two sessions at the same instant can both convert one draft.
