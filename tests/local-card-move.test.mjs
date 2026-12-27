@@ -227,14 +227,15 @@ test('a followed card moves, is renamed and is archived through a linked design 
   staged(PROJ, 'archived')
 })
 
-test('a followed card moves into a zone that is a link: into the same repository with git, into another one as a plain rename', () => {
-  for (const inside of [true, false]) {
+test('a followed card moves into a zone that is a link: into the same repository with git, into another one or into none as a plain rename', () => {
+  for (const where of ['inside', 'elsewhere', 'nowhere']) {
+    const inside = where === 'inside'
     const { name, id } = proposal()
-    const target = inside ? path.join(PROJ, 'shared', 'tasks') : path.join(T, 'elsewhere', 'tasks')
+    const target = inside ? path.join(PROJ, 'shared', 'tasks') : path.join(T, where, 'tasks')
     fs.mkdirSync(target, { recursive: true })
-    if (!inside) assert.equal(spawnSync('git', ['-C', path.join(T, 'elsewhere'), 'init', '-q']).status, 0)
+    if (where === 'elsewhere') assert.equal(spawnSync('git', ['-C', path.join(T, where), 'init', '-q']).status, 0)
     const zone = path.join(PROJ, 'design', 'tasks')
-    if (fs.existsSync(zone)) fs.renameSync(zone, path.join(T, `was-${inside}`))
+    if (fs.existsSync(zone)) fs.renameSync(zone, path.join(T, `was-${where}`))
     fs.symlinkSync(target, zone)
     from(PROJ, 'move', id, 'planned', '--approver', 'user')
     assert.ok(fs.existsSync(path.join(target, name)))

@@ -835,8 +835,16 @@ function gitPlace(filePath: string): { dir: string; name: string; full: string }
   return { dir, name, full: path.join(dir, name) }
 }
 
-/** The top of the work tree that holds this folder. */
-const gitTop = (dir: string): string => fs.realpathSync(execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: dir, encoding: 'utf-8', stdio: 'pipe' }).trim())
+/** The top of the work tree that holds this folder; null when no repository does. Every other answer of git is thrown. */
+function gitTop(dir: string): string | null {
+  try {
+    const top = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: dir, encoding: 'utf-8', stdio: 'pipe', env: { ...process.env, LC_ALL: 'C' } })
+    return fs.realpathSync(top.replace(/\r?\n$/, ''))
+  } catch (err) {
+    if (/not a git repository/.test(String((err as { stderr?: string }).stderr ?? ''))) return null
+    throw err
+  }
+}
 
 /**
  * Does git follow this file? false for an untracked or ignored file and for a folder that is no repository. Every other answer of git is
@@ -899,7 +907,8 @@ function moveZone(
     throw new Error(`the destination ${path.basename(toPath)} already exists — refusing to overwrite it`)
   }
   try {
-    // A zone that is a link into another repository cannot be reached by a `git mv`: that move is a plain rename, as for an untracked file.
+    // A zone that is a link into another repository, or into none, cannot be reached by a `git mv`: that move is a plain rename, as for an
+    // untracked file.
     if (gitTracks(from.filePath) && gitTop(gitPlace(from.filePath).dir) === gitTop(gitPlace(toPath).dir)) {
       gitMove(from.filePath, toPath)
       return { toPath, tracked: true }
@@ -2673,6 +2682,7 @@ function setTrddFieldOnly(designDir: string, id: string, field: string, value: s
         // path, leaving a staged edit the undo never reverses.
         const { dir } = gitPlace(renamedTo)
         const top = gitTop(dir)
+        if (top === null) throw new Error(`${dir} is in no git repository any more`)
         const announced = {
           from: path.relative(top, path.join(dir, path.basename(trdd.filePath))),
           to: path.relative(top, path.join(dir, path.basename(renamedTo))),

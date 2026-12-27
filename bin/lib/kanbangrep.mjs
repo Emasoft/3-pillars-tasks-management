@@ -8381,6 +8381,15 @@ function gitPlace(filePath) {
   const name = path14.basename(filePath);
   return { dir, name, full: path14.join(dir, name) };
 }
+function gitTop(dir) {
+  try {
+    const top = execFileSync3("git", ["rev-parse", "--show-toplevel"], { cwd: dir, encoding: "utf-8", stdio: "pipe", env: { ...process.env, LC_ALL: "C" } });
+    return fs11.realpathSync(top.replace(/\r?\n$/, ""));
+  } catch (err) {
+    if (/not a git repository/.test(String(err.stderr ?? ""))) return null;
+    throw err;
+  }
+}
 function gitTracks2(filePath) {
   try {
     execFileSync3("git", ["ls-files", "--error-unmatch", "--", path14.basename(filePath)], { cwd: gitPlace(filePath).dir, stdio: "pipe", env: { ...process.env, LC_ALL: "C" } });
@@ -9318,6 +9327,7 @@ ${field}: ${value}
       if (renamedTo && renameTracked) {
         const { dir } = gitPlace(renamedTo);
         const top = gitTop(dir);
+        if (top === null) throw new Error(`${dir} is in no git repository any more`);
         const announced = {
           from: path14.relative(top, path14.join(dir, path14.basename(trdd.filePath))),
           to: path14.relative(top, path14.join(dir, path14.basename(renamedTo)))
@@ -9520,7 +9530,7 @@ function archiveTrddOnly(designDir, id, opts) {
     return { ok: true, id: trdd.id, from: trdd.zone, to: "archived", column: finalColumn, filePath: newPath, tracked, ...unstaged ? { cleanupWarning: unstagedWarning(newPath) } : {} };
   });
 }
-var idFromFilename, STATE_HEADING_SOURCE, gitTop, LEGACY_TIER_LABEL, PENDING_COLUMNS, textsOf, dependencyCard, HOME_PATH, NOT_A_PERSON, namesAccount, REQUIRED_FIELDS, LINK_LISTS, supersededWay;
+var idFromFilename, STATE_HEADING_SOURCE, LEGACY_TIER_LABEL, PENDING_COLUMNS, textsOf, dependencyCard, HOME_PATH, NOT_A_PERSON, namesAccount, REQUIRED_FIELDS, LINK_LISTS, supersededWay;
 var init_trdd_store = __esm({
   "src/lib/trdd-store.ts"() {
     init_kinds();
@@ -9543,7 +9553,6 @@ var init_trdd_store = __esm({
     init_trdd_vocabulary();
     idFromFilename = trddIdFromFilename;
     STATE_HEADING_SOURCE = String.raw`^##[ \t]*⏵?[ \t]*STATE(?![\w-])(?![ \t]+\w)`;
-    gitTop = (dir) => fs11.realpathSync(execFileSync3("git", ["rev-parse", "--show-toplevel"], { cwd: dir, encoding: "utf-8", stdio: "pipe" }).trim());
     LEGACY_TIER_LABEL = { "0": "none", "1": "chief-of-staff", "2": "manager", "3": "user" };
     PENDING_COLUMNS = /* @__PURE__ */ new Set(["proposal", "superseded", "cancelled"]);
     textsOf = (deps) => deps.map((d) => d.text).join(", ");
