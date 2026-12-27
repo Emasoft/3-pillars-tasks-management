@@ -72,8 +72,26 @@ function onDisk(target) {
     }
   }
 }
+function identity(folder) {
+  try {
+    const { dev, ino } = fs2.statSync(folder, { bigint: true });
+    return `${dev}:${ino}`;
+  } catch {
+    return void 0;
+  }
+}
+function belowSame(base, target) {
+  const wanted = identity(base);
+  if (wanted === void 0) return null;
+  for (const spelled of [path2.resolve(target), onDisk(target)]) {
+    for (let at = spelled; path2.dirname(at) !== at; at = path2.dirname(at)) if (identity(path2.dirname(at)) === wanted) return path2.basename(at);
+  }
+  return null;
+}
 function groupOf(target, home = os.homedir()) {
   for (const groups of [home, ...accountHome()].map((dir) => path2.join(dir, ...FOLDER))) {
+    const inside = belowSame(groups, target);
+    if (inside !== null) return inside;
     for (const [base, at] of [[path2.resolve(groups), path2.resolve(target)], [onDisk(groups), onDisk(target)]]) {
       if (at.toLowerCase().startsWith(base.toLowerCase() + path2.sep)) return at.split(path2.sep)[base.split(path2.sep).length];
     }
@@ -351,7 +369,7 @@ var require_section_matter = __commonJS({
         options = { parse: options };
       }
       var file = toObject(input);
-      var defaults = { section_delimiter: "---", parse: identity };
+      var defaults = { section_delimiter: "---", parse: identity2 };
       var opts = extend({}, defaults, options);
       var delim = opts.section_delimiter;
       var lines = file.content.split(/\r?\n/);
@@ -435,7 +453,7 @@ var require_section_matter = __commonJS({
     function createSection() {
       return { key: "", data: "", content: "" };
     }
-    function identity(val) {
+    function identity2(val) {
       return val;
     }
     function isBuffer(val) {

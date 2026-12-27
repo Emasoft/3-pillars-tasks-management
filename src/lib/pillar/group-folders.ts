@@ -38,12 +38,34 @@ function onDisk(target: string): string {
   }
 }
 
+/** Device and file number, which tell one folder from another whatever path leads to it; undefined for one that is not there. */
+function identity(folder: string): string | undefined {
+  try {
+    const { dev, ino } = fs.statSync(folder, { bigint: true })
+    return `${dev}:${ino}`
+  } catch {
+    return undefined
+  }
+}
+
+/** The name right below the folder `base` on the way to `target`, or null. macOS shows each file below /System/Volumes/Data too, and no real path undoes that. */
+function belowSame(base: string, target: string): string | null {
+  const wanted = identity(base)
+  if (wanted === undefined) return null
+  for (const spelled of [path.resolve(target), onDisk(target)]) {
+    for (let at = spelled; path.dirname(at) !== at; at = path.dirname(at)) if (identity(path.dirname(at)) === wanted) return path.basename(at)
+  }
+  return null
+}
+
 /**
  * The group in whose folder this path lies, or null. A link to it is seen through, and so is a folder that is not there yet. Letter case is
  * ignored, because macOS and Windows open a folder by any; where it counts, only a folder that nearly has this name is refused with it.
  */
 export function groupOf(target: string, home: string = os.homedir()): string | null {
   for (const groups of [home, ...accountHome()].map((dir) => path.join(dir, ...FOLDER))) {
+    const inside = belowSame(groups, target)
+    if (inside !== null) return inside
     for (const [base, at] of [[path.resolve(groups), path.resolve(target)], [onDisk(groups), onDisk(target)]]) {
       if (at.toLowerCase().startsWith(base.toLowerCase() + path.sep)) return at.split(path.sep)[base.split(path.sep).length]
     }

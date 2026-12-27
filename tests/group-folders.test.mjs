@@ -75,6 +75,18 @@ test('no link, no variable and no old entry of the registry leads around it', ()
     assert.match(run('prrdgrep', ['--design-dir', dir, 'init']).all, /belongs to the group "later"/, dir)
     assert.equal(fs.existsSync(path.dirname(dir)), false)
   }
+  // macOS shows each file by further paths that no real path undoes, so the folder itself is compared and not its name.
+  const further = process.platform === 'darwin' ? ['/System/Volumes/Data', '/.nofollow'] : ['/proc/self/root']
+  let tried = 0
+  for (const root of further) {
+    for (const group of ['clawd', 'later']) {
+      const dir = path.join(root, HOME, '.claude', 'cross-projects-coordination', group, 'design')
+      if (!fs.existsSync(path.dirname(path.dirname(dir)))) continue
+      tried++
+      assert.match(run('trddgrep', ['--design-dir', dir]).all, new RegExp(`belongs to the group "${group}"`), dir)
+    }
+  }
+  if (process.platform === 'darwin') assert.ok(tried > 0, 'no further path of this Mac was tried')
   // Who sets a variable is the caller, so no variable opens it.
   for (const env of [{ AID_AUTH: 'x', AIM_AGENT_ID: 'x', AIM_AGENT_NAME: 'x' }, { PILLARS_USER_DESIGN_DIR: GROUP }]) assert.equal(run('trddgrep', ['--design-dir', GROUP], { env }).code, 2)
   assert.match(run('prrdgrep', ['init', '--scope', 'user'], { env: { PILLARS_USER_DESIGN_DIR: GROUP } }).all, /belongs to the group "clawd"/)
