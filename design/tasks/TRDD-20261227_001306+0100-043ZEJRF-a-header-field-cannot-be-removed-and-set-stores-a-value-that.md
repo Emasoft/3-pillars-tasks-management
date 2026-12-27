@@ -4,7 +4,7 @@ title: a header field cannot be removed and set stores a value that looks like a
 column: testing
 status: tasked
 created: 2026-12-27T00:13:06+0100
-updated: 2026-12-27T13:19:22+0100
+updated: 2026-12-27T13:32:36+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -35,6 +35,10 @@ Issue 76 of the repository (from the janitor project, 0.5.0). set <id> review-af
 - [x] a value that looks like an option is refused, and passes behind the marker, held by a test
 - [x] the refusal of superseded-by names cancelled with a reason, held by a test
 - [ ] issue 76 is answered after the release
+
+## Notes
+
+2026-12-27, correction of the last line of the Approval log: this TRDD was built in 313b3f1d alone; d9704ac1 belongs to TRDD-3QXDD87D. What passed on the release candidate built from 99da066c: all 129 Node test files, the lint and the type check. Owed: the tests of the mods and the Python tests, which failed on a full disk.
 
 ## Approval log
 
