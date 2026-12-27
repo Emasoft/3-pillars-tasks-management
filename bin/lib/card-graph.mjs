@@ -53,10 +53,19 @@ var init_corpus_identity = __esm({
 // src/lib/pillar/group-folders.ts
 import os from "os";
 import path2 from "path";
+function accountHome() {
+  try {
+    return [os.userInfo().homedir];
+  } catch {
+    return [];
+  }
+}
 function groupOf(target, home = os.homedir()) {
-  for (const [base, at] of [[path2.join(home, ...FOLDER), path2.resolve(target)], [corpusIdentity(path2.join(home, ...FOLDER)), corpusIdentity(target)]]) {
-    const [group] = path2.relative(base, at).split(path2.sep);
-    if (group !== "" && group !== ".." && !path2.isAbsolute(path2.relative(base, at))) return group;
+  for (const groups of [home, ...accountHome()].map((dir) => path2.join(dir, ...FOLDER))) {
+    for (const [base, at] of [[groups, path2.resolve(target)], [corpusIdentity(groups), corpusIdentity(target)]]) {
+      const [group] = path2.relative(base, at).split(path2.sep);
+      if (group !== "" && group !== ".." && !path2.isAbsolute(path2.relative(base, at))) return group;
+    }
   }
   return null;
 }

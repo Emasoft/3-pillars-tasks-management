@@ -79,6 +79,18 @@ test('no link, no variable and no old entry of the registry leads around it', ()
   assert.doesNotMatch(all, new RegExp(`${ID}|secret`))
 })
 
+// Who sets HOME is the caller too. The folder named here does not exist: refused or not, nothing of the real home is read or written.
+test('another HOME does not open the folder of a group in the home folder of the account', () => {
+  const real = path.join(os.userInfo().homedir, '.claude', 'cross-projects-coordination', `no-such-group-${process.pid}`, 'design')
+  assert.equal(fs.existsSync(path.dirname(real)), false)
+  for (const [tool, args] of [['trddgrep', []], ['trddgrep', ['new', '--title', 'x', '--task-type', 'docs', '--author', 'user']], ['prrdgrep', []], ['prrdgrep', ['init']], ['specgrep', []], ['kanbangrep', []]]) {
+    const { code, all } = run(tool, ['--design-dir', real, ...args])
+    assert.equal(code, 2, `${tool} ${args.join(' ')}: ${all}`)
+    assert.match(all, /belongs to the group "no-such-group-/, `${tool} ${args.join(' ')}`)
+  }
+  assert.equal(fs.existsSync(path.dirname(real)), false)
+})
+
 test('env says why, and a folder that only looks like one of a group is not refused', () => {
   const { code, all } = run('trddgrep', ['--design-dir', GROUP, 'env'])
   assert.equal(code, 0)

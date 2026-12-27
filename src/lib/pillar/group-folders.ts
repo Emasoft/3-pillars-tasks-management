@@ -16,11 +16,22 @@ import { corpusIdentity } from '../corpus-identity'
 
 const FOLDER = ['.claude', 'cross-projects-coordination']
 
+/** The home folder in the account database. `os.homedir()` answers with the variable HOME, which the caller sets. */
+function accountHome(): string[] {
+  try {
+    return [os.userInfo().homedir]
+  } catch {
+    return [] // an account without an entry, as in some containers: then HOME is all there is
+  }
+}
+
 /** The group in whose folder this path lies, or null. A link to it is seen through, and so is a folder that is not there yet. */
 export function groupOf(target: string, home: string = os.homedir()): string | null {
-  for (const [base, at] of [[path.join(home, ...FOLDER), path.resolve(target)], [corpusIdentity(path.join(home, ...FOLDER)), corpusIdentity(target)]]) {
-    const [group] = path.relative(base, at).split(path.sep)
-    if (group !== '' && group !== '..' && !path.isAbsolute(path.relative(base, at))) return group
+  for (const groups of [home, ...accountHome()].map((dir) => path.join(dir, ...FOLDER))) {
+    for (const [base, at] of [[groups, path.resolve(target)], [corpusIdentity(groups), corpusIdentity(target)]]) {
+      const [group] = path.relative(base, at).split(path.sep)
+      if (group !== '' && group !== '..' && !path.isAbsolute(path.relative(base, at))) return group
+    }
   }
   return null
 }

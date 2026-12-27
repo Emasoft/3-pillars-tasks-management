@@ -4,7 +4,7 @@ title: questions that wait for the USER, in one list
 column: backburner
 status: tasked
 created: 2026-12-27T05:40:12+0100
-updated: 2026-12-27T20:48:43+0100
+updated: 2026-12-27T21:00:14+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -48,7 +48,7 @@ The questions of the main agent that only the USER can answer, in one place, so 
 - [ ] which classifier the converter of drafts may use (TRDD-WYTB5TM5): the free one, local-decision, needs the mlx-decision server, which does not run on this Mac; or-jev costs about 0.00005 dollars a check. Until the USER says so only the free one is used, and the converter stays off
 - [ ] whether one check of a draft against a rule is enough (TRDD-WYTB5TM5, U3): rule-check of llm-ext takes no single question per request, and two separate requests for each comparison work only up to 8 rules
 - [ ] whether the converter may write golden rules with --user when nobody typed anything (TRDD-WYTB5TM5, U2): with its switch on, each draft that the USER saved becomes golden rules by itself, and the main agent may turn that switch on too
-- [ ] guarantor contract (TRDD-BKF4CA49, GitHub issue 21), ruled by the main agent on 2026-12-27 and open to change: a tool never names or counts a group the caller is not in, not even in a refusal ("invisible" read as "not to be found out"); and a proposal may be put into archived/ without an approval, as long as a check reports it
+- [ ] guarantor contract (TRDD-BKF4CA49, GitHub issue 21), ruled by the main agent on 2026-12-27 and open to change: a proposal may be put into archived/ without an approval, as long as a check reports it; and agents that share one OS user get no folder of a group, which shuts out agents of AI Maestro that run that way
 
 ## Answers
 
