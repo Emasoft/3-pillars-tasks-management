@@ -1,10 +1,10 @@
 ---
 trdd-id: XR2TYSMX
 title: a new section is written inside a fenced code block
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-12-27T00:22:06+0100
-updated: 2026-12-27T07:03:54+0100
+updated: 2026-12-27T07:18:02+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -34,3 +34,4 @@ Found by the review for TRDD-4RA6VW47 on 2026-12-27 and tried again by the main 
 ## Approval log
 
 - 2026-12-27T00:22:06+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-27T07:18:02+0100 — COMPLETE by main-agent@3-pillars-tasks-management. done in d9704ac1 and 313b3f1d, held by tests that pass; not in a release yet. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).
