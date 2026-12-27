@@ -31,7 +31,7 @@ const fileOf = (id) => path.join(DD, 'tasks', `TRDD-20261103_120000+0100-${id}-p
 function card(id, o = {}) {
   const { column = 'todo' } = o
   const lines = [
-    '---', `trdd-id: ${id}`, 'title: biark sink probe', `column: ${column}`,
+    '---', `trdd-id: ${/^\d[\dE]*$/.test(id) ? `'${id}'` : id}`, 'title: biark sink probe', `column: ${column}`,
     'created: 2026-11-03T12:00:00+0100', 'updated: 2026-11-03T12:00:00+0100',
     'current-owner: main', 'assignee: main', 'task-type: feature', 'min-approval-requirement: none',
     'release-via: publish', 'parent-trdd: null', 'npt: []', 'eht: []', 'blocked-by: []',
@@ -94,6 +94,7 @@ test('ATTACK superseded-by with a non-id value is refused', () => {
 
 test('CONTROL superseded-by with an 8-character id is accepted and typed-parses as that id', () => {
   card(CARD)
+  card('ABCD1234')
   const r = cli(['move', CARD, 'superseded', '--superseded-by', 'ABCD1234', '--reason', 'probe'])
   assert.equal(r.status, 0, `${r.stdout}${r.stderr}`)
   assert.deepEqual(typed(cardText(CARD))['superseded-by'], ['ABCD1234'])
@@ -179,6 +180,7 @@ test("ATTACK archive --reason with a line break is refused", () => {
 
 test("CONTROL archive --superseded-by ABCD1234 accepted", () => {
   card(CARD)
+  card('ABCD1234')
   const r = cli(["archive", CARD, "--as", "superseded", "--superseded-by", "ABCD1234", "--reason", "probe", "--no-stage"])
   assert.equal(r.status, 0, r.stdout + r.stderr)
   assert.deepEqual(typed(cardText(CARD))["superseded-by"], ["ABCD1234"])
@@ -186,12 +188,14 @@ test("CONTROL archive --superseded-by ABCD1234 accepted", () => {
 
 test("CONTROL move --superseded-by abcd1234 (lower case) is accepted and written upper case", () => {
   card(CARD)
+  card('ABCD1234')
   const r = cli(["move", CARD, "superseded", "--superseded-by", "abcd1234", "--reason", "probe"])
   assert.equal(r.status, 0, r.stdout + r.stderr)
   assert.deepEqual(typed(cardText(CARD))["superseded-by"], ["ABCD1234"])
 })
 test("CONTROL move --superseded-by 00123456 (all digits) is written quoted and round-trips as a string", () => {
   card(CARD)
+  card('00123456')
   const r = cli(["move", CARD, "superseded", "--superseded-by", "00123456", "--reason", "probe"])
   assert.equal(r.status, 0, r.stdout + r.stderr)
   assert.ok(cardText(CARD).split("\n").includes(`superseded-by: ["00123456"]`))
@@ -200,6 +204,7 @@ test("CONTROL move --superseded-by 00123456 (all digits) is written quoted and r
 
 test("CONTROL move --superseded-by 1E345678 (digits E digits) is written quoted and round-trips as a string", () => {
   card(CARD)
+  card('1E345678')
   const r = cli(["move", CARD, "superseded", "--superseded-by", "1E345678", "--reason", "probe"])
   assert.equal(r.status, 0, r.stdout + r.stderr)
   assert.ok(cardText(CARD).split("\n").includes(`superseded-by: ["1E345678"]`))
@@ -229,6 +234,7 @@ test("ATTACK move --superseded-by with 7 characters is refused", () => {
 
 test("CONTROL move --superseded-by with surrounding spaces is trimmed", () => {
   card(CARD)
+  card('ABCD1234')
   const r = cli(["move", CARD, "superseded", "--superseded-by", " abcd1234 ", "--reason", "probe"])
   assert.equal(r.status, 0, r.stdout + r.stderr)
   assert.deepEqual(typed(cardText(CARD))["superseded-by"], ["ABCD1234"])

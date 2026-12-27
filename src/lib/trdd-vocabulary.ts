@@ -362,6 +362,22 @@ export function bodyClaimVerdict(claim: string, column: string): BodyClaimVerdic
   return 'contradicts'
 }
 
+/** Is this one of the two spellings of a pipeline position that a tool can prove: a column, or a v1 `status:`? */
+const namesPosition = (words: string): boolean => {
+  const key = words.replace(/[`*]/g, '').trim().toLowerCase().replace(/\s+/g, '-')
+  return VALID_COLUMNS.includes(key) || V1_STATUS_TO_COLUMN[key] !== undefined
+}
+
+/**
+ * Does this value of a `Status:` or `Column:` line tell how the TRDD moved (`dev → human_review` directly), not where it is? Every part
+ * around the arrows has to be a known position; of the last one, which the rest of the sentence follows, the first word (issue 78).
+ */
+export function tellsColumnHistory(claim: string): boolean {
+  const parts = claim.split(/→|[-=]>/)
+  const last = /^[\s`*]*([\w-]+)/.exec(parts.pop() ?? '')?.[1] ?? ''
+  return parts.length > 0 && parts.every(namesPosition) && namesPosition(last)
+}
+
 /** Working columns — a card here is OPEN. `failed` is OPEN too: it is retryable. */
 export const WORKING_COLUMNS = DEFAULT_STATUSES.filter(
   (c) => !['complete', 'published', 'live', 'superseded'].includes(c),

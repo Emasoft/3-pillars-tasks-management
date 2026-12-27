@@ -528,11 +528,9 @@ export function projectDesignDirForLocal(designDir: string, env: Partial<NodeJS.
  * file name ending in _localscope.md (tested first, so it wins over every path check; it only fires on a card FILE path,
  * which is what trdd-doctor passes, never on a bare corpus root).
  *
- * TWO LOCAL LAYOUTS are recognised, and this is not future-proofing. LOCAL cards live in
- * <home>/.claude/projects/<slug>/design (the real root, holding all 22 local cards on this host today). The in-tree
- * <project-root>/.claude/local/design branch (ai-maestro#163) is kept until card TRDD-SQG3WBX8 removes it. Recognising
- * only the first would classify every existing local card as 'project' — writing the precise false claim this
- * function exists to prevent, across the entire population rather than at the edges.
+ * TWO LOCAL LAYOUTS are recognised. LOCAL cards live in <project-root>/.claude/local/design (the owner, GitHub issue 22). The root before
+ * that, <home>/.claude/projects/<slug>/design, is still recognised, because a machine can hold cards there that nobody has moved yet:
+ * without it each of them would be classified 'project', the false claim this function exists to prevent.
  *
  * USER is classified by IDENTITY, first: the path equals (or lies inside) the root
  * userDesignRoot() resolves (PILLARS_USER_DESIGN_DIR, else <home>/.claude/3-pillars/design; env and home are

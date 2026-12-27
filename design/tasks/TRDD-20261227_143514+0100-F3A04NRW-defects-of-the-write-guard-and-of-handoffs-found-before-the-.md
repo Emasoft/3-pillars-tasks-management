@@ -1,10 +1,10 @@
 ---
 trdd-id: F3A04NRW
 title: defects of the write guard and of handoffs found before the release after 0.5.0
-column: backburner
+column: dev
 status: tasked
 created: 2026-12-27T14:35:14+0100
-updated: 2026-12-27T14:35:14+0100
+updated: 2026-12-27T17:01:08+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -30,3 +30,4 @@ Found by the review of the release candidate on 2026-12-27; each is cross-checke
 ## Approval log
 
 - 2026-12-27T14:35:14+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-27T17:01:08+0100 — column → dev by main-agent@3-pillars-tasks-management. a fix found by the release review or issue 78, small enough to need no design round. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch (--allow-skip).

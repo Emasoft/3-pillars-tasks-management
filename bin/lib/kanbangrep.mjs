@@ -4059,6 +4059,7 @@ __export(trdd_vocabulary_exports, {
   statusForZone: () => statusForZone,
   supersededByFlowList: () => supersededByFlowList,
   supersededByListRefusal: () => supersededByListRefusal,
+  tellsColumnHistory: () => tellsColumnHistory,
   unquoteRef: () => unquoteRef,
   writtenId: () => writtenId,
   writtenIdList: () => writtenIdList
@@ -4099,6 +4100,11 @@ function bodyClaimVerdict(claim, column) {
   if (!inV1 && !inVocab) return "unprovable";
   if (key === column || V1_STATUS_TO_COLUMN[key] === column) return "agrees";
   return "contradicts";
+}
+function tellsColumnHistory(claim) {
+  const parts = claim.split(/→|[-=]>/);
+  const last = /^[\s`*]*([\w-]+)/.exec(parts.pop() ?? "")?.[1] ?? "";
+  return parts.length > 0 && parts.every(namesPosition) && namesPosition(last);
 }
 function expectedZone(column, fm) {
   if (column === "proposal") return "proposals";
@@ -4261,7 +4267,7 @@ function supersededByListRefusal(raw) {
 function supersededByFlowList(id) {
   return /^[0-9]+$/.test(id) || /^[0-9]+E[0-9]+$/.test(id) ? `["${id}"]` : `[${id}]`;
 }
-var V1_STATUS_TO_COLUMN, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, DEFINITIVE_COLUMNS, SHIPPED, BRACKET_COLUMNS, VALID_COLUMNS, WORKING_COLUMNS, AUTHORITY_RANK, TIER_TO_REQUIREMENT, TRDD_STATUSES, ZONE_TO_STATUS, MAIN_AGENT_IDENTITY, AGENT_IDENTITY, TRDD_IDENTITY_FORMS, DECISION_BLOCKER_PREFIX, TRDD_ID, bareId, writtenId, ONE_LINE_REFUSED, HIDDEN_CLASS, HIDDEN, DOCUMENT_REFUSED, FIELD_KEY_GRAMMAR;
+var V1_STATUS_TO_COLUMN, TERMINAL_DONE, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, DEFINITIVE_COLUMNS, SHIPPED, BRACKET_COLUMNS, VALID_COLUMNS, namesPosition, WORKING_COLUMNS, AUTHORITY_RANK, TIER_TO_REQUIREMENT, TRDD_STATUSES, ZONE_TO_STATUS, MAIN_AGENT_IDENTITY, AGENT_IDENTITY, TRDD_IDENTITY_FORMS, DECISION_BLOCKER_PREFIX, TRDD_ID, bareId, writtenId, ONE_LINE_REFUSED, HIDDEN_CLASS, HIDDEN, DOCUMENT_REFUSED, FIELD_KEY_GRAMMAR;
 var init_trdd_vocabulary = __esm({
   "src/lib/trdd-vocabulary.ts"() {
     init_task();
@@ -4321,6 +4327,10 @@ var init_trdd_vocabulary = __esm({
     ]);
     BRACKET_COLUMNS = ["proposal", "planned", "refused", "completed", "cancelled"];
     VALID_COLUMNS = [...DEFAULT_STATUSES, ...BRACKET_COLUMNS];
+    namesPosition = (words2) => {
+      const key = words2.replace(/[`*]/g, "").trim().toLowerCase().replace(/\s+/g, "-");
+      return VALID_COLUMNS.includes(key) || V1_STATUS_TO_COLUMN[key] !== void 0;
+    };
     WORKING_COLUMNS = DEFAULT_STATUSES.filter(
       (c) => !["complete", "published", "live", "superseded"].includes(c)
     ).concat("planned");
@@ -6437,6 +6447,7 @@ __export(trdd_doctor_exports, {
   boolFieldValue: () => boolFieldValue,
   countAcceptanceBoxes: () => countAcceptanceBoxes,
   countDesignDividers: () => countDesignDividers,
+  currentStateClaim: () => currentStateClaim,
   defaultColumnForMissing: () => defaultColumnForMissing,
   expectedZone: () => expectedZone,
   findBodyStateClaim: () => findBodyStateClaim,
@@ -6468,7 +6479,7 @@ function parseIsoMs(v) {
   return Number.isNaN(ms) ? null : ms;
 }
 function findBodyStateClaim(body) {
-  return bodyStateClaimLines(body.split("\n"))[0]?.claim ?? "";
+  return currentStateClaim(body.split("\n"))?.claim ?? "";
 }
 function bodyClaimAgreesWithColumn(claim, column) {
   return bodyClaimVerdict(claim, column) === "agrees";
@@ -6477,7 +6488,7 @@ function removeBodyStateClaimLine(text3) {
   const lines = text3.split("\n");
   const bodyStart = bodyStartIndex(lines);
   if (bodyStart === null) return null;
-  const hit = bodyStateClaimLines(lines)[0];
+  const hit = currentStateClaim(lines);
   if (!hit) return null;
   lines.splice(hit.index, 1);
   return lines.join("\n");
@@ -6667,6 +6678,7 @@ function lintCorpus(designDir) {
   }
   for (const c of cards) {
     if (c.parseError) continue;
+    const frozen = c.zone === "archived" ? " \u2014 history: archived cards are immutable (D8)" : "";
     const fmHas = (k) => c.fm[k] !== void 0 && c.fm[k] !== null && String(c.fm[k]) !== "";
     if (!c.column) {
       add({
@@ -6840,10 +6852,10 @@ function lintCorpus(designDir) {
       const v1Filename = /TRDD-[0-9a-f]{8}-[0-9a-f]{4}-/i.test(path13.basename(c.filePath));
       add({
         rule: "BODY-STATE-CLAIM",
-        severity: agrees || v1Filename ? "warn" : "error",
+        severity: agrees || v1Filename || frozen ? "warn" : "error",
         id: c.id,
         filePath: c.filePath,
-        message: agrees ? `the body restates the pipeline position ("${shown}") that \`column: ${c.column}\` already owns \u2014 a second copy, free to go stale (3P-TRDD-10)` : `the body claims "${shown}" while \`column: ${c.column}\` \u2014 the card asserts TWO states at once, and a reader nineteen lines in believes the body (3P-TRDD-10). Which is true is a judgement, so this is never auto-repaired`,
+        message: agrees ? `the body restates the pipeline position ("${shown}") that \`column: ${c.column}\` already owns \u2014 a second copy, free to go stale (3P-TRDD-10)` : `the body claims "${shown}" while \`column: ${c.column}\` \u2014 the card asserts TWO states at once, and a reader nineteen lines in believes the body (3P-TRDD-10). Which is true is a judgement, so this is never auto-repaired${frozen}`,
         // Only the AGREEING case is derivable: drop the redundant line. A disagreement must
         // never be auto-resolved — picking one silently is how a tool loses work.
         //
@@ -7223,10 +7235,10 @@ function lintCorpus(designDir) {
         add({
           rule: "ORDER-NPT-VIOLATED",
           related: openNpt,
-          severity: "error",
+          severity: frozen ? "warn" : "error",
           id: c.id,
           filePath: c.filePath,
-          message: `is '${c.column}' (dispatch, dev or later) while its NPT(s) ${openNpt.join(", ")} are unfinished \u2014 an NPT must complete BEFORE the parent is put in development. This card is being built/tested/reviewed against a prerequisite that does not exist yet`,
+          message: `is '${c.column}' (dispatch, dev or later) while its NPT(s) ${openNpt.join(", ")} are unfinished \u2014 an NPT must complete BEFORE the parent is put in development. This card is being built/tested/reviewed against a prerequisite that does not exist yet${frozen}`,
           autofixable: false
         });
       }
@@ -7329,10 +7341,10 @@ function lintCorpus(designDir) {
           add({
             rule: "DANGLING-REF",
             related: [k],
-            severity: "error",
+            severity: frozen ? "warn" : "error",
             id: c.id,
             filePath: c.filePath,
-            message: field === "superseded-by" ? `\`superseded-by:\` cites TRDD-${k}, which does not exist in either root \u2014 a card superseded by nothing is a card silently removed from the board` : `\`supersedes:\` cites TRDD-${k}, which does not exist in either root \u2014 the replacement names a card nobody can find`,
+            message: field === "superseded-by" ? `\`superseded-by:\` cites TRDD-${k}, which does not exist in either root \u2014 a card superseded by nothing is a card silently removed from the board${frozen}` : `\`supersedes:\` cites TRDD-${k}, which does not exist in either root \u2014 the replacement names a card nobody can find${frozen}`,
             autofixable: false
           });
         }
@@ -7845,7 +7857,7 @@ updated: ${stamp}`);
   }
   return results;
 }
-var TERMINAL_DONE2, SEVERITIES, REQUIRED_DATE_FIELDS, dateMissingRule, graphRuleCode, LINT_RULE_LITERALS, LINT_RULE_CODES, CHECKLIST_GATE_SINCE, RETIRED_BLOCKER_FIELDS, asList, headerPart, STATE_DONE_UPPER, STATE_DONE_ANYCASE, STATE_READS_DONE, NOT_AGENT_READY_COLUMNS, CARD_REFERENCE_FIELDS, listedIds, byText, REFERENCE_CONSISTENCY_RULES;
+var TERMINAL_DONE2, SEVERITIES, REQUIRED_DATE_FIELDS, dateMissingRule, graphRuleCode, LINT_RULE_LITERALS, LINT_RULE_CODES, currentStateClaim, CHECKLIST_GATE_SINCE, RETIRED_BLOCKER_FIELDS, asList, headerPart, STATE_DONE_UPPER, STATE_DONE_ANYCASE, STATE_READS_DONE, NOT_AGENT_READY_COLUMNS, CARD_REFERENCE_FIELDS, listedIds, byText, REFERENCE_CONSISTENCY_RULES;
 var init_trdd_doctor = __esm({
   "src/lib/trdd-doctor.ts"() {
     init_trdd_body();
@@ -7934,6 +7946,7 @@ var init_trdd_doctor = __esm({
       ...REQUIRED_DATE_FIELDS.map(dateMissingRule),
       ...VIOLATION_KINDS.map(graphRuleCode)
     ]);
+    currentStateClaim = (lines) => bodyStateClaimLines(lines).find(({ claim }) => !tellsColumnHistory(claim));
     CHECKLIST_GATE_SINCE = "2026-07-31";
     RETIRED_BLOCKER_FIELDS = ["blocker-probe", "blocker-holds-if", "blocker-probe-canary"];
     asList = (v) => refList(v);
@@ -8397,6 +8410,7 @@ function gitTracks2(filePath) {
   } catch (err) {
     const { status, code, stderr } = err;
     if (status === 1 || /not a git repository/.test(String(stderr ?? ""))) return false;
+    if (code === "ENOENT" && isLocalScopeName(filePath)) return false;
     let dir = gitPlace(filePath).dir;
     while (code === "ENOENT" && !fs11.existsSync(path14.join(dir, ".git"))) {
       if (dir === path14.dirname(dir)) return false;
@@ -8415,7 +8429,8 @@ function gitMove(from, to) {
   }
 }
 function gitWords(err) {
-  return oneLine(String(err.stderr ?? "") || err.message);
+  if (err.code === "ENOENT") return "No git program was found, so it cannot be told whether git follows this card. Install git or put it on PATH, then run the command again";
+  return `git says: ${oneLine(String(err.stderr ?? "") || err.message)} Put right what git names, then run the command again`;
 }
 function unstagedWarning(filePath) {
   return `the card moved, but git could not stage its changed fields. Stage them before you commit: git -C ${shellQuote(path14.dirname(filePath))} add -- ${shellQuote(path14.basename(filePath))}`;
@@ -8433,7 +8448,7 @@ function moveZone(designDir, from, toZone) {
       return { toPath, tracked: true };
     }
   } catch (err) {
-    return { refusal: `git could not move ${path14.relative(designDir, from.filePath)}, so nothing was moved or changed. git says: ${gitWords(err)} Put right what git names, then run the command again` };
+    return { refusal: `git could not move ${path14.relative(designDir, from.filePath)}, so nothing was moved or changed. ${gitWords(err)}` };
   }
   fs11.renameSync(from.filePath, toPath);
   return { toPath, tracked: false };
@@ -8485,7 +8500,7 @@ function renameTrddFile(fromPath, toPath) {
       return { tracked: true };
     }
   } catch (err) {
-    throw new Error(`git could not rename it, so nothing was changed. git says: ${gitWords(err)} Put right what git names, then run the command again`);
+    throw new Error(`git could not rename it, so nothing was changed. ${gitWords(err)}`);
   }
   fs11.renameSync(fromPath, toPath);
   return { tracked: false };
@@ -8817,6 +8832,8 @@ function advanceColumnOnly(designDir, id, column, opts) {
     if (nptRefusal) return { ok: false, status: 409, error: nptRefusal };
     const derivedRefusal = await derivedLinkGateRefusal(designDir, trdd, column);
     if (derivedRefusal) return { ok: false, status: 409, error: derivedRefusal };
+    const claimRefusal = await stateClaimGateRefusal(trdd, column) ?? await deadReferenceGateRefusal(designDir, trdd, column);
+    if (claimRefusal) return { ok: false, status: 409, error: claimRefusal };
     const pathRefusal = DEFINITIVE_COLUMNS.has(column) ? homePathGateRefusal(trdd, opts.note) : null;
     if (pathRefusal) return { ok: false, status: 409, error: pathRefusal };
     const order = orderGate(trdd, column, opts.allowSkip, opts.note);
@@ -9003,6 +9020,25 @@ async function derivedLinkGateRefusal(designDir, trdd, column, archiving = false
   if (claimers.length !== 1) return null;
   if (normalizeTrddRef2(String(trdd.frontmatter?.["parent-trdd"] ?? "")) !== claimers[0]) return null;
   return `${cannot} \u2014 TRDD-${claimers[0]} lists it in its eht:/npt: but it does not declare derived: true, and an archived card cannot be changed: the doctor's DERIVED-FLAG-MISSING could then be cleared only on open cards, by taking it out of the lists of TRDD-${claimers[0]}, which loses the link, or by a second card that lists it too, which names a parent it does not have (issue 48). Run \`${toolCommand("trddgrep")} fix ${trdd.id}\` first, then move`;
+}
+async function stateClaimGateRefusal(trdd, column, archiving = false) {
+  if (!archiving && !DEFINITIVE_COLUMNS.has(column)) return null;
+  const { currentStateClaim: currentStateClaim2, bodyClaimAgreesWithColumn: bodyClaimAgreesWithColumn2 } = await Promise.resolve().then(() => (init_trdd_doctor(), trdd_doctor_exports));
+  const found = currentStateClaim2(fs11.readFileSync(trdd.filePath, "utf-8").split("\n"));
+  if (found === void 0 || bodyClaimAgreesWithColumn2(found.claim, column)) return null;
+  const shown = found.claim.length > 120 ? `${found.claim.slice(0, 119)}\u2026` : found.claim;
+  return `${trdd.id} cannot ${DEFINITIVE_COLUMNS.has(column) ? `move to '${column}'` : "be archived"} \u2014 line ${found.index + 1} of the file says that its state is "${shown}", and the text of a finished or archived card cannot be changed afterwards (lint: BODY-STATE-CLAIM). Reword that line with \`${toolCommand("trddgrep")} edit ${trdd.id} --at-line ${found.index + 1} --expect "<the whole line>" --replace "<the new line>"\`, or empty it with \`--replace "" --allow-empty-replace\`, then move`;
+}
+async function deadReferenceGateRefusal(designDir, trdd, column, archiving = false, replacedBy) {
+  if (!archiving && !DEFINITIVE_COLUMNS.has(column)) return null;
+  const { normalizeTrddRef: normalizeTrddRef2, refList: refList2 } = await Promise.resolve().then(() => (init_trdd_graph(), trdd_graph_exports));
+  const named2 = { "superseded-by": replacedBy ? [replacedBy] : refList2(trdd.frontmatter?.["superseded-by"]), supersedes: refList2(trdd.frontmatter?.["supersedes"]) };
+  for (const [field, refs] of Object.entries(named2)) {
+    const dead = refs.map(normalizeTrddRef2).filter((ref) => !findTrddAcrossRoots(designDir, ref));
+    if (dead.length === 0) continue;
+    return `${trdd.id} cannot ${DEFINITIVE_COLUMNS.has(column) ? `move to '${column}'` : "be archived"} \u2014 ${field}: names ${dead.join(", ")}, and no such TRDD can be found from here. A finished or archived card is history, so that has to be right before (lint: DANGLING-REF). Name a TRDD that is there; what replaced a card and is no TRDD goes into the --reason of a move to cancelled`;
+  }
+  return null;
 }
 function orderGate(trdd, column, allowSkip, reason) {
   if (allowSkip && !reason?.trim()) {
@@ -9482,6 +9518,8 @@ function archiveTrddOnly(designDir, id, opts) {
     if (completionRefusal) return { ok: false, status: 409, error: completionRefusal };
     const derivedRefusal = await derivedLinkGateRefusal(designDir, trdd, finalColumn, true);
     if (derivedRefusal) return { ok: false, status: 409, error: derivedRefusal };
+    const claimRefusal = await stateClaimGateRefusal(trdd, finalColumn, true) ?? await deadReferenceGateRefusal(designDir, trdd, finalColumn, true, supersededId);
+    if (claimRefusal) return { ok: false, status: 409, error: claimRefusal };
     const archivePathRefusal = homePathGateRefusal(trdd, opts.reason);
     if (archivePathRefusal) return { ok: false, status: 409, error: archivePathRefusal };
     const order = orderGate(trdd, finalColumn, opts.allowSkip, opts.reason);

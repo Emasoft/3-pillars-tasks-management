@@ -255,3 +255,24 @@ test('a design folder that is a repository of its own: moves and titles are stag
   from(PROJ, 'move', id, 'planned', '--approver', 'user')
   staged(own, 'tasks')
 })
+
+// Release 0.5.0 made these moves; without a git program a LOCAL card was refused with "git says: spawnSync git ENOENT".
+test('without a git program a LOCAL card still moves and is renamed, and a refusal for any other card says that git is missing', () => {
+  const local = mint(true)
+  const empty = path.join(T, 'empty')
+  fs.mkdirSync(empty)
+  const noGit = (...args) => spawnSync(NODE, [DIST, '--design-dir', path.join(PROJ, 'design'), ...args], { cwd: PROJ, encoding: 'utf8', env: { ...process.env, PATH: empty, HOME: T, NO_COLOR: '1' } })
+  const named = noGit('set', local.id, 'title', 'another title')
+  assert.equal(named.status, 0, out(named))
+  assert.match(files('tasks')[0], /-another-title_localscope\.md$/)
+  const gone = noGit('move', local.id, 'cancelled', '--approver', 'user', '--reason', 'probe')
+  assert.equal(gone.status, 0, out(gone))
+  assert.equal(files('archived').length, 1)
+  const other = mint(false)
+  for (const r of [noGit('move', other.id, 'cancelled', '--approver', 'user', '--reason', 'probe'), noGit('set', other.id, 'title', 'a third title')]) {
+    assert.equal(r.status, 2, out(r))
+    assert.match(r.stderr, /No git program was found/)
+    assert.doesNotMatch(r.stderr, /ENOENT|git says/)
+  }
+  assert.deepEqual(files('tasks'), [other.name])
+})

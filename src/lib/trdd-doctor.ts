@@ -76,6 +76,7 @@ import {
   statusForZone,
   isDefinitiveCard,
   bodyClaimVerdict,
+  tellsColumnHistory,
   parseDecisionBlocker,
   NPT_GATED_COLUMNS,
 } from './trdd-vocabulary'
@@ -259,7 +260,7 @@ export function parseIsoMs(v: unknown): number | null {
  *  - BLOCKQUOTED lines (`> …`) are skipped — a quoted example or a relayed report is
  *    evidence, not the card's own claim.
  *
- * Returns the raw claimed value of the FIRST claim, or '' when the body makes no claim.
+ * Returns the raw claimed value of the FIRST claim, or '' when the body makes no claim. A line that tells how the card moved claims nothing.
  *
  * The WALK is `bodyStateClaimLines` from `lib/trdd-body.ts` — the ONE walker. It used to be
  * a private copy here, and the archived-card write gate needed the same walk ("is this line
@@ -268,8 +269,11 @@ export function parseIsoMs(v: unknown): number | null {
  * gate now ask the same function.
  */
 export function findBodyStateClaim(body: string): string {
-  return bodyStateClaimLines(body.split('\n'))[0]?.claim ?? ''
+  return currentStateClaim(body.split('\n'))?.claim ?? ''
 }
+
+/** The first line of the body that says where the card IS: what lint reports is what `fix` takes out (issue 78). */
+export const currentStateClaim = (lines: readonly string[]) => bodyStateClaimLines(lines).find(({ claim }) => !tellsColumnHistory(claim))
 
 /**
  * Where the BODY begins — index of the first line after the closing `---`, or 0 when there is
@@ -373,7 +377,7 @@ export function removeBodyStateClaimLine(text: string): string | null {
   const lines = text.split('\n')
   const bodyStart = bodyStartIndex(lines)
   if (bodyStart === null) return null // frontmatter opened and never closed: nothing is body yet
-  const hit = bodyStateClaimLines(lines)[0]
+  const hit = currentStateClaim(lines)
   if (!hit) return null
   lines.splice(hit.index, 1)
   return lines.join('\n')
@@ -770,6 +774,8 @@ export function lintCorpus(designDir: string): DoctorReport {
     // `--fix` insert a duplicate. UNPARSEABLE was already raised for this card above; that is
     // the one true thing there is to say about it until a human repairs the YAML.
     if (c.parseError) continue
+    // Issue 78: nobody may write an archived card, so what only a write could clear is a warning there; its message ends with this.
+    const frozen = c.zone === 'archived' ? ' — history: archived cards are immutable (D8)' : ''
 
     const fmHas = (k: string) => c.fm[k] !== undefined && c.fm[k] !== null && String(c.fm[k]) !== ''
 
@@ -1086,12 +1092,12 @@ export function lintCorpus(designDir: string): DoctorReport {
       const v1Filename = /TRDD-[0-9a-f]{8}-[0-9a-f]{4}-/i.test(path.basename(c.filePath))
       add({
         rule: 'BODY-STATE-CLAIM',
-        severity: agrees || v1Filename ? 'warn' : 'error',
+        severity: agrees || v1Filename || frozen ? 'warn' : 'error',
         id: c.id,
         filePath: c.filePath,
         message: agrees
           ? `the body restates the pipeline position ("${shown}") that \`column: ${c.column}\` already owns — a second copy, free to go stale (3P-TRDD-10)`
-          : `the body claims "${shown}" while \`column: ${c.column}\` — the card asserts TWO states at once, and a reader nineteen lines in believes the body (3P-TRDD-10). Which is true is a judgement, so this is never auto-repaired`,
+          : `the body claims "${shown}" while \`column: ${c.column}\` — the card asserts TWO states at once, and a reader nineteen lines in believes the body (3P-TRDD-10). Which is true is a judgement, so this is never auto-repaired${frozen}`,
         // Only the AGREEING case is derivable: drop the redundant line. A disagreement must
         // never be auto-resolved — picking one silently is how a tool loses work.
         //
@@ -1642,10 +1648,10 @@ export function lintCorpus(designDir: string): DoctorReport {
         add({
           rule: 'ORDER-NPT-VIOLATED',
           related: openNpt,
-          severity: 'error',
+          severity: frozen ? 'warn' : 'error',
           id: c.id,
           filePath: c.filePath,
-          message: `is '${c.column}' (dispatch, dev or later) while its NPT(s) ${openNpt.join(', ')} are unfinished — an NPT must complete BEFORE the parent is put in development. This card is being built/tested/reviewed against a prerequisite that does not exist yet`,
+          message: `is '${c.column}' (dispatch, dev or later) while its NPT(s) ${openNpt.join(', ')} are unfinished — an NPT must complete BEFORE the parent is put in development. This card is being built/tested/reviewed against a prerequisite that does not exist yet${frozen}`,
           autofixable: false,
         })
       }
@@ -1825,12 +1831,12 @@ export function lintCorpus(designDir: string): DoctorReport {
           add({
             rule: 'DANGLING-REF',
             related: [k],
-            severity: 'error',
+            severity: frozen ? 'warn' : 'error',
             id: c.id,
             filePath: c.filePath,
             message: field === 'superseded-by'
-              ? `\`superseded-by:\` cites TRDD-${k}, which does not exist in either root — a card superseded by nothing is a card silently removed from the board`
-              : `\`supersedes:\` cites TRDD-${k}, which does not exist in either root — the replacement names a card nobody can find`,
+              ? `\`superseded-by:\` cites TRDD-${k}, which does not exist in either root — a card superseded by nothing is a card silently removed from the board${frozen}`
+              : `\`supersedes:\` cites TRDD-${k}, which does not exist in either root — the replacement names a card nobody can find${frozen}`,
             autofixable: false,
           })
         }

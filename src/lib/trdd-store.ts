@@ -25,7 +25,7 @@
 import fs from 'fs'
 import path from 'path'
 import { execFileSync } from 'child_process'
-import { TRDD_KIND, TRDD_ZONES, projectDesignDirForLocal, splitTrddFilename, trddIdFromFilename, trddSlugFromTitle, type TrddZone } from './pillar/kinds'
+import { TRDD_KIND, TRDD_ZONES, isLocalScopeName, projectDesignDirForLocal, splitTrddFilename, trddIdFromFilename, trddSlugFromTitle, type TrddZone } from './pillar/kinds'
 import { assertCorpusRoot, listDocuments, readDocument, walkDocuments } from './pillar/store'
 import { CR_REFUSAL, DISPLACED_REFUSAL, STRAY_REFUSAL, LOST_REFUSAL, UNOPENED_REFUSAL, isFenceRefusal, titleSurvivesHeader, yamlFragmentParses } from './gray-matter-nocache'
 import { updatedValueRefusal } from './trdd-edit-guard'
@@ -848,7 +848,8 @@ function gitTop(dir: string): string | null {
 
 /**
  * Does git follow this file? false for an untracked or ignored file and for a folder that is no repository. Every other answer of git is
- * thrown: taken for "untracked" (TRDD-6LLCO347), a move went on as a plain rename and nothing was staged.
+ * thrown: taken for "untracked" (TRDD-6LLCO347), a move went on as a plain rename and nothing was staged. Without a git program a LOCAL
+ * card is taken as untracked, by its name. One that git follows against the rule (lint: LOCAL-CARD-TRACKED) is then moved unstaged.
  */
 function gitTracks(filePath: string): boolean {
   try {
@@ -857,6 +858,7 @@ function gitTracks(filePath: string): boolean {
   } catch (err) {
     const { status, code, stderr } = err as { status?: number | null; code?: string; stderr?: Buffer }
     if (status === 1 || /not a git repository/.test(String(stderr ?? ''))) return false
+    if (code === 'ENOENT' && isLocalScopeName(filePath)) return false
     // No git installed: only a .git folder or file above the card says there is a repository to keep in step.
     let dir = gitPlace(filePath).dir
     while (code === 'ENOENT' && !fs.existsSync(path.join(dir, '.git'))) {
@@ -878,9 +880,10 @@ function gitMove(from: string, to: string): void {
   }
 }
 
-/** What git said, on one line. */
+/** Why git did not do it, on one line, and what to do. */
 function gitWords(err: unknown): string {
-  return oneLine(String((err as { stderr?: Buffer }).stderr ?? '') || (err as Error).message)
+  if ((err as { code?: string }).code === 'ENOENT') return 'No git program was found, so it cannot be told whether git follows this card. Install git or put it on PATH, then run the command again'
+  return `git says: ${oneLine(String((err as { stderr?: Buffer }).stderr ?? '') || (err as Error).message)} Put right what git names, then run the command again`
 }
 
 /** The one line for a move that git made and could not stage (TRDD-6LLCO347). The move is done, so the verb succeeds and says this. */
@@ -914,7 +917,7 @@ function moveZone(
       return { toPath, tracked: true }
     }
   } catch (err) {
-    return { refusal: `git could not move ${path.relative(designDir, from.filePath)}, so nothing was moved or changed. git says: ${gitWords(err)} Put right what git names, then run the command again` }
+    return { refusal: `git could not move ${path.relative(designDir, from.filePath)}, so nothing was moved or changed. ${gitWords(err)}` }
   }
   fs.renameSync(from.filePath, toPath)
   return { toPath, tracked: false }
@@ -1053,7 +1056,7 @@ function renameTrddFile(fromPath: string, toPath: string): { tracked: boolean } 
       return { tracked: true }
     }
   } catch (err) {
-    throw new Error(`git could not rename it, so nothing was changed. git says: ${gitWords(err)} Put right what git names, then run the command again`)
+    throw new Error(`git could not rename it, so nothing was changed. ${gitWords(err)}`)
   }
   fs.renameSync(fromPath, toPath)
   return { tracked: false }
@@ -1773,6 +1776,8 @@ function advanceColumnOnly(
   // above. Here it covers the finished columns only. See `derivedLinkGateRefusal`.
   const derivedRefusal = await derivedLinkGateRefusal(designDir, trdd, column)
   if (derivedRefusal) return { ok: false, status: 409, error: derivedRefusal }
+  const claimRefusal = await stateClaimGateRefusal(trdd, column) ?? await deadReferenceGateRefusal(designDir, trdd, column)
+  if (claimRefusal) return { ok: false, status: 409, error: claimRefusal }
   const pathRefusal = DEFINITIVE_COLUMNS.has(column) ? homePathGateRefusal(trdd, opts.note) : null
   if (pathRefusal) return { ok: false, status: 409, error: pathRefusal }
   const order = orderGate(trdd, column, opts.allowSkip, opts.note)
@@ -2109,6 +2114,35 @@ async function derivedLinkGateRefusal(designDir: string, trdd: ParsedTrdd, colum
   if (claimers.length !== 1) return null
   if (normalizeTrddRef(String(trdd.frontmatter?.['parent-trdd'] ?? '')) !== claimers[0]) return null
   return `${cannot} — TRDD-${claimers[0]} lists it in its eht:/npt: but it does not declare derived: true, and an archived card cannot be changed: the doctor's DERIVED-FLAG-MISSING could then be cleared only on open cards, by taking it out of the lists of TRDD-${claimers[0]}, which loses the link, or by a second card that lists it too, which names a parent it does not have (issue 48). Run \`${toolCommand('trddgrep')} fix ${trdd.id}\` first, then move`
+}
+
+/**
+ * THE STATE-CLAIM GATE (issue 78). On an archived TRDD lint only warns of a body that claims another state than `column:`, because nobody may
+ * write it any more. So the line has to go while the TRDD can still be written. Judged by the finder and the predicate of lint.
+ */
+async function stateClaimGateRefusal(trdd: ParsedTrdd, column: string, archiving = false): Promise<string | null> {
+  if (!archiving && !DEFINITIVE_COLUMNS.has(column)) return null
+  const { currentStateClaim, bodyClaimAgreesWithColumn } = await import('./trdd-doctor')
+  const found = currentStateClaim(fs.readFileSync(trdd.filePath, 'utf-8').split('\n'))
+  if (found === undefined || bodyClaimAgreesWithColumn(found.claim, column)) return null
+  const shown = found.claim.length > 120 ? `${found.claim.slice(0, 119)}…` : found.claim
+  return `${trdd.id} cannot ${DEFINITIVE_COLUMNS.has(column) ? `move to '${column}'` : 'be archived'} — line ${found.index + 1} of the file says that its state is "${shown}", and the text of a finished or archived card cannot be changed afterwards (lint: BODY-STATE-CLAIM). Reword that line with \`${toolCommand('trddgrep')} edit ${trdd.id} --at-line ${found.index + 1} --expect "<the whole line>" --replace "<the new line>"\`, or empty it with \`--replace "" --allow-empty-replace\`, then move`
+}
+
+/**
+ * THE DEAD-REFERENCE GATE (issue 78): the same reason as the state-claim gate, for `superseded-by` and `supersedes` that name no TRDD
+ * (lint: DANGLING-REF). `replacedBy` is the id that the call itself writes into `superseded-by`.
+ */
+async function deadReferenceGateRefusal(designDir: string, trdd: ParsedTrdd, column: string, archiving = false, replacedBy?: string): Promise<string | null> {
+  if (!archiving && !DEFINITIVE_COLUMNS.has(column)) return null
+  const { normalizeTrddRef, refList } = await import('./trdd-graph')
+  const named = { 'superseded-by': replacedBy ? [replacedBy] : refList(trdd.frontmatter?.['superseded-by']), supersedes: refList(trdd.frontmatter?.['supersedes']) }
+  for (const [field, refs] of Object.entries(named)) {
+    const dead = refs.map(normalizeTrddRef).filter((ref) => !findTrddAcrossRoots(designDir, ref))
+    if (dead.length === 0) continue
+    return `${trdd.id} cannot ${DEFINITIVE_COLUMNS.has(column) ? `move to '${column}'` : 'be archived'} — ${field}: names ${dead.join(', ')}, and no such TRDD can be found from here. A finished or archived card is history, so that has to be right before (lint: DANGLING-REF). Name a TRDD that is there; what replaced a card and is no TRDD goes into the --reason of a move to cancelled`
+  }
+  return null
 }
 
 /**
@@ -2996,6 +3030,8 @@ const stillOpen = refs.filter((ref) => {
   // See `derivedLinkGateRefusal`.
   const derivedRefusal = await derivedLinkGateRefusal(designDir, trdd, finalColumn, true)
   if (derivedRefusal) return { ok: false, status: 409, error: derivedRefusal }
+  const claimRefusal = await stateClaimGateRefusal(trdd, finalColumn, true) ?? await deadReferenceGateRefusal(designDir, trdd, finalColumn, true, supersededId)
+  if (claimRefusal) return { ok: false, status: 409, error: claimRefusal }
   // Every card entering archived/ is judged, whatever column it keeps (a failed card archived as-is too).
   const archivePathRefusal = homePathGateRefusal(trdd, opts.reason)
   if (archivePathRefusal) return { ok: false, status: 409, error: archivePathRefusal }
