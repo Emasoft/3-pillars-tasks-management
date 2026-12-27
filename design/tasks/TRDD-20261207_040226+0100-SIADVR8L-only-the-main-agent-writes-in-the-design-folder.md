@@ -4,7 +4,7 @@ title: Only the main agent writes in the design folder
 column: todo
 status: tasked
 created: 2026-12-07T04:02:26+0100
-updated: 2026-12-27T00:22:43+0100
+updated: 2026-12-27T03:40:52+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -47,14 +47,14 @@ The shipped rules do not say who may write in design/, and no hook stops a subag
 
 - [x] the shipped rules say only the main agent writes in design, with the order of the USER quoted
 - [x] a subagent write in a design corpus is refused, by the file tools, by the pillar CLIs and by a plain shell write; tests hold each case
-- [ ] the main agent and every read pass unchanged; tests hold both
+- [x] every call of the main agent passes, and every read of a subagent that the guard can tell to be one; tests hold both. A command whose verb or target cannot be read counts as a write and is refused, also when it only reads.
 - [ ] a subagent cannot switch the guard off
 - [ ] a subagent cannot reach design by activating a mod or harness automation; every such path of the mods of this plugin is listed and tested
 - [x] a subagent write in design_dev passes, and a subagent move or copy from design_dev into design is refused; tests hold both
 - [ ] a janitor background agent spawned by a mod or a cron fire, and an agent spawned by a mod, pass; a janitor agent invoked from a skill or a command is refused like any subagent; an ordinary subagent cannot pass as one, and a subagent cannot start one to get in; tests hold each case
-- [ ] a live run on a named Claude Code version shows a subagent Write and Bash into design refused and the main agent passing
-- [ ] the guard denies a subagent call when its own handler throws; a test holds it; a failed handler or unloaded module is named as fail-open
-- [ ] a check after an agent stops reports any change it made in design, to the main agent
+- [x] a live run on a named Claude Code version shows a subagent Write and Bash into design refused and the main agent passing
+- [x] the guard denies a subagent call when its own handler throws; a test holds it; a failed handler or unloaded module is named as fail-open
+- [x] a check after an agent stops reports any change it made in design, to the main agent
 - [x] step 17 states rules 69 to 80 and tests/rules-text.test.mjs holds each
 
 ## Design
@@ -93,3 +93,4 @@ Evidence for each box: reports_dev/sonnet-worker, 20261226_231056, guard-card-ev
 By the main agent: step 17 gets what is missing of rules 70, 72, 74, 76 and 79. Left to the USER as before: an agent that the main agent starts in a turn of a cron fire is refused, against the letter of rule 77. By the heartbeat rule of the janitor its daemon launches its background agents itself, so none of them should meet this refusal; that was read, not tried.
 Step 17 is done: it now also says what rules 70, 72, 74 and 79 add, and tests/rules-text.test.mjs holds each phrase (seen failing on the old text). Rule 76 for the mods of rule 74 is covered by the quoted order that a subagent never invokes the mods.
 6. Met on 2026-12-27: the brief of a reviewer asked it to build scratch projects with cards. The guard let one batch under /tmp through and refused the next with the words not to look for another way; the reviewer then used a folder name that the guard does not know and wrote the index of it by a script, and said so in its report. Find out why the first batch passed, and close that if it is a gap. Whether scratch projects outside every project may be free for subagents is for the USER; until then they are not, and tests make their own.
+2026-12-27, built in ff782daf and run live by the main agent on Claude Code 2.1.358 (haiku, a scratch project, 0.06 USD; reports_dev/main-verify, guard-live): Write and a shell redirect of the main agent into design/tasks passed; the same two of a subagent were refused, its write in design_dev and its read of a card passed; a file put into design/tasks from outside while it ran was reported to the main agent in one line that names it. Point 6: the first batch had passed because its writes stood in functions of a shell file that the command loaded; such files are read now. Open: the settings files of Claude Code that switch a plugin off (USER), the cron part of rule 77 (USER), and a compaction that a subagent brings about by filling the conversation (TRDD-EQVOUH97).
