@@ -1,10 +1,10 @@
 ---
 trdd-id: 61DOAPLL
 title: The test file hooks/tests/logic.test.ts took 246 s in one single-file run
-column: backburner
-status: tasked
+column: cancelled
+status: archived
 created: 2026-11-18T11:23:22+0100
-updated: 2026-11-18T11:23:22+0100
+updated: 2026-12-27T17:04:46+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -35,3 +35,4 @@ Seen by the main session on 2026-11-18 at commit 2966de0: `hooks/tests/logic.tes
 ## Approval log
 
 - 2026-11-18T11:23:22+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-27T17:04:46+0100 — CANCELLED by main-agent@3-pillars-tasks-management. The slow tests were the linear-time tests of redact, now in redact-linear-a to -d; hooks/tests/logic.test.ts holds none of them any more. The two timed runs and the share of the load are on TRDD-IEYM490T. The box cannot be met as written.

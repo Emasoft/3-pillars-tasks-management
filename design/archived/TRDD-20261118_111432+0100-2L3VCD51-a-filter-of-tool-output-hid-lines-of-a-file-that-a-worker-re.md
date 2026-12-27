@@ -1,10 +1,10 @@
 ---
 trdd-id: 2L3VCD51
 title: A filter of tool output hid lines of a file that a worker read with tldr
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T11:14:32+0100
-updated: 2026-11-18T11:14:32+0100
+updated: 2026-12-27T17:04:54+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -31,8 +31,9 @@ Reported by the builder of TRDD-0AL0B4Z0 on 2026-11-18, not reproduced by the ma
 
 ## Acceptance
 
-- [ ] The filter is named and the way to get a whole read is written into `docs_dev/worker-common-rules.md`.
+- [x] The filter is named (the trimmer of the mod tokensaver 0.5.1, `src/core/trim.ts`; seen again on 2026-12-27) and the way to get a whole read is written into rule 6 of `docs/worker-common-rules.md`.
 
 ## Approval log
 
 - 2026-11-18T11:14:32+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-27T17:04:54+0100 — COMPLETE by main-agent@3-pillars-tasks-management. a sentence in the rules for workers, no design needed. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).

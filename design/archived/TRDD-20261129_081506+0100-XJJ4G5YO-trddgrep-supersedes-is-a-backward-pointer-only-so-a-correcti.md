@@ -1,10 +1,10 @@
 ---
 trdd-id: XJJ4G5YO
 title: trddgrep supersedes is a backward pointer only, so a correction of an archived card never reaches its reader
-column: backburner
-status: tasked
+column: cancelled
+status: archived
 created: 2026-11-29T08:15:06+0100
-updated: 2026-11-29T08:15:06+0100
+updated: 2026-12-27T17:04:43+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -26,3 +26,4 @@ From GitHub issue #9 (https://github.com/Emasoft/3-pillars-tasks-management/issu
 ## Approval log
 
 - 2026-11-29T08:15:06+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-27T17:04:43+0100 — CANCELLED by main-agent@3-pillars-tasks-management. The USER decided on 2026-12-03 to keep the freeze: issue 9 was closed as not planned with no code change, and the replacement names the old TRDD in supersedes. show, unblocks, roots and the search do not find a successor through that field; that would need a new TRDD.

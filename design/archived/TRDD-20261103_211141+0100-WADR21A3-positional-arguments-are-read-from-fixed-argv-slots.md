@@ -1,10 +1,10 @@
 ---
 trdd-id: WADR21A3
 title: positional arguments are read from fixed argv slots
-column: complete
-status: tasked
+column: published
+status: archived
 created: 2026-11-03T21:11:41+0100
-updated: 2026-12-03T12:02:08+0100
+updated: 2026-12-27T17:05:09+0100
 current-owner: user
 created-by: user
 task-type: bugfix
@@ -45,6 +45,8 @@ Cannot complete until TRDD-4A7C2Z8B and TRDD-6FV4PY3I are terminal (eht). Measur
 - 2026-11-03T22:49:54+0100 — column → ai_review. reviews of 0fff3dc and 1015439: keep; findings on TRDD-49Y8BPHD
 - 2026-11-03T22:49:54+0100 — column → human_review. awaiting the USER; eht 4A7C2Z8B and 6FV4PY3I still open
 - 2026-12-03T12:02:08+0100 — column → complete by main-agent@3-pillars-tasks-management.
+- 2026-12-27T17:05:07+0100 — column → publish by main-agent@3-pillars-tasks-management. its commits are in the releases 0.2.2 to 0.5.0.
+- 2026-12-27T17:05:09+0100 — PUBLISHED by main-agent@3-pillars-tasks-management. released in 0.2.2.
 
 ## Provenance
 
