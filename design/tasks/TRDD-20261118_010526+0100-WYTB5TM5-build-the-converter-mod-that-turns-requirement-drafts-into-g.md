@@ -4,7 +4,7 @@ title: Build the converter mod that turns requirement drafts into golden PRRD ru
 column: design
 status: tasked
 created: 2026-11-18T01:05:26+0100
-updated: 2026-12-27T08:45:05+0100
+updated: 2026-12-27T12:57:36+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -151,3 +151,4 @@ The USER's orders for this process are quoted whole in TRDD-N1WOZXB3 (the sixth 
 ## Notes
 
 2026-12-27: llm-ext 14.7.18 takes no free profile for classify (llm-externalizer-plugin issue 36). Decided by the main agent: the check runs on local-decision, a remote profile only when the person names it, and a check without an answer stops the draft before anything is written. The check has not been seen live.
+2026-12-27: increments 2 to 6 are built and wired, not committed (report: reports_dev/mods-expert-developer-agent). The main agent read the code whole and found two defects: a draft can be converted twice at once in one session, and a project without a PRRD uses up the attempts. They are being fixed. Not built: a pane where a person settles a doubt, and the order of the conversation as context. The check has never run against a real classifier.
