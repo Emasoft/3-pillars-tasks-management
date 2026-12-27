@@ -4,7 +4,7 @@ title: an index that cannot be opened for another reason than damage is thrown a
 column: testing
 status: tasked
 created: 2026-12-27T00:32:35+0100
-updated: 2026-12-27T13:19:14+0100
+updated: 2026-12-27T13:42:33+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -25,7 +25,7 @@ Found by the review for TRDD-4RA6VW47 on 2026-12-27, read in the code and not ru
 
 ## Acceptance
 
-- [ ] only errors that mean damage remove the index; on any other the tool answers from the files and names the error once, held by a test
+- [x] only errors that mean damage remove the index; on any other the tool answers from the files and names the error once, held by a test
 
 ## Approval log
 

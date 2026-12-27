@@ -4,7 +4,7 @@ title: an option that a verb does not use is dropped without a word
 column: testing
 status: tasked
 created: 2026-12-27T01:01:29+0100
-updated: 2026-12-27T13:19:16+0100
+updated: 2026-12-27T13:42:30+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -25,9 +25,9 @@ Left by TRDD-YTMZIMXM (2026-12-27): next and board take --min-severity and --rul
 
 ## Acceptance
 
-- [ ] every option that the table does not give to the verb is refused in one place, with exit 2 and the verbs that have it, held by a test over all verbs and options of the three tools
-- [ ] what other programs send today keeps working: the calls in docs/trddgrep-contract-notes-for-consumers.md and in tests/janitor-contracts.test.mjs pass, and the change is named in the notes
-- [ ] specgrep reads its own table and not the one of prrdgrep
+- [x] every option that the table does not give to the verb is refused in one place, with exit 2 and the verbs that have it, held by a test over all verbs and options of the three tools
+- [x] what other programs send today keeps working: the calls in docs/trddgrep-contract-notes-for-consumers.md and in tests/janitor-contracts.test.mjs pass, and the change is named in the notes
+- [x] specgrep reads its own table and not the one of prrdgrep
 
 ## Approval log
 

@@ -4,7 +4,7 @@ title: two processes that open a new index at once can throw it away and nobody 
 column: testing
 status: tasked
 created: 2026-12-27T00:22:18+0100
-updated: 2026-12-27T13:19:11+0100
+updated: 2026-12-27T13:42:25+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -25,9 +25,9 @@ Found by the review for TRDD-4RA6VW47 on 2026-12-27. READ in the code: migrate i
 
 ## Acceptance
 
-- [ ] the version is read again inside the lock and a done step is passed over, held by a test with two processes
-- [ ] an orphan row in key_phrases is damage, held by a test
-- [ ] index-verify says when the index was last healed and why, and says so when the list cannot be read, held by a test
+- [x] the version is read again inside the lock and a done step is passed over, held by a test with two processes
+- [x] an orphan row in key_phrases is damage, held by a test
+- [x] index-verify says when the index was last healed and why, and says so when the list cannot be read, held by a test
 
 ## Notes
 

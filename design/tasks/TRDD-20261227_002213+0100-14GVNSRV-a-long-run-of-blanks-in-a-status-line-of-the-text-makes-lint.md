@@ -4,7 +4,7 @@ title: a long run of blanks in a Status line of the text makes lint take seconds
 column: testing
 status: tasked
 created: 2026-12-27T00:22:13+0100
-updated: 2026-12-27T13:19:05+0100
+updated: 2026-12-27T13:41:59+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -25,8 +25,8 @@ Found by the review for TRDD-4RA6VW47 on 2026-12-27 and tried again by the main 
 
 ## Acceptance
 
-- [ ] 200,000 blanks cost no more than a line without a claim, held by a test in the way of the other speed tests
-- [ ] a finding shows at most 200 characters of the claim, held by a test
+- [x] 200,000 blanks cost no more than a line without a claim, held by a test in the way of the other speed tests
+- [x] a finding shows at most 200 characters of the claim, held by a test
 
 ## Notes
 

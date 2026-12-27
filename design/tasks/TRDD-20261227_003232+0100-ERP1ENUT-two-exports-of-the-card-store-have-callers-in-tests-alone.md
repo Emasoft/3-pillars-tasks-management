@@ -4,7 +4,7 @@ title: two exports of the card store have callers in tests alone
 column: testing
 status: tasked
 created: 2026-12-27T00:32:32+0100
-updated: 2026-12-27T13:19:19+0100
+updated: 2026-12-27T13:42:37+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: refactor
@@ -25,7 +25,7 @@ Found by the review for TRDD-4RA6VW47 on 2026-12-27, read in the code and not ru
 
 ## Acceptance
 
-- [ ] each is removed with its tests, or the card says who uses it
+- [x] each is removed with its tests, or the card says who uses it
 
 ## Approval log
 

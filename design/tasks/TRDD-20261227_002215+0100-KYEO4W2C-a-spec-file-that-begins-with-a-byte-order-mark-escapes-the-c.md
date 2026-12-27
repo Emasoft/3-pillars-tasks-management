@@ -4,7 +4,7 @@ title: a spec file that begins with a byte order mark escapes the check of its s
 column: testing
 status: tasked
 created: 2026-12-27T00:22:15+0100
-updated: 2026-12-27T13:19:08+0100
+updated: 2026-12-27T13:42:03+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -25,7 +25,7 @@ Found by the review for TRDD-4RA6VW47 on 2026-12-27 and tried again by the main 
 
 ## Acceptance
 
-- [ ] both files are reported by lint, and an edit that writes such a status is refused in both, held by a test
+- [x] both files are reported by lint, and an edit that writes such a status is refused in both, held by a test
 
 ## Approval log
 

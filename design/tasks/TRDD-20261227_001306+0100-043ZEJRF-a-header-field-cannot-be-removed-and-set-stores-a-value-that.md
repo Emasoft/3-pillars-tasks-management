@@ -4,7 +4,7 @@ title: a header field cannot be removed and set stores a value that looks like a
 column: testing
 status: tasked
 created: 2026-12-27T00:13:06+0100
-updated: 2026-12-27T13:32:36+0100
+updated: 2026-12-27T13:41:51+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -38,7 +38,7 @@ Issue 76 of the repository (from the janitor project, 0.5.0). set <id> review-af
 
 ## Notes
 
-2026-12-27, correction of the last line of the Approval log: this TRDD was built in 313b3f1d alone; d9704ac1 belongs to TRDD-3QXDD87D. What passed on the release candidate built from 99da066c: all 129 Node test files, the lint and the type check. Owed: the tests of the mods and the Python tests, which failed on a full disk.
+2026-12-27, correction of the last line of the Approval log: this TRDD was built in 313b3f1d alone; d9704ac1 belongs to TRDD-3QXDD87D. What passed on the release candidate built from 99da066c: all 129 Node test files, the lint and the type check. Owed: the tests of the mods, which failed on a full disk, and the Python tests: 13 of their 14 failures and the error were in one file, which passed whole when it ran again alone; the last one, the Node suite started from pytest, has no known cause yet.
 
 ## Approval log
 

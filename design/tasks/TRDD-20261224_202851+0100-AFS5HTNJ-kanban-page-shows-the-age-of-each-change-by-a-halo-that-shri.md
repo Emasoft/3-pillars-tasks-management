@@ -1,10 +1,10 @@
 ---
 trdd-id: AFS5HTNJ
 title: kanban page shows the age of each change by a halo that shrinks, dims and turns purple, and is faster
-column: testing
+column: backburner
 status: tasked
 created: 2026-12-24T20:28:51+0100
-updated: 2026-12-27T12:53:38+0100
+updated: 2026-12-27T13:42:41+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -54,3 +54,4 @@ Order of the USER, 2026-12-24: "further improve the speed and the aesthetic of t
 - 2026-12-24T20:28:51+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
 - 2026-12-24T23:54:44+0100 — column → dev by main-agent@3-pillars-tasks-management. built on 2026-12-24 for the release after 0.3.0.
 - 2026-12-24T23:54:47+0100 — column → testing by main-agent@3-pillars-tasks-management. waits for the release after 0.3.0.
+- 2026-12-27T13:42:41+0100 — column → backburner by main-agent@3-pillars-tasks-management. built and released; only the comparison of speed in Chrome and Safari is left, and it needs a quiet machine (load below about 15 on 14 processors).
