@@ -4,7 +4,7 @@ title: questions that wait for the USER, in one list
 column: backburner
 status: tasked
 created: 2026-12-27T05:40:12+0100
-updated: 2026-12-27T21:00:14+0100
+updated: 2026-12-27T21:20:33+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -49,6 +49,7 @@ The questions of the main agent that only the USER can answer, in one place, so 
 - [ ] whether one check of a draft against a rule is enough (TRDD-WYTB5TM5, U3): rule-check of llm-ext takes no single question per request, and two separate requests for each comparison work only up to 8 rules
 - [ ] whether the converter may write golden rules with --user when nobody typed anything (TRDD-WYTB5TM5, U2): with its switch on, each draft that the USER saved becomes golden rules by itself, and the main agent may turn that switch on too
 - [ ] guarantor contract (TRDD-BKF4CA49, GitHub issue 21), ruled by the main agent on 2026-12-27 and open to change: a proposal may be put into archived/ without an approval, as long as a check reports it; and agents that share one OS user get no folder of a group, which shuts out agents of AI Maestro that run that way
+- [ ] GitHub issue 21: must the folder of a group be hidden from a non-member, or only refused? The directive of the USER of 2026-09-12 says "The folderss of other groups must be invisible and inaccessible to him"; the header of src/lib/pillar/group-folders.ts says that the folder need not be hidden, and names TRDD-VHTTXPUE of AI Maestro as the record of the owner, which was not read here. The contract, revision 4, only refuses
 
 ## Answers
 
