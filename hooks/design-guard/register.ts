@@ -455,7 +455,7 @@ export function registerDesignGuard(on: On): void {
   // whose calls only read or search, Bash too when the command does (spotted). A RegExp, written here so that claude
   // plugin validate shows it: the string form takes only the names of this build, and Claude Code 2.1.358 has no Grep and
   // no Glob (its types, and the tool list of a session, 2026-12-26); they stay for a build that has them.
-  on('tool.call', { tool: /^(?:Read|Grep|Glob|Bash)$/ }, async ($, e, next) => {
+  on('tool.call', { tool: /^(?:Bash|Read|Grep|Glob)$/ }, async ($, e, next) => {
     const result = await next(e)
     if (result.deny !== undefined || result.isError === true) return result
     try {

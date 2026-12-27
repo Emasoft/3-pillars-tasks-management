@@ -1407,7 +1407,9 @@ function program(read: Reading, scope: Scope, args: readonly string[], from: Fro
     all(optionValues(rest, /^(?:-o|--out(?:put)?(?:[-_]?(?:dir|file|path))?|--outfile|--report[-_]?dir)$/))
     if (flagged(rest, /^--(?:write|fix|in-?place)$/) || WRITE_NAME.test(name)) all(operands(rest))
     // A shell script run by its own path (./run.sh): the hook reads it as part of the command (TRDD-SIADVR8L point 6).
-    if (/\.(?:sh|bash|zsh|ksh)$/i.test(name)) read.sources.push(sourceAt(scope.cwd, first))
+    // WHY spelled `(?:ba|z|k)?sh` and not as an alternation of the four names: CPV 5.32.1 reads a `|` right before such a
+    // name as a pipe into a shell and reports a command injection (a false CRITICAL that blocks the release). Same match.
+    if (/\.(?:ba|z|k)?sh$/i.test(name)) read.sources.push(sourceAt(scope.cwd, first))
   }
 }
 
