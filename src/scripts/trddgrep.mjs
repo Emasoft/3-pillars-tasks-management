@@ -533,7 +533,12 @@ const STRICT_PARSE_VERBS = new Set(['edit', 'new', 'move', 'set', 'append', 'che
 // What each verb takes, read from its usage line, so that a new option needs no second list (TRDD-GSRPMTMG).
 const { correctFrom, valueOf } = await import('../lib/pillar/correction.ts')
 const READ_OPTIONS = ['--design-dir', '--limit', '--column', '--min-severity', '--rule', '--key-phrase', '--porcelain', '--json', '--no-index', '--error-class', '--version', ...KNOWN_FLAGS]
-const OPTIONS = MUTATING_VERB_USAGE.has(cmd) ? ['--design-dir', '--no-index', '--error-class', ...(MUTATING_VERB_USAGE.get(cmd)?.match(/--[a-z-]+/g) ?? [])] : READ_OPTIONS
+/** What a search takes: every word that is no verb, and --key-phrase. */
+const SEARCH_OPTIONS = ['--porcelain', '--limit', '--column', '--design-body', '--no-design-body', '--key-phrase']
+// What this verb takes, so that a try: line never offers an option that it refuses (TRDD-S9OG7ZNH).
+const verbOptions = TRDD_VERBS.get(cmd)
+const OWN_OPTIONS = MUTATING_VERB_USAGE.get(cmd)?.match(/--[a-z-]+/g) ?? (verbOptions ? [...verbOptions.switches, ...verbOptions.valued, ...verbOptions.global] : SEARCH_OPTIONS)
+const OPTIONS = ['help', '--help', '-h'].includes(cmd) ? READ_OPTIONS : ['--design-dir', '--no-index', '--error-class', '--version', '--help', ...OWN_OPTIONS]
 correctFrom('trddgrep', OPTIONS)
 if (!STRICT_PARSE_VERBS.has(cmd)) {
   const unknownFlag = argvOptions.find((t) => t.startsWith('--') && !KNOWN_FLAGS.has(t))
@@ -549,8 +554,6 @@ if (!STRICT_PARSE_VERBS.has(cmd)) {
 // write verb is refused before anything is written. --design-dir, --no-index and --error-class belong to every call. help, --help and -h
 // are no verbs of the table, and a call of help has lost these options before it gets here (helpWithoutOptions), so a request for usage is
 // never refused over an option (TRDD-YTMZIMXM).
-/** What a search takes: every word that is no verb, and --key-phrase. */
-const SEARCH_OPTIONS = ['--porcelain', '--limit', '--column', '--design-body', '--no-design-body', '--key-phrase']
 /** @type {[string, boolean][]} */
 const GIVEN = [
   ['--path', pathVal !== undefined], ['--design-body', designBodyFlag], ['--no-design-body', noDesignBodyFlag],
@@ -569,7 +572,8 @@ function unusedOption(option) {
   return `${option} belongs to ${listed(owners)}, not to ${TRDD_VERBS.has(cmd) ? `\`${cmd}\`` : 'a search'}`
 }
 if (!['help', '--help', '-h'].includes(cmd)) {
-  const unused = GIVEN.find(([option, given]) => given && !(TRDD_VERBS.has(cmd) ? takes(option) : SEARCH_OPTIONS.includes(option)))
+  // --key-phrase looks at one field of the header and reads no text, so nothing narrows which text it reads.
+  const unused = GIVEN.find(([option, given]) => given && (!(TRDD_VERBS.has(cmd) ? takes(option) : SEARCH_OPTIONS.includes(option)) || (keyPhraseVal !== undefined && option.endsWith('design-body'))))
   if (unused) {
     console.error(`trddgrep: ${unusedOption(unused[0])}`)
     finish(2, 'USAGE')

@@ -465,3 +465,34 @@ test('a long run of blanks in a Status line costs lint no more than the same lin
   const shown = /"([^"]*)"/.exec(found.message)[1]
   assert.ok(shown.length <= 200, `${shown.length} characters of the claim are shown`)
 })
+
+// TRDD-8M9SFWTQ: the text of a date line was cut at a comment by a quadratic expression, and a date the parser alone can read was called unreadable.
+test('a date line with a long run of blanks is read as fast as a short one, and a month of one digit is still a date', async () => {
+  const { buildSync } = await import('esbuild')
+  const out = path.join(T, 'trdd-doctor-dates.mjs')
+  buildSync({
+    entryPoints: [path.join(ROOT, 'src', 'lib', 'trdd-doctor.ts')], outfile: out, tsconfig: path.join(ROOT, 'tsconfig.json'),
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
+    banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
+  })
+  const { lintCorpus } = await import(pathToFileURL(out).href)
+  const write = (stamp) => fs.writeFileSync(path.join(DD, 'tasks', 'TRDD-20260705_100000+0200-DATE0001-a.md'), [
+    '---', 'trdd-id: DATE0001', 'title: a card', 'column: complete', 'status: tasked', 'created: 2026-07-05T10:00:00+0200', `updated: ${stamp}`, 'current-owner: user',
+    'created-by: user', 'assignee: user', 'task-type: feature', 'min-approval-requirement: none', 'release-via: publish', '---', '', '# a card', '',
+  ].join('\n'))
+  const time = (stamp) => {
+    write(stamp)
+    const before = process.cpuUsage()
+    lintCorpus(DD)
+    const { user, system } = process.cpuUsage(before)
+    return (user + system) / 1000
+  }
+  const short = Math.min(...[1, 2, 3].map(() => time('2026-07-05T10:00:00Z')))
+  const long = Math.min(...[1, 2].map(() => time(`2026-07-05T10:00:00Z${' '.repeat(100_000)}`)))
+  assert.ok(long < short * 3 + 300, `${long} ms with the blanks, ${short} ms without`)
+  for (const stamp of ['2026-7-5 10:00:00', '2026-07-05T10:00:00Z']) {
+    write(stamp)
+    const rules = lintCorpus(DD).findings.filter((f) => f.id === 'DATE0001').map((f) => f.rule)
+    assert.ok(!rules.includes('TERMINAL-WITHOUT-CHECKLIST'), `${stamp}: ${rules}`)
+  }
+})

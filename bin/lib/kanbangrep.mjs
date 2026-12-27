@@ -6534,7 +6534,7 @@ function loadCorpus(designDir, onUnreadable) {
         continue;
       }
       const body = parsed.body ?? "";
-      const written = (key) => new RegExp(`^${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}:[ \\t]*(.*)$`, "m").exec(header)?.[1]?.replace(/\s+#.*$/, "").trim() ?? "";
+      const written = (key) => new RegExp(`^${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}:[ \\t]*(.*)$`, "m").exec(header)?.[1]?.replace(/(?<!\s)\s+#.*$/, "").trim() ?? "";
       cards.push({
         dateText: Object.fromEntries(dated.map((key) => [key, written(key)])),
         id: normalizeTrddRef(parsed.id),
@@ -7045,7 +7045,7 @@ function lintCorpus(designDir) {
     }
     const CHECKLIST_GATED = ["complete", "completed", "published", "live"];
     if (CHECKLIST_GATED.includes(c.column)) {
-      const day = frontmatterDay(c.dateText["updated"] || c.fm["updated"]);
+      const day = frontmatterDay(c.dateText["updated"]) || frontmatterDay(c.fm["updated"]);
       const boundaryNote = day ? "" : " (the 2026-07-31 grandfather boundary could not be evaluated: `updated:` is unparseable \u2014 failing open; the boundary reads `updated:` as a proxy for the terminal transition)";
       if (!day || day >= CHECKLIST_GATE_SINCE) {
         const back = restorableColumn(c.fm["pre-block-column"]) || "dev";
@@ -8376,14 +8376,19 @@ ${logLine}
   lines.splice(insertAt, 0, logLine, ...gluedToLog ? [""] : []);
   return lines.join("\n");
 }
+function gitPlace(filePath) {
+  const dir = fs11.realpathSync(path14.dirname(filePath));
+  const name = path14.basename(filePath);
+  return { dir, name, full: path14.join(dir, name) };
+}
 function gitTracks2(filePath) {
   try {
-    execFileSync3("git", ["ls-files", "--error-unmatch", "--", path14.basename(filePath)], { cwd: path14.dirname(filePath), stdio: "pipe", env: { ...process.env, LC_ALL: "C" } });
+    execFileSync3("git", ["ls-files", "--error-unmatch", "--", path14.basename(filePath)], { cwd: gitPlace(filePath).dir, stdio: "pipe", env: { ...process.env, LC_ALL: "C" } });
     return true;
   } catch (err) {
     const { status, code, stderr } = err;
     if (status === 1 || /not a git repository/.test(String(stderr ?? ""))) return false;
-    let dir = path14.resolve(path14.dirname(filePath));
+    let dir = gitPlace(filePath).dir;
     while (code === "ENOENT" && !fs11.existsSync(path14.join(dir, ".git"))) {
       if (dir === path14.dirname(dir)) return false;
       dir = path14.dirname(dir);
@@ -8392,8 +8397,9 @@ function gitTracks2(filePath) {
   }
 }
 function gitMove(from, to) {
+  const source = gitPlace(from);
   try {
-    execFileSync3("git", ["mv", from, to], { cwd: path14.dirname(from), stdio: "pipe" });
+    execFileSync3("git", ["mv", source.full, gitPlace(to).full], { cwd: source.dir, stdio: "pipe" });
   } catch (err) {
     if (!fs11.existsSync(from) && fs11.existsSync(to)) fs11.renameSync(to, from);
     throw err;
@@ -8413,7 +8419,7 @@ function moveZone(designDir, from, toZone) {
     throw new Error(`the destination ${path14.basename(toPath)} already exists \u2014 refusing to overwrite it`);
   }
   try {
-    if (gitTracks2(from.filePath)) {
+    if (gitTracks2(from.filePath) && gitTop(gitPlace(from.filePath).dir) === gitTop(gitPlace(toPath).dir)) {
       gitMove(from.filePath, toPath);
       return { toPath, tracked: true };
     }
@@ -8423,10 +8429,11 @@ function moveZone(designDir, from, toZone) {
   fs11.renameSync(from.filePath, toPath);
   return { toPath, tracked: false };
 }
-function stageMovedFile(designDir, filePath) {
+function stageMovedFile(filePath) {
   try {
-    execFileSync3("git", ["add", "-u", "--", filePath], {
-      cwd: path14.dirname(designDir),
+    const { dir, name } = gitPlace(filePath);
+    execFileSync3("git", ["add", "-u", "--", name], {
+      cwd: dir,
       stdio: "pipe"
     });
     return true;
@@ -8474,10 +8481,9 @@ function renameTrddFile(fromPath, toPath) {
   fs11.renameSync(fromPath, toPath);
   return { tracked: false };
 }
-function undoRenameTrddFile(designDir, fromPath, toPath, tracked, originalContent) {
-  const projectRoot = path14.dirname(designDir);
+function undoRenameTrddFile(fromPath, toPath, tracked, originalContent) {
   try {
-    if (tracked) execFileSync3("git", ["mv", toPath, fromPath], { cwd: projectRoot, stdio: "pipe" });
+    if (tracked) gitMove(toPath, fromPath);
     else fs11.renameSync(toPath, fromPath);
   } catch {
     try {
@@ -8524,10 +8530,9 @@ function editAt(filePath, edits, logLine) {
   if (why) throw classedError("RULE", `refusing the write: ${why}`);
   atomicWriteSync(filePath, next);
 }
-function undoMoveZone(designDir, fromPath, toPath, tracked) {
-  const projectRoot = path14.dirname(designDir);
+function undoMoveZone(fromPath, toPath, tracked) {
   try {
-    if (tracked) execFileSync3("git", ["mv", toPath, fromPath], { cwd: projectRoot, stdio: "pipe" });
+    if (tracked) gitMove(toPath, fromPath);
     else fs11.renameSync(toPath, fromPath);
   } catch {
     try {
@@ -8540,7 +8545,7 @@ function editAfterMove(designDir, originalPath, newPath, tracked, edits, logLine
   try {
     editAt(newPath, edits, logLine);
   } catch (err) {
-    undoMoveZone(designDir, originalPath, newPath, tracked);
+    undoMoveZone(originalPath, newPath, tracked);
     throw err;
   }
 }
@@ -8614,7 +8619,7 @@ function promoteTrdd(designDir, id, opts) {
     if ("refusal" in zoneMove) return { ok: false, status: 409, errorClass: "FAILED", error: zoneMove.refusal };
     const { toPath: newPath, tracked } = zoneMove;
     editAfterMove(designDir, trdd.filePath, newPath, tracked, fields, logLine);
-    const unstaged = tracked && !stageMovedFile(designDir, newPath);
+    const unstaged = tracked && !stageMovedFile(newPath);
     return { ok: true, id: trdd.id, from: "proposals", to: "tasks", column: dependency?.moved?.to ?? "planned", filePath: newPath, tracked, ...dependency?.moved ? { dependencyMove: dependency.moved } : {}, ...unstaged ? { cleanupWarning: unstagedWarning(newPath) } : {} };
   });
 }
@@ -9178,7 +9183,7 @@ function unsetTrddField(designDir, id, field, opts) {
     const before = fs11.readFileSync(trdd.filePath, "utf-8");
     const migrated = migrateLegacyApprovalTier(before).content;
     let content = removeFrontmatterField(migrated, field);
-    if (content === migrated) return { ok: false, status: 409, error: `refusing the set: ${trdd.id} has no \`${field}:\`, so there is nothing to remove` };
+    if (removeFrontmatterField(before, field) === before) return { ok: false, status: 409, error: `refusing the set: ${trdd.id} has no \`${field}:\`, so there is nothing to remove` };
     if (opts.bump !== false) content = setFrontmatterField(content, "updated", opts.iso);
     const violations = introducedViolations(candidateFrontmatter(before.split("\n")), candidateFrontmatter(content.split("\n")), trdd.zone);
     if (violations.length) return { ok: false, status: 409, error: `refusing the set \u2014 it would introduce: ${violations.join("; ")}` };
@@ -9311,15 +9316,13 @@ ${field}: ${value}
     try {
       atomicWriteSync(renamedTo ?? trdd.filePath, content);
       if (renamedTo && renameTracked) {
-        const top = fs11.realpathSync(
-          execFileSync3("git", ["rev-parse", "--show-toplevel"], { cwd: path14.dirname(designDir), encoding: "utf-8", stdio: "pipe" }).trim()
-        );
-        const dir = fs11.realpathSync(path14.dirname(renamedTo));
+        const { dir } = gitPlace(renamedTo);
+        const top = gitTop(dir);
         const announced = {
           from: path14.relative(top, path14.join(dir, path14.basename(trdd.filePath))),
           to: path14.relative(top, path14.join(dir, path14.basename(renamedTo)))
         };
-        if (!stageMovedFile(designDir, renamedTo)) {
+        if (!stageMovedFile(renamedTo)) {
           throw new Error(
             `could not stage the renamed card ${path14.basename(renamedTo)} \u2014 the index would otherwise hold the OLD blob at the NEW path`
           );
@@ -9327,7 +9330,7 @@ ${field}: ${value}
         stagedRename = announced;
       }
     } catch (err) {
-      if (renamedTo) undoRenameTrddFile(designDir, trdd.filePath, renamedTo, renameTracked, before);
+      if (renamedTo) undoRenameTrddFile(trdd.filePath, renamedTo, renameTracked, before);
       throw err;
     }
     return {
@@ -9513,11 +9516,11 @@ function archiveTrddOnly(designDir, id, opts) {
     }
     const { toPath: newPath, tracked } = stagedMove;
     editAfterMove(designDir, trdd.filePath, newPath, tracked, edits, logLine);
-    const unstaged = tracked && !stageMovedFile(designDir, newPath);
+    const unstaged = tracked && !stageMovedFile(newPath);
     return { ok: true, id: trdd.id, from: trdd.zone, to: "archived", column: finalColumn, filePath: newPath, tracked, ...unstaged ? { cleanupWarning: unstagedWarning(newPath) } : {} };
   });
 }
-var idFromFilename, STATE_HEADING_SOURCE, LEGACY_TIER_LABEL, PENDING_COLUMNS, textsOf, dependencyCard, HOME_PATH, NOT_A_PERSON, namesAccount, REQUIRED_FIELDS, LINK_LISTS, supersededWay;
+var idFromFilename, STATE_HEADING_SOURCE, gitTop, LEGACY_TIER_LABEL, PENDING_COLUMNS, textsOf, dependencyCard, HOME_PATH, NOT_A_PERSON, namesAccount, REQUIRED_FIELDS, LINK_LISTS, supersededWay;
 var init_trdd_store = __esm({
   "src/lib/trdd-store.ts"() {
     init_kinds();
@@ -9540,6 +9543,7 @@ var init_trdd_store = __esm({
     init_trdd_vocabulary();
     idFromFilename = trddIdFromFilename;
     STATE_HEADING_SOURCE = String.raw`^##[ \t]*⏵?[ \t]*STATE(?![\w-])(?![ \t]+\w)`;
+    gitTop = (dir) => fs11.realpathSync(execFileSync3("git", ["rev-parse", "--show-toplevel"], { cwd: dir, encoding: "utf-8", stdio: "pipe" }).trim());
     LEGACY_TIER_LABEL = { "0": "none", "1": "chief-of-staff", "2": "manager", "3": "user" };
     PENDING_COLUMNS = /* @__PURE__ */ new Set(["proposal", "superseded", "cancelled"]);
     textsOf = (deps) => deps.map((d) => d.text).join(", ");

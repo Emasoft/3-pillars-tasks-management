@@ -193,3 +193,64 @@ test('when git renames the file and then fails, the card is put back and the mov
   assert.deepEqual(files('tasks'), [])
   assert.match(git('ls-files', 'design').stdout, /^design\/proposals\//)
 })
+
+// TRDD-DIBCTHZJ: git refuses a path spelled through a link into a repository, and a git that runs above a design/ with a .git of its own
+// does not see it. Every one of these moves was a refusal, or left a rename in the index that was not on disk.
+/** The verbs run from another folder, with the design folder as that project spells it. */
+const from = (dir, ...args) => {
+  const r = spawnSync(NODE, [DIST, '--design-dir', path.join(dir, 'design'), ...args], { cwd: dir, encoding: 'utf8', env: { ...process.env, HOME: T, NO_COLOR: '1' } })
+  assert.equal(r.status, 0, out(r))
+  assert.doesNotMatch(r.stderr, /could not stage/)
+  return r
+}
+/** What git holds of the one card is what stands on disk, in this zone, and nothing is left unstaged. */
+function staged(repo, zone) {
+  const say = (...args) => spawnSync('git', ['-C', repo, ...args], { encoding: 'utf8' }).stdout
+  const [held, ...more] = say('ls-files', '--', '*.md').trim().split('\n')
+  assert.deepEqual(more, [], 'the index holds a second card')
+  assert.match(held, new RegExp(`(^|/)${zone}/[^/]+\\.md$`))
+  assert.equal(say('show', `:${held}`), fs.readFileSync(path.join(repo, held), 'utf8'))
+  assert.equal(say('diff', '--name-only'), '')
+}
+
+test('a followed card moves, is renamed and is archived through a linked design folder, and the change is staged', () => {
+  const { id } = proposal()
+  const other = path.join(T, 'other')
+  fs.mkdirSync(other)
+  fs.symlinkSync(path.join(PROJ, 'design'), path.join(other, 'design'))
+  from(other, 'move', id, 'planned', '--approver', 'user')
+  staged(PROJ, 'tasks')
+  from(other, 'set', id, 'title', 'another title')
+  staged(PROJ, 'tasks')
+  assert.match(files('tasks')[0], /-another-title\.md$/)
+  from(other, 'move', id, 'cancelled', '--approver', 'user', '--reason', 'probe')
+  staged(PROJ, 'archived')
+})
+
+test('a followed card moves into a zone that is a link: into the same repository with git, into another one as a plain rename', () => {
+  for (const inside of [true, false]) {
+    const { name, id } = proposal()
+    const target = inside ? path.join(PROJ, 'shared', 'tasks') : path.join(T, 'elsewhere', 'tasks')
+    fs.mkdirSync(target, { recursive: true })
+    if (!inside) assert.equal(spawnSync('git', ['-C', path.join(T, 'elsewhere'), 'init', '-q']).status, 0)
+    const zone = path.join(PROJ, 'design', 'tasks')
+    if (fs.existsSync(zone)) fs.renameSync(zone, path.join(T, `was-${inside}`))
+    fs.symlinkSync(target, zone)
+    from(PROJ, 'move', id, 'planned', '--approver', 'user')
+    assert.ok(fs.existsSync(path.join(target, name)))
+    assert.equal(git('ls-files', '--', `shared/tasks/${name}`).stdout.trim(), inside ? `shared/tasks/${name}` : '')
+  }
+})
+
+test('a design folder that is a repository of its own: moves and titles are staged there', () => {
+  const { id } = proposal(false)
+  const own = path.join(PROJ, 'design')
+  const inOwn = (...args) => spawnSync('git', ['-C', own, '-c', 'user.email=probe@example.invalid', '-c', 'user.name=probe', ...args], { encoding: 'utf8' })
+  inOwn('init', '-q')
+  inOwn('add', 'proposals')
+  assert.equal(inOwn('commit', '-q', '-m', 'card').status, 0)
+  from(PROJ, 'set', id, 'title', 'another title')
+  staged(own, 'proposals')
+  from(PROJ, 'move', id, 'planned', '--approver', 'user')
+  staged(own, 'tasks')
+})

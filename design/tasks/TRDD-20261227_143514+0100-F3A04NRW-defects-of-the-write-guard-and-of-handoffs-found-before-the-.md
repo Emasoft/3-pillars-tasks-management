@@ -1,0 +1,32 @@
+---
+trdd-id: F3A04NRW
+title: defects of the write guard and of handoffs found before the release after 0.5.0
+column: backburner
+status: tasked
+created: 2026-12-27T14:35:14+0100
+updated: 2026-12-27T14:35:14+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: bugfix
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-12-27T14:35:14+0100
+---
+
+# defects of the write guard and of handoffs found before the release after 0.5.0
+
+Found by the review of the release candidate on 2026-12-27; each is cross-checked before it is fixed. Guard: a report whose text only mentions a card is refused when its path holds a variable; reading through the plugin's own tool path or launcher is refused; a script is read as if it ran in the session folder; a shell option with a word of its own hides the script; a sourced file over 16 KiB makes reads fail; a long run of dots takes seconds; the hint fires for a search word and for parallel reads; a claude option before plugin hides the command. Handoffs: with a linked design folder it says that no TRDD is in work.
+
+## Acceptance
+
+- [ ] each confirmed case is held by a test, and what the guard cannot see is said in the README
+
+## Approval log
+
+- 2026-12-27T14:35:14+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.

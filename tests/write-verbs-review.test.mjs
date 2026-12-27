@@ -350,3 +350,13 @@ test('TRDD-043ZEJRF: the refusal of superseded-by names the way out', () => {
   refused(/move <id> cancelled --reason/, 'set', A, 'superseded-by', 'owner/repo#12')
   refused(/move <id> cancelled --reason/, 'move', A, 'superseded', '--approver', 'user', '--superseded-by', 'owner/repo#12')
 })
+
+test('TRDD-8M9SFWTQ: set approval-tier --unset takes the old field away and keeps what it said', () => {
+  card(A, { extra: ['approval-tier: 2'] })
+  const text = read(A).split('\n').filter((l) => !l.startsWith('min-approval-requirement')).join('\n')
+  fs.writeFileSync(fileOf(A), text)
+  ok('set', A, 'approval-tier', '--unset')
+  assert.doesNotMatch(read(A), /^approval-tier/m)
+  assert.match(read(A), /^min-approval-requirement: manager$/m)
+  refused(/nothing to remove/, 'set', A, 'approval-tier', '--unset')
+})

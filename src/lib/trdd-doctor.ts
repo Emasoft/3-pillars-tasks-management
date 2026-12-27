@@ -561,7 +561,7 @@ export function loadCorpus(designDir: string, onUnreadable?: (file: string, erro
         continue
       }
       const body = parsed.body ?? ''
-      const written = (key: string): string => new RegExp(`^${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:[ \\t]*(.*)$`, 'm').exec(header)?.[1]?.replace(/\s+#.*$/, '').trim() ?? ''
+      const written = (key: string): string => new RegExp(`^${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:[ \\t]*(.*)$`, 'm').exec(header)?.[1]?.replace(/(?<!\s)\s+#.*$/, '').trim() ?? ''
       cards.push({
         dateText: Object.fromEntries(dated.map((key) => [key, written(key)])),
         id: normalizeTrddRef(parsed.id),
@@ -1363,7 +1363,8 @@ export function lintCorpus(designDir: string): DoctorReport {
     const CHECKLIST_GATED = ['complete', 'completed', 'published', 'live']
     if (CHECKLIST_GATED.includes(c.column)) {
       // TRDD-4KCOFB8H: the day is the one the line names. Read off the parsed instant it was the UTC day, one early for a night time.
-      const day = frontmatterDay(c.dateText['updated'] || c.fm['updated'])
+      // A day or month of one digit is read by the parser alone, so its answer is asked when the text gives none.
+      const day = frontmatterDay(c.dateText['updated']) || frontmatterDay(c.fm['updated'])
       // An unparseable `updated:` FAILS OPEN: the boundary cannot be evaluated, and skipping
       // would silently grandfather the card forever — the gate must flag, never silently
       // skip, when its own input is garbage (TRDD-PTFPGSLV). The boundary itself is an

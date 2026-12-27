@@ -7706,9 +7706,18 @@ async function runPillarCli(kind, argv) {
     const positional = [...marked.slice(0, markerAt), ...marked.slice(markerAt + 1)];
     const cmd = positional[0] ?? "list";
     const takes = (option) => verbsWith(option, verbs).includes(cmd);
+    const helpAsked = ["help", "--help", "-h"].includes(cmd);
     const target = positional[1];
     const trddSelector = kind.name === "prrd" && cmd === "validate" && target !== void 0 && (/^(?:TRDD-)?[A-Z0-9]{8}$/i.test(target.trim()) || TRDD_KIND.isDocument(path15.basename(target))) ? target : void 0;
-    if (!takes("--at-line") && rawEdits.length > 0) {
+    const own = verbs.get(cmd);
+    correctFrom(tool, helpAsked ? OPTIONS : [
+      "--design-dir",
+      "--error-class",
+      "--version",
+      "--help",
+      ...trddSelector !== void 0 ? ["--json"] : own ? [...own.switches, ...own.valued, ...own.global] : ["--limit", "--porcelain"]
+    ], [], argv);
+    if (!takes("--at-line") && rawEdits.length > 0 && !helpAsked) {
       const present = [
         rawEdits.some((e) => e.line !== void 0) ? "--at-line" : null,
         rawEdits.some((e) => e.expect !== void 0) ? "--expect" : null,
@@ -7717,7 +7726,7 @@ async function runPillarCli(kind, argv) {
       ].filter((f) => f !== null);
       throw new UsageError(`${present.join("/")} apply only to \`edit\` (got them on \`${cmd}\`)`);
     }
-    if (!["help", "--help", "-h"].includes(cmd)) {
+    if (!helpAsked) {
       const given = [
         ["--no-bump", noBump],
         ["--upgrade", upgrade],
@@ -7728,8 +7737,9 @@ async function runPillarCli(kind, argv) {
         ["--limit", limitVal !== void 0],
         ["--porcelain", porcelain]
       ];
+      if (trddSelector !== void 0 && given.some(([, on]) => on)) throw new UsageError("validate <TRDD> accepts --design-dir and --json only");
       for (const [option, on] of given) {
-        if (!on || trddSelector !== void 0 || (verbs.has(cmd) ? takes(option) : option === "--limit" || option === "--porcelain")) continue;
+        if (!on || (verbs.has(cmd) ? takes(option) : option === "--limit" || option === "--porcelain")) continue;
         const owners = verbsWith(option, verbs).map((name) => `\`${name}\``);
         const where = owners.length > 0 ? `applies only to ${listed(owners)}` : `is an option of no ${tool} verb`;
         throw new UsageError(`${option} ${where} (got it on \`${cmd}\`)`);
@@ -7746,7 +7756,7 @@ async function runPillarCli(kind, argv) {
       if (e instanceof MetaSetError) throw new UsageError(e.message);
       throw e;
     }
-    if (json) {
+    if (json && !helpAsked) {
       if (kind.name !== "prrd") throw new UsageError(`--json applies only to prrdgrep (got it on ${tool})`);
       if (porcelain) throw new UsageError("--json and --porcelain cannot be used together: give one");
       if (trddSelector === void 0 && (!takes("--json") || cmd === "validate")) throw new UsageError(`--json applies only to \`list\`, \`show\`, or \`validate <TRDD>\` (got it on \`${cmd}\`)`);
@@ -7834,9 +7844,6 @@ async function runPillarCli(kind, argv) {
       return process.exit(0);
     }
     if (trddSelector !== void 0) {
-      if (porcelain || limitVal !== void 0 || userAuthority) {
-        throw new UsageError("validate <TRDD> accepts --design-dir and --json only");
-      }
       const { validateTrddRequirements: validateTrddRequirements2 } = await Promise.resolve().then(() => (init_trdd_validation_check(), trdd_validation_check_exports));
       const { id, golden, silver, inputError, exitCode } = await validateTrddRequirements2(designDir, trddSelector);
       if (json) {

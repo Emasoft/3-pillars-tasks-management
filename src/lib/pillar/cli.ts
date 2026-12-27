@@ -503,14 +503,19 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     // The verb table of THIS tool decides which verb an option belongs to (TRDD-YTMZIMXM, TRDD-XHYXGIJK: specgrep asked the table of
     // prrdgrep); a search word takes --limit and --porcelain and no other.
     const takes = (option: string): boolean => verbsWith(option, verbs).includes(cmd)
+    const helpAsked = ['help', '--help', '-h'].includes(cmd)
     const target = positional[1]
     // Bare structural validation stays zero-arity unless PRRD names a card.
     const trddSelector = kind.name === "prrd" && cmd === "validate" && target !== undefined &&
       (/^(?:TRDD-)?[A-Z0-9]{8}$/i.test(target.trim()) || TRDD_KIND.isDocument(path.basename(target))) ? target : undefined
+    // Again, now that the verb is known: a try: line never offers an option that this verb refuses (TRDD-S9OG7ZNH).
+    const own = verbs.get(cmd)
+    correctFrom(tool, helpAsked ? OPTIONS : ['--design-dir', '--error-class', '--version', '--help',
+      ...(trddSelector !== undefined ? ['--json'] : own ? [...own.switches, ...own.valued, ...own.global] : ['--limit', '--porcelain'])], [], argv)
     // WHY (TRDD-CFNN5M55): silently ignoring a consumed write flag on a read verb hid typos such as
     // `prrdgrep show S7 --replace x` (exit 0, nothing written, nothing said). The parser has already
     // swallowed the flags, so refuse here, naming the ones actually present.
-    if (!takes('--at-line') && rawEdits.length > 0) {
+    if (!takes('--at-line') && rawEdits.length > 0 && !helpAsked) {
       const present = [
         rawEdits.some((e) => e.line !== undefined) ? '--at-line' : null,
         rawEdits.some((e) => e.expect !== undefined) ? '--expect' : null,
@@ -522,14 +527,14 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     // EVERY OPTION that is taken off the line before the verb is known is judged HERE (TRDD-XHYXGIJK; the CFNN5M55 class of bug above): on a
     // verb that does not use it, it was dropped with exit 0, and the call answered another question than the one asked. The --at-line
     // triples are judged above and --json below, each with words of its own. help takes any line.
-    if (!['help', '--help', '-h'].includes(cmd)) {
+    if (!helpAsked) {
       const given: [string, boolean][] = [
         ['--no-bump', noBump], ['--upgrade', upgrade], ['--meta', metaArgs.length > 0], ['--path', pathVal !== undefined],
         ['--scope', scopeVal !== undefined], ['--user', userAuthority], ['--limit', limitVal !== undefined], ['--porcelain', porcelain],
       ]
+      if (trddSelector !== undefined && given.some(([, on]) => on)) throw new UsageError('validate <TRDD> accepts --design-dir and --json only')
       for (const [option, on] of given) {
-        // validate <TRDD> refuses the options it does not take below, naming the two it does.
-        if (!on || trddSelector !== undefined || (verbs.has(cmd) ? takes(option) : option === '--limit' || option === '--porcelain')) continue
+        if (!on || (verbs.has(cmd) ? takes(option) : option === '--limit' || option === '--porcelain')) continue
         const owners = verbsWith(option, verbs).map((name) => `\`${name}\``)
         const where = owners.length > 0 ? `applies only to ${listed(owners)}` : `is an option of no ${tool} verb`
         throw new UsageError(`${option} ${where} (got it on \`${cmd}\`)`)
@@ -550,7 +555,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
       throw e
     }
     // JSON must not be silently ignored: it applies to PRRD rule list/show and explicit card validation, not porcelain.
-    if (json) {
+    if (json && !helpAsked) {
       if (kind.name !== 'prrd') throw new UsageError(`--json applies only to prrdgrep (got it on ${tool})`)
       if (porcelain) throw new UsageError("--json and --porcelain cannot be used together: give one")
       if (trddSelector === undefined && (!takes('--json') || cmd === 'validate')) throw new UsageError(`--json applies only to \`list\`, \`show\`, or \`validate <TRDD>\` (got it on \`${cmd}\`)`)
@@ -697,9 +702,6 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
       return process.exit(0)
     }
     if (trddSelector !== undefined) {
-      if (porcelain || limitVal !== undefined || userAuthority) {
-        throw new UsageError("validate <TRDD> accepts --design-dir and --json only")
-      }
       // A missing PRRD is not applicable only after a bound card read.
       const { validateTrddRequirements } = await import("../trdd-validation-check")
       const { id, golden, silver, inputError, exitCode } = await validateTrddRequirements(designDir, trddSelector)

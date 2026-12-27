@@ -825,18 +825,32 @@ export function appendToSection(content: string, marker: string, logLine: string
 // ── mutations ────────────────────────────────────────────────────────────────
 
 /**
+ * The place of a file as git has to be told it (TRDD-DIBCTHZJ): the real folder, to run git in, and the real path. `design/`, or one zone of
+ * it, can be a link into a subfolder of a repository, and git refuses a path spelled through such a link as outside of the repository;
+ * `design/` can also be a repository of its own, which a git that runs in the folder above does not see.
+ */
+function gitPlace(filePath: string): { dir: string; name: string; full: string } {
+  const dir = fs.realpathSync(path.dirname(filePath))
+  const name = path.basename(filePath)
+  return { dir, name, full: path.join(dir, name) }
+}
+
+/** The top of the work tree that holds this folder. */
+const gitTop = (dir: string): string => fs.realpathSync(execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: dir, encoding: 'utf-8', stdio: 'pipe' }).trim())
+
+/**
  * Does git follow this file? false for an untracked or ignored file and for a folder that is no repository. Every other answer of git is
  * thrown: taken for "untracked" (TRDD-6LLCO347), a move went on as a plain rename and nothing was staged.
  */
 function gitTracks(filePath: string): boolean {
   try {
-    execFileSync('git', ['ls-files', '--error-unmatch', '--', path.basename(filePath)], { cwd: path.dirname(filePath), stdio: 'pipe', env: { ...process.env, LC_ALL: 'C' } })
+    execFileSync('git', ['ls-files', '--error-unmatch', '--', path.basename(filePath)], { cwd: gitPlace(filePath).dir, stdio: 'pipe', env: { ...process.env, LC_ALL: 'C' } })
     return true
   } catch (err) {
     const { status, code, stderr } = err as { status?: number | null; code?: string; stderr?: Buffer }
     if (status === 1 || /not a git repository/.test(String(stderr ?? ''))) return false
     // No git installed: only a .git folder or file above the card says there is a repository to keep in step.
-    let dir = path.resolve(path.dirname(filePath))
+    let dir = gitPlace(filePath).dir
     while (code === 'ENOENT' && !fs.existsSync(path.join(dir, '.git'))) {
       if (dir === path.dirname(dir)) return false
       dir = path.dirname(dir)
@@ -847,8 +861,9 @@ function gitTracks(filePath: string): boolean {
 
 /** `git mv` of a followed file. git can rename the file and then fail to write the index, so a failure puts the file back: nothing changed. */
 function gitMove(from: string, to: string): void {
+  const source = gitPlace(from)
   try {
-    execFileSync('git', ['mv', from, to], { cwd: path.dirname(from), stdio: 'pipe' })
+    execFileSync('git', ['mv', source.full, gitPlace(to).full], { cwd: source.dir, stdio: 'pipe' })
   } catch (err) {
     if (!fs.existsSync(from) && fs.existsSync(to)) fs.renameSync(to, from)
     throw err
@@ -884,7 +899,8 @@ function moveZone(
     throw new Error(`the destination ${path.basename(toPath)} already exists — refusing to overwrite it`)
   }
   try {
-    if (gitTracks(from.filePath)) {
+    // A zone that is a link into another repository cannot be reached by a `git mv`: that move is a plain rename, as for an untracked file.
+    if (gitTracks(from.filePath) && gitTop(gitPlace(from.filePath).dir) === gitTop(gitPlace(toPath).dir)) {
       gitMove(from.filePath, toPath)
       return { toPath, tracked: true }
     }
@@ -927,10 +943,11 @@ function moveZone(
  *
  * Returns true when the file is staged, false when the `git add` failed.
  */
-function stageMovedFile(designDir: string, filePath: string): boolean {
+function stageMovedFile(filePath: string): boolean {
   try {
-    execFileSync('git', ['add', '-u', '--', filePath], {
-      cwd: path.dirname(designDir),
+    const { dir, name } = gitPlace(filePath)
+    execFileSync('git', ['add', '-u', '--', name], {
+      cwd: dir,
       stdio: 'pipe',
     })
     return true
@@ -1057,15 +1074,13 @@ function renameTrddFile(fromPath: string, toPath: string): { tracked: boolean } 
  * error is the one worth propagating.
  */
 function undoRenameTrddFile(
-  designDir: string,
   fromPath: string,
   toPath: string,
   tracked: boolean,
   originalContent?: string,
 ): void {
-  const projectRoot = path.dirname(designDir)
   try {
-    if (tracked) execFileSync('git', ['mv', toPath, fromPath], { cwd: projectRoot, stdio: 'pipe' })
+    if (tracked) gitMove(toPath, fromPath)
     else fs.renameSync(toPath, fromPath)
   } catch {
     try {
@@ -1209,10 +1224,9 @@ function editAt(filePath: string, edits: Array<[string, string | null]>, logLine
  * Best-effort by construction: if the reversal itself fails there is nothing further this
  * process can do, and the ORIGINAL error is the one worth propagating.
  */
-function undoMoveZone(designDir: string, fromPath: string, toPath: string, tracked: boolean): void {
-  const projectRoot = path.dirname(designDir)
+function undoMoveZone(fromPath: string, toPath: string, tracked: boolean): void {
   try {
-    if (tracked) execFileSync('git', ['mv', toPath, fromPath], { cwd: projectRoot, stdio: 'pipe' })
+    if (tracked) gitMove(toPath, fromPath)
     else fs.renameSync(toPath, fromPath)
   } catch {
     // `git mv` can refuse for reasons a plain rename does not care about; the file being
@@ -1251,7 +1265,7 @@ function editAfterMove(
   try {
     editAt(newPath, edits, logLine)
   } catch (err) {
-    undoMoveZone(designDir, originalPath, newPath, tracked)
+    undoMoveZone(originalPath, newPath, tracked)
     throw err
   }
 }
@@ -1411,7 +1425,7 @@ export function promoteTrdd(
 
   editAfterMove(designDir, trdd.filePath, newPath, tracked, fields, logLine)
   // TRDD-6LLCO347: `git mv` carries the OLD content in the index, so without this the commit held an unapproved card in tasks/.
-  const unstaged = tracked && !stageMovedFile(designDir, newPath)
+  const unstaged = tracked && !stageMovedFile(newPath)
   return { ok: true, id: trdd.id, from: 'proposals', to: 'tasks', column: dependency?.moved?.to ?? 'planned', filePath: newPath, tracked, ...(dependency?.moved ? { dependencyMove: dependency.moved } : {}), ...(unstaged ? { cleanupWarning: unstagedWarning(newPath) } : {}) }
   })
 }
@@ -2406,7 +2420,8 @@ export function unsetTrddField(designDir: string, id: string, field: string, opt
     const before = fs.readFileSync(trdd.filePath, 'utf-8')
     const migrated = migrateLegacyApprovalTier(before).content
     let content = removeFrontmatterField(migrated, field)
-    if (content === migrated) return { ok: false, status: 409, error: `refusing the set: ${trdd.id} has no \`${field}:\`, so there is nothing to remove` }
+    // Judged on the file as it is: the migration takes the old approval-tier away by itself, and that is the removal asked for.
+    if (removeFrontmatterField(before, field) === before) return { ok: false, status: 409, error: `refusing the set: ${trdd.id} has no \`${field}:\`, so there is nothing to remove` }
     if (opts.bump !== false) content = setFrontmatterField(content, 'updated', opts.iso)
     const violations = introducedViolations(candidateFrontmatter(before.split('\n')), candidateFrontmatter(content.split('\n')), trdd.zone)
     if (violations.length) return { ok: false, status: 409, error: `refusing the set — it would introduce: ${violations.join('; ')}` }
@@ -2656,15 +2671,13 @@ function setTrddFieldOnly(designDir: string, id: string, field: string, value: s
         // `git mv` back is exact only while the index entry still carries the blob the first
         // `git mv` moved. After `git add -u` it would carry the NEW content back to the OLD
         // path, leaving a staged edit the undo never reverses.
-        const top = fs.realpathSync(
-          execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: path.dirname(designDir), encoding: 'utf-8', stdio: 'pipe' }).trim(),
-        )
-        const dir = fs.realpathSync(path.dirname(renamedTo))
+        const { dir } = gitPlace(renamedTo)
+        const top = gitTop(dir)
         const announced = {
           from: path.relative(top, path.join(dir, path.basename(trdd.filePath))),
           to: path.relative(top, path.join(dir, path.basename(renamedTo))),
         }
-        if (!stageMovedFile(designDir, renamedTo)) {
+        if (!stageMovedFile(renamedTo)) {
           throw new Error(
             `could not stage the renamed card ${path.basename(renamedTo)} — the index would otherwise hold the OLD blob at the NEW path`,
           )
@@ -2675,7 +2688,7 @@ function setTrddFieldOnly(designDir: string, id: string, field: string, value: s
       // The bytes go back with the path: `before` is the card as it was before this
       // verb touched it, so the undo restores a card that is byte-identical to how it
       // started — not one that kept its old name and its new title.
-      if (renamedTo) undoRenameTrddFile(designDir, trdd.filePath, renamedTo, renameTracked, before)
+      if (renamedTo) undoRenameTrddFile(trdd.filePath, renamedTo, renameTracked, before)
       throw err
     }
     // TRDD-FVGJ5Q3D: the title rename goes through `git mv`, which STAGES the rename in the
@@ -3051,7 +3064,7 @@ const stillOpen = refs.filter((ref) => {
   }
   const { toPath: newPath, tracked } = stagedMove
   editAfterMove(designDir, trdd.filePath, newPath, tracked, edits, logLine)
-  const unstaged = tracked && !stageMovedFile(designDir, newPath)
+  const unstaged = tracked && !stageMovedFile(newPath)
   return { ok: true, id: trdd.id, from: trdd.zone, to: 'archived', column: finalColumn, filePath: newPath, tracked, ...(unstaged ? { cleanupWarning: unstagedWarning(newPath) } : {}) }
   })
 }

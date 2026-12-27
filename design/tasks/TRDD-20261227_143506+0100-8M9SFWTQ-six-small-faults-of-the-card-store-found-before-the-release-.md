@@ -1,0 +1,36 @@
+---
+trdd-id: 8M9SFWTQ
+title: six small faults of the card store found before the release after 0.5.0
+column: backburner
+status: tasked
+created: 2026-12-27T14:35:06+0100
+updated: 2026-12-27T14:35:06+0100
+current-owner: main-agent@3-pillars-tasks-management
+created-by: main-agent@3-pillars-tasks-management
+task-type: bugfix
+min-approval-requirement: none
+scope: project
+project-id: 3-pillars-tasks-management
+assignee: main-agent@3-pillars-tasks-management
+mandate: true
+mandated-by: none
+approved: true
+approval-judge: main-agent@3-pillars-tasks-management
+approval-datetime: 2026-12-27T14:35:06+0100
+---
+
+# six small faults of the card store found before the release after 0.5.0
+
+Found by the review of the release candidate on 2026-12-27.
+
+## Acceptance
+
+- [ ] a long run of blanks behind a date in the header costs lint no more than a short one, held by a test
+- [ ] SQLITE_PROTOCOL, a lost race for the lock, does not count as damage, nor do codes without a name of their own that say nothing about the file, held by a test
+- [ ] updated with a month or day of one digit is read as before and gives no false finding, held by a test
+- [ ] set approval-tier --unset takes the old field away, held by a test
+- [ ] the help says nothing of a change on an archived card (done in b938df92)
+
+## Approval log
+
+- 2026-12-27T14:35:06+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
