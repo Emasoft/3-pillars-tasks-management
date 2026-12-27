@@ -2,10 +2,9 @@
  * TRDD-SCMPWF6R — the TRDD corpus grammar, as a LEAF module.
  *
  * Every constant here previously lived in `lib/trdd-graph.ts` or `lib/trdd-doctor.ts`,
- * each of which imports `lib/trdd-store.ts` (to read the corpus). The new write-time
- * gate (`lib/trdd-edit-guard.ts`) is called FROM `trdd-store.ts::editTrdd`, so if the
- * gate imported the grammar from either of those two files it would close a cycle:
- * store → guard → graph/doctor → store. Moving the grammar here — importing nothing
+ * each of which imports `lib/trdd-store.ts` (to read the corpus). The store calls the
+ * write gates, so if a gate imported the grammar from either of those two files it would close a cycle:
+ * store → gate → graph/doctor → store. Moving the grammar here — importing nothing
  * but `@/types/task` — breaks the cycle and gives the linter, the graph, and the
  * write gate ONE shared vocabulary instead of three copies that could each drift.
  *
@@ -313,7 +312,9 @@ export type BodyClaimVerdict = 'contradicts' | 'agrees' | 'unprovable'
  */
 function bodyClaimKey(claim: string): string {
   return claim
-    .split(/\s+[—–]\s+|\s+-\s+|[.(]/)[0]
+    // TRDD-14GVNSRV: (?<!\s) starts a dash separator only where a run of blanks starts. Tried at every blank of the run, a long one was split
+    // in quadratic time: 100,000 blanks cost 12 seconds.
+    .split(/(?<!\s)\s+[—–-]\s+|[.(]/)[0]
     .trim()
     .toLowerCase()
     .replace(/\s+/g, '-')
@@ -529,7 +530,7 @@ export const TRDD_IDENTITY_FORMS = '`user` | `main-agent@<project-id>` | `<agent
  * WHY IT LIVES HERE, IN THE LEAF MODULE. The IND base rule (`trdd-design-tasks.md`,
  * § `unblock-when:`) names `decision:` as the ONLY human-only predicate kind, and says a
  * malformed predicate MUST fail OPEN (stay blocked). The corpus linter
- * (`lib/trdd-doctor.ts`), the write-time gate (`lib/trdd-edit-guard.ts`) and the graph
+ * (`lib/trdd-doctor.ts`), the write-time gate (`lib/pillar/trdd-candidate.ts`) and the graph
  * (`lib/trdd-graph.ts`) must all AGREE on what a ref IS — a lint rule and a write gate
  * that disagree about one ref is the exact failure class this repo keeps fixing. The
  * graph imports the STORE, so the grammar cannot live there without closing
@@ -615,7 +616,7 @@ export function isDecisionBlocker(raw: unknown): boolean {
  *
  * WHY A SHARED OWNER. Three modules read a `blocked-by:` value: the graph
  * (`lib/trdd-graph.ts`), the corpus linter (`lib/trdd-doctor.ts`) and the write-time gate
- * (`lib/trdd-edit-guard.ts`, which cannot import the graph — store -> guard -> graph ->
+ * (which cannot import the graph — store -> gate -> graph ->
  * store is a cycle). Each had its own idea of what a ref value IS, and a decision ref
  * read by two of them as a card id and by the third as text: the lint-versus-gate
  * disagreement this fix exists to end.
@@ -696,9 +697,8 @@ export function splitFlowList(raw: unknown): string[] {
  * The VIOLATION a `decision:` ref carries, for a write-time gate — or null when the
  * value carries none.
  *
- * WHY A SHARED PREDICATE AND NOT ONE PER GATE. Two write paths judge a card's
- * frontmatter: `lib/trdd-edit-guard.ts` (the `edit` verb, through `editTrdd`) and
- * `lib/pillar/trdd-candidate.ts` (the `set` verb and the pillar edit guard). A lint
+ * WHY A SHARED PREDICATE AND NOT ONE PER GATE. The write gate (`lib/pillar/trdd-candidate.ts`, the `set` and `edit` verbs) and
+ * the linter both judge a card's frontmatter. A lint
  * rule and a write gate that disagree about one ref is the exact failure class this
  * repo keeps fixing — and here the two gates ALREADY disagreed once: the `edit` path
  * refused a malformed decision ref while the `set` path accepted it, so the same ref
@@ -731,21 +731,13 @@ export function decisionBlockerViolation(field: string, raw: string): string | n
  * exited 0 and left exactly the BLOCKED-WITHOUT-BLOCKER error the linter then reports and
  * `fix` cannot repair (it cannot know which column the card should return to). The
  * sanctioned way to drop the last blocker is `move --clear-blocker`, which writes the
- * column and the empty list as one transition. Shared by both write gates
- * (`lib/pillar/trdd-candidate.ts`, `lib/trdd-edit-guard.ts`), so both judge one STATE the
- * same way. Through THIS predicate each refuses only a write that INTRODUCES the state
- * (`set` through `introducedViolations`, the edit guard by checking the current record
- * first), so a write that only re-sends an empty `blocked-by` to a card already in this
- * state passes both (TRDD-KHR08EBL). ONE EXCEPTION, not this predicate: the edit guard's
- * OLDER branch (`resultAllBlockers.length === 0 && resultColumn === 'blocked' && 'column'
- * in fields`) still refuses any write that carries `column: blocked`, even unchanged, to a
- * card already blocked with an empty blocker; the `set` gate accepts that re-send, so the
- * two write paths do NOT agree on it.
+ * column and the empty list as one transition. Used by the write gate (`lib/pillar/trdd-candidate.ts`), which refuses only a write that
+ * INTRODUCES the state (`set` through `introducedViolations`), so a write that only re-sends an empty `blocked-by` to a card already in this
+ * state passes (TRDD-KHR08EBL).
  *
  * Empty means `splitFlowList` yields nothing: `""`, `[]` (text or JS array), `{}`, `null`
  * and an absent field. A `decision:` entry counts as a blocker, as it does in the linter.
- * `blockedByRaw` is `unknown` because the edit guard also passes the CURRENT record's
- * parsed value, an array, not only the text a write carries. The two input forms are read
+ * `blockedByRaw` is `unknown` because it takes a parsed value, an array, as well as the text a write carries. The two input forms are read
  * by TWO readers: TEXT by `splitFlowList`'s own comma split with `unquoteRef`, a JS array
  * or object by `refValues` (no `unquoteRef`, no comma split), so `["a, b"]` is one entry
  * while the text `[a, b]` is two.

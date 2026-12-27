@@ -25,7 +25,7 @@
 import { findTrddInSibling, type ParsedTrdd, type TrddZone } from './trdd-store'
 import { LOCAL_SCOPE_SUFFIX } from './pillar/kinds'
 // V1_STATUS_TO_COLUMN and TERMINAL_DONE moved to lib/trdd-vocabulary.ts (a LEAF module,
-// importing only @/types/task) so lib/trdd-edit-guard.ts can share this grammar without
+// importing only @/types/task) so the write gates can share this grammar without
 // closing a cycle back through trdd-store.ts. Re-exported here so every existing importer
 // of this module (and its own use below) is unaffected by the move.
 // The flock gate's TWO SIDES live in the same leaf (ai-maestro#174): the completion-

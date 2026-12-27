@@ -28,7 +28,7 @@ import { execFileSync } from 'child_process'
 import { TRDD_KIND, TRDD_ZONES, projectDesignDirForLocal, splitTrddFilename, trddIdFromFilename, trddSlugFromTitle, type TrddZone } from './pillar/kinds'
 import { assertCorpusRoot, listDocuments, readDocument, walkDocuments } from './pillar/store'
 import { CR_REFUSAL, DISPLACED_REFUSAL, STRAY_REFUSAL, LOST_REFUSAL, UNOPENED_REFUSAL, isFenceRefusal, titleSurvivesHeader, yamlFragmentParses } from './gray-matter-nocache'
-import { updatedValueRefusal, validateTrddFieldEdits } from './trdd-edit-guard'
+import { updatedValueRefusal } from './trdd-edit-guard'
 import { AUTHORITY_RANK, VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, statusForZone, DEFINITIVE_COLUMNS, FIELD_KEY_GRAMMAR, findUnsafeText, parseSupersededById, refValues, splitFlowList, writtenId, writtenIdList, supersededByFlowList, supersededByListRefusal } from './trdd-vocabulary'
 import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedRepairable, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, RECORD_ONLY_FIELDS, restorableColumn, TRDD_ID_REFUSAL } from './pillar/trdd-candidate'
 import { orderBreach } from './column-order'
@@ -521,7 +521,7 @@ function spreadRows(lines: readonly string[], at: number, end: number): number {
  *
  * THROWS rather than returning the content unchanged when there is no frontmatter to edit.
  * The previous silent `return content` was indistinguishable from a successful edit at every
- * call site — `advanceColumn`/`editTrdd`/`editAt` all write the buffer and return `{ok:true,
+ * call site — `advanceColumn`/`editAt` all write the buffer and return `{ok:true,
  * column}` unconditionally — so a card the writer could not parse was reported as moved while
  * its `column:` on disk never changed. A no-op that reports success is the worst outcome here:
  * the board, the API and the CLI all agree on a transition that did not happen.
@@ -727,14 +727,6 @@ export function existingSectionHeadings(content: string): string[] {
   return lines.slice(headerBodyStart(lines)).filter((l) => /^##\s+\S/.test(l.trimEnd())).map((l) => l.trim())
 }
 
-/** Thrown by `appendToSection` when `opts.create` is `false` and the heading has no match. */
-export class SectionNotFoundError extends Error {
-  constructor(heading: string, existing: string[]) {
-    super(`no section named "${heading}"; existing sections: ${existing.length ? existing.join(', ') : '(none)'}`)
-    this.name = 'SectionNotFoundError'
-  }
-}
-
 /** Locate the line index of `heading`'s `## ` section, honoring the STATE alias (#167).
  * Every other heading matches by exact text, case-insensitive — the STATE alias is the one
  * heading a caller may address without typing its dated, marker-carrying full text. */
@@ -758,28 +750,19 @@ function findHeadingLine(lines: string[], heading: string): number {
   return at === -1 ? -1 : from + at
 }
 
-export function appendToSection(content: string, marker: string, logLine: string, opts?: { create?: boolean }): string {
+export function appendToSection(content: string, marker: string, logLine: string): string {
   // THROWING BACKSTOP (TRDD-BIARK6KN): the verbs refuse these with a 400 before any move or write; this stops a caller that skips them from landing a second log
   // bullet or a header line. The heading is judged like a header value; the line is log text, so a tab is allowed. No in-repo caller passes a multi-line value.
   for (const [label, text, allowTab] of [['section heading', marker, false], ['log line', logLine, true]] as const) {
     const unsafe = findUnsafeText(text, { allowTab })
     if (unsafe) throw classedError('USAGE', `refusing to append: the ${label} holds ${unsafe}; it must be one line of plain text`)
   }
-  const create = opts?.create ?? true
   const lines = content.split('\n')
   const start = findHeadingLine(lines, marker)
 
   if (start === -1) {
-    // #167 CLARIFICATION (review): this default (implicit creation) is UNCHANGED for every
-    // existing library caller (`appendApprovalLog`, and anything else that never passes
-    // `opts.create`) — `move`'s approval-log writes and the server's manage-trdd routes all
-    // rely on it. No caller in this repo passes `create: false`: `appendTrddSection` (the CLI
-    // `append` verb's backing function) refuses an unmatched heading itself (status 400, "pass
-    // --create to add it") unless create is set, then calls this with `create: true`. The
-    // `create: false` branch stays for library callers (TRDD-WAGFEZJW).
-    if (!create) {
-      throw new SectionNotFoundError(marker, existingSectionHeadings(content))
-    }
+    // #167: `appendTrddSection` (the CLI `append` verb) refuses an unmatched heading itself unless --create is given; the log writers of the
+    // other verbs make the section.
     // WHY (#39): the STATE alias addresses the canonical STATE block (see findHeadingLine), so
     // CREATING it must mint that block's real heading. A bare `## STATE` is a DIFFERENT heading
     // the alias also matches, so the card would end up with a second, non-canonical STATE section.
@@ -840,71 +823,6 @@ export function appendToSection(content: string, marker: string, logLine: string
 }
 
 // ── mutations ────────────────────────────────────────────────────────────────
-
-/**
- * Edit arbitrary frontmatter fields in place (no folder move); bumps `updated`.
- *
- * This is the ONE write funnel every caller (the API route, the CLI, every
- * lifecycle verb) shares, so it is where the validate-BEFORE-write gate lives
- * (TRDD-SCMPWF6R). The gate runs before the FIRST write — a refusal leaves the
- * file byte-identical, because nothing has touched it yet.
- *
- * That write is `atomicWriteSync` (tmp + rename), not `writeFileSync`, since
- * TRDD-7S27HJCS: an in-place truncate leaves a HALF-WRITTEN governance card if the
- * process dies between truncating and writing, and the lock this runs under does not
- * help — it stops two writers colliding, not one writer dying mid-write.
- */
-export function editTrdd(
-  designDir: string,
-  id: string,
-  fields: Record<string, string>,
-  iso: string,
-): Promise<TrddResult> {
-  return withTrddLock(designDir, id, () => {
-  const trdd = findTrdd(designDir, id)
-  if (!trdd) return { ok: false, error: 'TRDD not found', status: 404 }
-  // Parse-error guard: see unparsedCardRefusal. No CLI verb and no production code in this repo calls editTrdd (the CLI `edit` is
-  // lib/pillar/cli.ts runPillarEdit, which never reaches here, and stays the repair path); it is the field-edit funnel
-  // the host app's HTTP route uses, so the refusal is labelled `field edit`: a plain `edit` label would read as refusing the `trddgrep edit` its own hint recommends.
-  const unparsed = writeRefusal(designDir, trdd, 'field edit')
-  if (unparsed) return { ok: false, status: 409, error: unparsed }
-  // THE SINK CHECKS (TRDD-BIARK6KN), before the edit guard and before any write: every key must fit the key grammar (no quoted key, no
-  // space before the colon, no merge key) and every value, with iso, must be one line of plain text. Without it setFrontmatterField below would throw (a 500 for the host route).
-  const badKey = Object.keys(fields).find((k) => !FIELD_KEY_GRAMMAR.test(k))
-  if (badKey !== undefined) {
-    return { ok: false, status: 400, error: 'refusing the edit: a field name is a letter then letters, digits, hyphen or underscore (no colon, space, quote or control character)' }
-  }
-  const unsafe = refuseUnsafe([...Object.entries(fields).map(([k, v]): [string, string] => [k, v]), ['iso', iso]])
-  if (unsafe) return unsafe
-
-  // Validate the exact set of fields that will actually land on disk — including
-  // `updated`, which this function always writes alongside the caller's edits, so
-  // the guard's terminal-freeze exception for it (and its own date-shape check)
-  // see the real write, not a partial view of it.
-  const guard = validateTrddFieldEdits(
-    { ...fields, updated: iso },
-    trdd.frontmatter,
-    // Cross-root (TRDD-SEDTR2J8): a LOCAL card may cite a PROJECT card, so the guard must not refuse that ref.
-    (refId) => Boolean(findTrddAcrossRoots(designDir, refId)),
-    trdd.zone,
-  )
-  if (!guard.ok) return { ok: false, error: guard.error, status: 400 }
-
-  const before = fs.readFileSync(trdd.filePath, 'utf-8')
-  let content = before
-  for (const [k, v] of Object.entries(fields)) {
-    content = setFrontmatterField(content, k, v)
-  }
-  content = setFrontmatterField(content, 'updated', iso)
-  // THE HEADER GUARD (TRDD-BIARK6KN). `column` and `approved` are the two guarded keys the host route sends on purpose (it authenticates
-  // its caller); every other guarded field must come out as it went in.
-  const writes = Object.entries(fields).filter(([k]) => k === 'column' || k === 'approved')
-  const refused = headerRefusal(before, content, trdd.filePath, 'edit', { writes, fill: ['created-by', 'created'] })
-  if (refused) return refused
-  atomicWriteSync(trdd.filePath, content)
-  return { ok: true, id: trdd.id, column: trdd.column, filePath: trdd.filePath }
-  })
-}
 
 /**
  * Does git follow this file? false for an untracked or ignored file and for a folder that is no repository. Every other answer of git is
@@ -2540,7 +2458,7 @@ function setTrddFieldOnly(designDir: string, id: string, field: string, value: s
     }
     const unsafeSet = refuseUnsafe([['value', value], ['iso', opts.iso]], [['reason', opts.userOrder]])
     if (unsafeSet) return unsafeSet
-    // `editTrdd`'s rule for `updated:` (no future, no impossible date), with or without --no-bump: the automatic stamp no longer
+    // The rule for `updated:` (no future, no impossible date), with or without --no-bump: the automatic stamp no longer
     // overwrites a bad value. Judged on the RAW value (issue 62 review, finding 1): a padded, impossible or empty value ("" is what a
     // failed `$(date)` sends) skipped the future check and reached a gate that trims and skips an empty value, so it was written.
     if (field === 'updated') {
@@ -2793,8 +2711,7 @@ function setTrddFieldOnly(designDir: string, id: string, field: string, value: s
  *
  * #167: this is the CLI `append` verb's backing function. It checks the heading itself and
  * refuses an unmatched one (status 400) unless opts.create is set, then calls
- * `appendToSection` with `create: true` (TRDD-WAGFEZJW: no caller in this repo passes
- * `create: false`).
+ * `appendToSection`, which makes a section that is not there.
  * An unmatched heading used to silently append a brand-new `## <heading>` at EOF, so
  * `append <id> STATE "x"` on a card whose heading is `## ⏵ STATE — READ THIS FIRST ON
  * RESUME` (no exact-text match) minted a duplicate `## STATE` section instead of erroring —
@@ -2846,7 +2763,7 @@ export function appendTrddSection(
       }
     }
     const before = content
-    content = appendToSection(content, marker, text, { create: true })
+    content = appendToSection(content, marker, text)
     if (opts.bump !== false) content = setFrontmatterField(content, 'updated', opts.iso)
     const refused = headerRefusal(before, content, trdd.filePath, 'append')
     if (refused) return refused

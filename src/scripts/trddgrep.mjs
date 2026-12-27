@@ -307,8 +307,9 @@ function parseVerbArgs(verb, tokens, { positionals, optionalPositionals = 0, str
       if (name in values) fail(`${name} given twice on \`${verb}\``)
       values[name] = v
       if (eqAt < 0) i++
-    } else if (strictFlags && t.startsWith("--")) {
-      const owners = verbsWith(t, TRDD_VERBS)
+    } else if (t.startsWith("--") && (strictFlags || verbsWith(name, TRDD_VERBS).length > 0)) {
+      // TRDD-XHYXGIJK: an option of another verb is no value and no text, also where a free text may begin with two hyphens: behind -- it is one.
+      const owners = verbsWith(name, TRDD_VERBS)
       fail(`unrecognised option ${t} on \`${verb}\`${owners.length && !owners.includes(verb) ? ` (it belongs to ${listed(owners)})` : ''}`)
     } else {
       pos.push(t)
@@ -537,45 +538,42 @@ correctFrom('trddgrep', OPTIONS)
 if (!STRICT_PARSE_VERBS.has(cmd)) {
   const unknownFlag = argvOptions.find((t) => t.startsWith('--') && !KNOWN_FLAGS.has(t))
   if (unknownFlag) refuseOption(unknownFlag)
+  // TRDD-XHYXGIJK: an option of the list above that this verb does not have was dropped: `board --strict` printed the board.
+  const own = TRDD_VERBS.get(cmd)
+  const unused = own && argvOptions.find((t) => t.startsWith('--') && !own.switches.includes(t) && !own.valued.includes(t))
+  if (unused) refuseOption(unused)
 }
 
-// A body-scope flag on a verb that reads NO body is a could-not-run, not a no-op.
-//
-// `show` and the default search are the only two commands that read prose at all (the walk
-// is body-free by design — see its comment below), so `board --design-body` cannot narrow
-// anything. Accepting it silently would be the `--min-severity` defect exactly: the tool
-// answers the unfiltered question with an exit code the caller reads as a verdict. The
-// default search is the FALL-THROUGH, so only the named verbs are refused — an unknown
-// token is a search pattern, and `trddgrep --design-body <pattern>` must work.
-// help, --help and -h are no verbs of the table, and a call of help has lost these options before it gets here
-// (helpWithoutOptions), so a request for usage is never refused over an option (TRDD-YTMZIMXM).
-// TRDD-ERDX17AL: --path names the target of `fix` alone. Every other verb dropped it and read or wrote the resolved corpus.
-if (pathVal !== undefined && cmd !== 'fix') {
-  console.error(`trddgrep: --path applies only to fix, not to ${TRDD_VERBS.has(cmd) ? cmd : 'a search'}`)
-  finish(2, 'USAGE')
+// EVERY OPTION that is taken off the line before the verb is known is judged HERE, by the verb table (TRDD-XHYXGIJK). An option that the verb
+// does not use was dropped, and the call answered another question than the one asked, with an exit code that reads as a verdict. A
+// write verb is refused before anything is written. --design-dir, --no-index and --error-class belong to every call. help, --help and -h
+// are no verbs of the table, and a call of help has lost these options before it gets here (helpWithoutOptions), so a request for usage is
+// never refused over an option (TRDD-YTMZIMXM).
+/** What a search takes: every word that is no verb, and --key-phrase. */
+const SEARCH_OPTIONS = ['--porcelain', '--limit', '--column', '--design-body', '--no-design-body', '--key-phrase']
+/** @type {[string, boolean][]} */
+const GIVEN = [
+  ['--path', pathVal !== undefined], ['--design-body', designBodyFlag], ['--no-design-body', noDesignBodyFlag],
+  ['--min-severity', minSeverityVal !== undefined], ['--rule', ruleVal !== undefined], ['--column', columnVal !== undefined],
+  ['--json', json], ['--porcelain', porcelain], ['--limit', limitVal !== undefined], ['--key-phrase', keyPhraseVal !== undefined],
+]
+/** The refusal of an option that the verb of this call does not have: the words that fit the option, and the verbs that have it. @param {string} option */
+function unusedOption(option) {
+  const owners = [...verbsWith(option, TRDD_VERBS), ...(SEARCH_OPTIONS.includes(option) ? ['a search'] : [])]
+  if (option === '--path') return `--path applies only to fix, not to ${TRDD_VERBS.has(cmd) ? cmd : 'a search'}`
+  if (option.endsWith('design-body')) return `${option} narrows which prose \`show\` and the ranked search read; it has no meaning on \`${cmd}\``
+  if (option === '--column') return `--column narrows the board, \`next\` and a search, and names the first column of \`new\`; it has no meaning on \`${cmd}\``
+  if (option === '--json') return `--json is the \`show <id> --json\` output; it has no meaning on \`${cmd}\``
+  // why, unblocks and roots print prose, which a program that asked for rows would read as rows (TRDD-YTMZIMXM).
+  if (option === '--porcelain' && ['why', 'unblocks', 'roots'].includes(cmd)) return `--porcelain has no meaning on \`${cmd}\`, which prints prose; it belongs to ${listed(owners)}`
+  return `${option} belongs to ${listed(owners)}, not to ${TRDD_VERBS.has(cmd) ? `\`${cmd}\`` : 'a search'}`
 }
-// WHY the write verbs too (TRDD-6FV4PY3I): measured at 78297be, new, move, set, append, check-box and archive
-// were in no refusal set, so the flag was stripped and silently ignored — `move --design-body` moved the card and
-// exited 0. A write verb reads no prose to narrow, so every one of the nine is refused here, before any write.
-if (bodyScope !== 'all' && TRDD_VERBS.has(cmd) && !takes('--design-body')) {
-  console.error(
-    `trddgrep: --${bodyScope === 'design' ? '' : 'no-'}design-body narrows which prose \`show\` and the ranked search read;` +
-      ` it has no meaning on \`${cmd}\``,
-  )
-  finish(2, 'USAGE')
-}
-// A search has no findings to filter: the two options were dropped and the exit code read as an answer (TRDD-YTMZIMXM).
-if ((minSeverityVal !== undefined || ruleVal !== undefined) && !TRDD_VERBS.has(cmd)) {
-  const option = minSeverityVal !== undefined ? '--min-severity' : '--rule'
-  console.error(`trddgrep: ${option} belongs to ${listed(verbsWith(option, TRDD_VERBS))}, not to a search`)
-  finish(2, 'USAGE')
-}
-
-// The same for `--column` (TRDD-A5T7SA7L): it was taken from every command line and `next`, a search and `lint` answered as if it were not there.
-// The board, `next`, a search and `new` use it; a search is every word that is no verb.
-if (columnVal !== undefined && TRDD_VERBS.has(cmd) && !takes('--column')) {
-  console.error(`trddgrep: --column narrows the board, \`next\` and a search, and names the first column of \`new\`; it has no meaning on \`${cmd}\``)
-  finish(2, 'USAGE')
+if (!['help', '--help', '-h'].includes(cmd)) {
+  const unused = GIVEN.find(([option, given]) => given && !(TRDD_VERBS.has(cmd) ? takes(option) : SEARCH_OPTIONS.includes(option)))
+  if (unused) {
+    console.error(`trddgrep: ${unusedOption(unused[0])}`)
+    finish(2, 'USAGE')
+  }
 }
 /** @param {{ column: string }} c */
 const inColumn = (c) => columnVal === undefined || c.column === columnVal
@@ -591,17 +589,7 @@ async function refuseUnknownColumn(held) {
   finish(2, 'USAGE')
 }
 
-// `--json` is a `show <id>` mode only (TRDD-E5TV4T47). Refused everywhere else rather than stripped and ignored — the
-// `--min-severity` defect again — and refused beside `--porcelain` or a body-scope flag, which ask for another output.
-if (json && !takes('--json')) {
-  console.error(`trddgrep: --json is the \`show <id> --json\` output; it has no meaning on \`${cmd}\``)
-  finish(2, 'USAGE')
-}
-// why, unblocks and roots print prose, which a program that asked for rows would read as rows (TRDD-YTMZIMXM).
-if (porcelain && ['why', 'unblocks', 'roots'].includes(cmd)) {
-  console.error(`trddgrep: --porcelain has no meaning on \`${cmd}\`, which prints prose; it belongs to ${listed([...verbsWith('--porcelain', TRDD_VERBS), 'a search'])}`)
-  finish(2, 'USAGE')
-}
+// `show <id> --json` asks for one output, so it is refused beside `--porcelain` or a body-scope flag, which ask for another (TRDD-E5TV4T47).
 if (json && (porcelain || bodyScope !== 'all')) {
   console.error('trddgrep: show --json prints the whole card as one object — it cannot be combined with --porcelain, --design-body or --no-design-body')
   finish(2, 'USAGE')
@@ -1908,6 +1896,8 @@ switch (cmd) {
       for (const v of r.verdicts) {
         const colour = v.state === 'ok' ? C.g : v.state === 'damaged' ? C.r : C.y
         console.log(`  ${colour(describe(v))}`)
+        const past = mod.lastHeal(v.file)
+        if (past) console.log(C.d(`      ${past}`))
         worst = Math.max(worst, rank[v.state] ?? 2)
       }
       if (r.recorded.length) console.log(C.y(`\n  ${r.recorded.length} newly recorded in the heal ledger`))
@@ -1999,6 +1989,9 @@ switch (cmd) {
     const v = mod.verifyIndexFile(file)
     const colour = v.state === 'ok' ? C.g : v.state === 'damaged' ? C.r : C.y
     console.log(`${colour(describe(v))}`)
+    // TRDD-PNZNDW7K: a heal was printed by no verb but the repair that made it.
+    const past = mod.lastHeal(file)
+    if (past) console.log(C.d(`  ${past}`))
     if (v.state === 'damaged' && !repair) {
       console.log(C.d(`  repair with: ${run} index-verify --repair`))
     }
@@ -2134,6 +2127,9 @@ switch (cmd) {
     const skipSwitch = takeOwn('--allow-skip')
     list = skipSwitch[1]
     const allowSkip = skipSwitch[0]
+    // An option of another verb is refused with the verbs that have it (TRDD-XHYXGIJK).
+    const foreignOption = list.slice(0, optionsEnd(list)).find((t) => t.startsWith('--') && verbsWith(t, TRDD_VERBS).length > 0)
+    if (foreignOption) refuseOption(foreignOption)
     // STRAY TOKENS ARE A REFUSAL, never a silent drop — the same contract `edit` carries.
     // A mutating verb that ignores a token performs a DIFFERENT write than the one asked
     // cspell:ignore titel (deliberate typo: the example is a mistyped flag)

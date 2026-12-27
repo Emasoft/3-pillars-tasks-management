@@ -52,9 +52,8 @@ function writeCard(dd, id, o = {}) {
 
 // Box 1: `isIsoDate` in src/lib/trdd-edit-guard.ts accepted 2026-02-30 (JS Date rolls it to 2026-03-02). A date that does
 // not exist on the calendar must be refused; real dates, including an early-morning +0200 stamp whose UTC day differs,
-// must stay accepted. The guard is reached only through editTrdd (no CLI verb calls it), so it is bundled with esbuild and
-// called directly, the same way positional-args.test.mjs does (TRDD-KHR08EBL).
-test('box 1: validateTrddFieldEdits refuses a day that does not exist on the calendar, and accepts real dates', async () => {
+// must stay accepted. `updatedValueRefusal` is the one export that asks it, so it is bundled with esbuild and called directly.
+test('box 1: updatedValueRefusal refuses a day that does not exist on the calendar, and accepts real dates', async () => {
   const { buildSync } = await import('esbuild')
   const t = fs.mkdtempSync(path.join(os.tmpdir(), 'ytmzimxm-a-guard-'))
   try {
@@ -64,28 +63,16 @@ test('box 1: validateTrddFieldEdits refuses a day that does not exist on the cal
       bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
       banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
     })
-    const { validateTrddFieldEdits } = await import(pathToFileURL(out).href)
-    const current = { column: 'backburner' }
+    const { updatedValueRefusal } = await import(pathToFileURL(out).href)
     for (const bad of ['2026-02-30', '2026-02-29', '2026-02-30T10:00:00+0100']) {
-      const r = validateTrddFieldEdits({ created: bad }, current, () => true, 'tasks')
-      assert.equal(r.ok, false, `${bad} must be refused`)
-      assert.ok(r.error.includes('does not parse as an ISO-8601 date'), r.error)
+      assert.match(String(updatedValueRefusal(bad)), /does not parse as an ISO-8601 date/, `${bad} must be refused`)
     }
     for (const good of ['2024-02-29', '2026-06-02', '2026-06-02T00:30:00+0200']) {
-      assert.deepEqual(validateTrddFieldEdits({ created: good }, current, () => true, 'tasks'), { ok: true }, `${good} must stay accepted`)
+      assert.equal(updatedValueRefusal(good), null, `${good} must stay accepted`)
     }
   } finally {
     fs.rmSync(t, { recursive: true, force: true })
   }
-})
-
-// Box 2: `parseDecisionBlocker` was imported by src/lib/trdd-edit-guard.ts but never used. The check reads the import
-// block only, so a WHY comment elsewhere in the file may name the identifier without tripping it.
-test('box 2: trdd-edit-guard.ts does not import parseDecisionBlocker, which it never uses', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'src', 'lib', 'trdd-edit-guard.ts'), 'utf8')
-  const block = /import \{([^}]*)\} from '\.\/trdd-vocabulary'/.exec(src)
-  assert.ok(block, 'the trdd-vocabulary import block must exist')
-  assert.ok(!/\bparseDecisionBlocker\b/.test(block[1]), 'parseDecisionBlocker is still imported')
 })
 
 // Box 3: `findOrderCycles` in src/lib/trdd-graph.ts followed blocked-by and npt but not eht, so a wait-for ring that

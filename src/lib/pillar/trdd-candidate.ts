@@ -342,9 +342,8 @@ export function restorableColumn(value: unknown): string {
 }
 
 /**
- * One function words the refusal for a record-only field, and both write paths use it: `trddgrep set`
- * (via `protectedFieldViolations`) and the API's `editTrdd` (via `validateTrddFieldEdits`). It lives here, beside the
- * list, so the two gates cannot drift apart again in wording or in which fields they cover (TRDD-2G1AR7BB). The two
+ * One function words the refusal for a record-only field, for `trddgrep set` and `edit` (via `protectedFieldViolations`). It lives here,
+ * beside the list, so the refusal and the list cannot drift apart in wording or in which fields they cover (TRDD-2G1AR7BB). The two
  * column fields name the move verb instead of the create/approve paths.
  */
 export function recordOnlyRefusal(field: string): string {

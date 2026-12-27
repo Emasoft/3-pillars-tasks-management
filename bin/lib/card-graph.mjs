@@ -4038,44 +4038,9 @@ var init_store = __esm({
   }
 });
 
-// src/lib/trdd-dependencies.ts
-function parseDependency(raw) {
-  const s = raw.trim();
-  const own = TRDD_RE.exec(s);
-  if (own) return { kind: "trdd", id: own[1].toUpperCase(), text: `TRDD-${own[1].toUpperCase()}` };
-  const other = OTHER_RE.exec(s);
-  if (other) return { kind: "other-project", project: other[1], id: other[2].toUpperCase(), text: `${other[1]}:TRDD-${other[2].toUpperCase()}` };
-  if (!PROJECT_RE.test(s) || /^TRDD-/i.test(s) || /^[A-Z0-9]{8}$/.test(s)) return null;
-  return { kind: "project", project: s, text: s };
-}
-function dependencyList(value) {
-  const deps = /* @__PURE__ */ new Map();
-  const bad = [];
-  for (const raw of typeof value === "string" ? splitFlowList(value) : refValues(value)) {
-    const dep = parseDependency(raw);
-    if (dep) deps.set(dep.text, dep);
-    else bad.push(raw);
-  }
-  return { deps: [...deps.values()], bad };
-}
-var TRDD_RE, OTHER_RE, PROJECT_RE;
-var init_trdd_dependencies = __esm({
-  "src/lib/trdd-dependencies.ts"() {
-    init_trdd_vocabulary();
-    TRDD_RE = /^TRDD-([A-Z0-9]{8})$/i;
-    OTHER_RE = /^([A-Za-z0-9][A-Za-z0-9._-]*):TRDD-([A-Z0-9]{8})$/i;
-    PROJECT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-  }
-});
-
 // src/lib/trdd-edit-guard.ts
 var init_trdd_edit_guard = __esm({
   "src/lib/trdd-edit-guard.ts"() {
-    init_trdd_vocabulary();
-    init_self_name();
-    init_trdd_dependencies();
-    init_trdd_fields();
-    init_trdd_candidate();
   }
 });
 
@@ -4112,6 +4077,36 @@ var init_column_order = __esm({
     init_column_transitions();
     init_trdd_candidate();
     EVERY_COLUMN = [...column_transitions_default.order, ...column_transitions_default.after_complete.publish, ...column_transitions_default.after_complete.deploy];
+  }
+});
+
+// src/lib/trdd-dependencies.ts
+function parseDependency(raw) {
+  const s = raw.trim();
+  const own = TRDD_RE.exec(s);
+  if (own) return { kind: "trdd", id: own[1].toUpperCase(), text: `TRDD-${own[1].toUpperCase()}` };
+  const other = OTHER_RE.exec(s);
+  if (other) return { kind: "other-project", project: other[1], id: other[2].toUpperCase(), text: `${other[1]}:TRDD-${other[2].toUpperCase()}` };
+  if (!PROJECT_RE.test(s) || /^TRDD-/i.test(s) || /^[A-Z0-9]{8}$/.test(s)) return null;
+  return { kind: "project", project: s, text: s };
+}
+function dependencyList(value) {
+  const deps = /* @__PURE__ */ new Map();
+  const bad = [];
+  for (const raw of typeof value === "string" ? splitFlowList(value) : refValues(value)) {
+    const dep = parseDependency(raw);
+    if (dep) deps.set(dep.text, dep);
+    else bad.push(raw);
+  }
+  return { deps: [...deps.values()], bad };
+}
+var TRDD_RE, OTHER_RE, PROJECT_RE;
+var init_trdd_dependencies = __esm({
+  "src/lib/trdd-dependencies.ts"() {
+    init_trdd_vocabulary();
+    TRDD_RE = /^TRDD-([A-Z0-9]{8})$/i;
+    OTHER_RE = /^([A-Za-z0-9][A-Za-z0-9._-]*):TRDD-([A-Z0-9]{8})$/i;
+    PROJECT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
   }
 });
 

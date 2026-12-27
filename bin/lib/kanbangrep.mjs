@@ -4086,7 +4086,7 @@ function isPipelineStateValue(raw) {
   return Boolean(V1_STATUS_TO_COLUMN[key]) || VALID_COLUMNS.includes(key);
 }
 function bodyClaimKey(claim) {
-  return claim.split(/\s+[—–]\s+|\s+-\s+|[.(]/)[0].trim().toLowerCase().replace(/\s+/g, "-");
+  return claim.split(/(?<!\s)\s+[—–-]\s+|[.(]/)[0].trim().toLowerCase().replace(/\s+/g, "-");
 }
 function bodyClaimVerdict(claim, column) {
   if (!claim || !column) return "unprovable";
@@ -4765,106 +4765,7 @@ var init_store = __esm({
   }
 });
 
-// src/lib/trdd-dependencies.ts
-function parseDependency(raw) {
-  const s = raw.trim();
-  const own = TRDD_RE.exec(s);
-  if (own) return { kind: "trdd", id: own[1].toUpperCase(), text: `TRDD-${own[1].toUpperCase()}` };
-  const other = OTHER_RE.exec(s);
-  if (other) return { kind: "other-project", project: other[1], id: other[2].toUpperCase(), text: `${other[1]}:TRDD-${other[2].toUpperCase()}` };
-  if (!PROJECT_RE.test(s) || /^TRDD-/i.test(s) || /^[A-Z0-9]{8}$/.test(s)) return null;
-  return { kind: "project", project: s, text: s };
-}
-function dependencyList(value) {
-  const deps = /* @__PURE__ */ new Map();
-  const bad = [];
-  for (const raw of typeof value === "string" ? splitFlowList(value) : refValues(value)) {
-    const dep = parseDependency(raw);
-    if (dep) deps.set(dep.text, dep);
-    else bad.push(raw);
-  }
-  return { deps: [...deps.values()], bad };
-}
-function declaresDependencies(fm) {
-  return fm !== void 0 && "depends-on" in fm;
-}
-function openDependencies(deps, columnOf) {
-  return deps.filter((dep) => dep.kind === "project" || !SHIPPED.has(columnOf(dep) ?? ""));
-}
-function dependenciesFromBlockedBy(value, exists) {
-  const deps = /* @__PURE__ */ new Map();
-  const stuck = [];
-  for (const raw of typeof value === "string" ? splitFlowList(value) : refValues(value)) {
-    const dep = parseDependency(/^[A-Z0-9]{8}$/i.test(raw) && exists(raw.toUpperCase()) ? `TRDD-${raw}` : raw);
-    if (!dep || dep.kind === "project" || dep.kind === "trdd" && !exists(dep.id)) stuck.push(raw);
-    else deps.set(dep.text, dep);
-  }
-  return { deps: [...deps.values()], stuck };
-}
-function dependencyEdits(card, open2) {
-  const edits = [["blocked-by", dependencyValue(open2)]];
-  if (card.zone !== "tasks") return { edits, moved: null };
-  if (open2.length > 0) {
-    if (card.column === "blocked" || card.column === "failed" || DEFINITIVE_COLUMNS.has(card.column)) return { edits, moved: null };
-    edits.push(["column", "blocked"], ["pre-block-column", card.column || "backburner"]);
-    return { edits, moved: { from: card.column, to: "blocked" } };
-  }
-  if (card.column !== "blocked") return { edits, moved: null };
-  const to = card.restore || "backburner";
-  edits.push(["column", to], ["pre-block-column", null]);
-  return { edits, moved: { from: "blocked", to } };
-}
-function blockedByWriteRefusal(run2) {
-  return `refusing to write \`blocked-by:\` by hand \u2014 it is the part of \`depends-on:\` that is not completed yet, and the tool computes it. Name what this TRDD depends on with \`${run2} set <id> depends-on "[TRDD-<id>]"\``;
-}
-function dependsOnEditRefusal(run2) {
-  return `refusing to edit \`depends-on:\` as text \u2014 \`blocked-by:\` and the column follow from it. Use \`${run2} set <id> depends-on "[TRDD-<id>]"\``;
-}
-var TRDD_RE, OTHER_RE, PROJECT_RE, DEPENDENCY_FORMS, dependencyValue, idList;
-var init_trdd_dependencies = __esm({
-  "src/lib/trdd-dependencies.ts"() {
-    init_trdd_vocabulary();
-    TRDD_RE = /^TRDD-([A-Z0-9]{8})$/i;
-    OTHER_RE = /^([A-Za-z0-9][A-Za-z0-9._-]*):TRDD-([A-Z0-9]{8})$/i;
-    PROJECT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
-    DEPENDENCY_FORMS = "`TRDD-<id>`, `<project-id>:TRDD-<id>` or `<project-id>`";
-    dependencyValue = (deps) => `[${deps.map((d) => d.text).join(", ")}]`;
-    idList = (ids) => `[${[...new Set(ids)].map((id) => `TRDD-${id}`).join(", ")}]`;
-  }
-});
-
 // src/lib/trdd-edit-guard.ts
-function normalizeRef(ref) {
-  return ref.trim().replace(/^TRDD-/i, "").toUpperCase().slice(0, 8);
-}
-function parseRefList(raw) {
-  return splitFlowList(raw).filter((s) => !isDecisionBlocker(s)).map(normalizeRef).filter(Boolean);
-}
-function decisionRefsFrom(raw) {
-  return splitFlowList(raw).filter((s) => isDecisionBlocker(s));
-}
-function refsFromCurrentValue(v) {
-  if (Array.isArray(v)) {
-    return v.filter((x) => !isDecisionBlocker(x)).map((x) => normalizeRef(String(x))).filter(Boolean);
-  }
-  if (typeof v === "string") return parseRefList(v);
-  return [];
-}
-function decisionRefsFromCurrentValue(v) {
-  if (Array.isArray(v)) return v.filter((x) => isDecisionBlocker(x)).map((x) => String(x).trim());
-  if (typeof v === "string") return decisionRefsFrom(v);
-  return [];
-}
-function effectiveColumn(fm) {
-  const col = fm["column"];
-  if (typeof col === "string" && col.trim()) return col.trim();
-  const status = fm["status"];
-  if (typeof status === "string") {
-    const mapped = V1_STATUS_TO_COLUMN[status.trim().toLowerCase()];
-    if (mapped) return mapped;
-  }
-  return "";
-}
 function isIsoDate(raw) {
   if (!raw.trim()) return false;
   const d = new Date(raw);
@@ -4882,135 +4783,8 @@ function updatedValueRefusal(raw) {
   if (!isIsoDate(raw)) return `"updated" value "${raw}" does not parse as an ISO-8601 date`;
   return new Date(raw).getTime() > Date.now() ? `"updated" value "${raw}" is in the future \u2014 never type a timestamp, read the clock` : null;
 }
-function validateTrddFieldEdits(fields, current, resolveId, zone) {
-  const archived = archivedWriteRefusal(zone, "the field edit");
-  if (archived) return { ok: false, error: archived };
-  for (const field of WRITE_ONCE_FIELDS) {
-    const was = current[field];
-    if (field in fields && was !== void 0 && was !== null && String(was).trim() !== "") {
-      return { ok: false, error: `"${field}" is write-once \u2014 the card already carries it, and it may not be changed` };
-    }
-  }
-  for (const field of RECORD_ONLY_FIELDS) {
-    if (field in fields) {
-      return { ok: false, error: recordOnlyRefusal(field) };
-    }
-  }
-  if ("trdd-id" in fields) return { ok: false, error: TRDD_ID_REFUSAL };
-  if ("depends-on" in fields) return { ok: false, error: dependsOnEditRefusal(toolCommand("trddgrep")) };
-  if ("blocked-by" in fields) return { ok: false, error: blockedByWriteRefusal(toolCommand("trddgrep")) };
-  const foreign = unknownFields(Object.keys(fields));
-  if (foreign.length) return { ok: false, error: foreign.map(unknownFieldRefusal).join("; ") };
-  if ("status" in fields) {
-    const s = fields["status"].trim();
-    if (!TRDD_STATUSES.includes(s) || s !== statusForZone(zone)) {
-      return {
-        ok: false,
-        error: `"status" value "${fields["status"]}" is not this card's life stage \u2014 a card in design/${zone}/ carries status: ${statusForZone(zone)}`
-      };
-    }
-  }
-  const currentColumn = effectiveColumn(current);
-  if (isDefinitiveCard(currentColumn, zone)) {
-    for (const field of Object.keys(fields)) {
-      if (!FROZEN_ALLOWED_FIELDS.has(field)) {
-        return {
-          ok: false,
-          error: `TRDD is definitive (column "${currentColumn}" in design/${zone}/) \u2014 never reopened or retried; only "updated" and "superseded-by" may be edited, not "${field}"`
-        };
-      }
-    }
-  }
-  const merged = { ...current, ...fields };
-  const resultColumn = effectiveColumn(merged);
-  if (!resultColumn) {
-    return {
-      ok: false,
-      error: `this write would leave "column" ABSENT \u2014 every TRDD must carry a column from the ratified set [${VALID_COLUMNS.join(", ")}]`
-    };
-  }
-  if ("column" in fields && !VALID_COLUMNS.includes(resultColumn)) {
-    return {
-      ok: false,
-      error: `"column" value "${fields["column"]}" is not in the ratified vocabulary [${VALID_COLUMNS.join(", ")}]`
-    };
-  }
-  const columnChanged2 = resultColumn !== currentColumn;
-  if (columnChanged2) {
-    const wantZone = expectedZone(resultColumn, merged);
-    if (wantZone && wantZone !== zone) {
-      return {
-        ok: false,
-        error: `"column" value "${resultColumn}" belongs in design/${wantZone}/, but this TRDD is in design/${zone}/ \u2014 edit does not move folders; use the promote/refuse/archive verb for that transition`
-      };
-    }
-  }
-  const resultAllBlockers = [...refsFromCurrentValue(current["blocked-by"]), ...decisionRefsFromCurrentValue(current["blocked-by"])];
-  if (resultAllBlockers.length > 0 && resultColumn !== "blocked") {
-    return {
-      ok: false,
-      error: `"blocked-by" is non-empty ([${resultAllBlockers.join(", ")}]) but the resulting column is "${resultColumn}" \u2014 blocked-by non-empty requires column: blocked`
-    };
-  }
-  if (resultAllBlockers.length === 0 && resultColumn === "blocked" && "column" in fields) {
-    return {
-      ok: false,
-      error: `column is being set to "blocked" but "blocked-by" would be empty \u2014 column: blocked requires a non-empty blocked-by`
-    };
-  }
-  for (const field of REF_FIELDS) {
-    if (!(field in fields)) continue;
-    for (const ref of parseRefList(fields[field])) {
-      if (!resolveId(ref)) {
-        return {
-          ok: false,
-          error: `"${field}" references TRDD-${ref}, which does not resolve to any TRDD in the corpus`
-        };
-      }
-    }
-  }
-  const mandateRaw = merged["mandate"];
-  const mandateIsTrue = mandateRaw === true || mandateRaw === "true";
-  if (mandateIsTrue) {
-    const byRaw = String(merged["mandated-by"] ?? "").trim().toLowerCase();
-    const floorRaw = String(merged["min-approval-requirement"] ?? "none").trim().toLowerCase();
-    const rankBy = AUTHORITY_RANK[byRaw === "self" ? "none" : byRaw];
-    const rankFloor = AUTHORITY_RANK[floorRaw];
-    if (rankBy === void 0 || rankFloor === void 0) {
-      return {
-        ok: false,
-        error: `mandate names an authority the ladder does not know (mandated-by="${byRaw}", min-approval-requirement="${floorRaw}") \u2014 the legal ladder is [${Object.keys(AUTHORITY_RANK).join(", ")}]`
-      };
-    }
-    if (rankBy < rankFloor) {
-      return {
-        ok: false,
-        error: `mandate: true issued by "${byRaw}" (rank ${rankBy}) on a TRDD whose floor is "${floorRaw}" (rank ${rankFloor}) \u2014 that is not an approval, it is a forged one`
-      };
-    }
-  }
-  for (const field of DATE_FIELDS) {
-    if (!(field in fields)) continue;
-    const raw = fields[field];
-    if (!isIsoDate(raw)) {
-      return { ok: false, error: `"${field}" value "${raw}" does not parse as an ISO-8601 date` };
-    }
-    const future = field === "updated" ? updatedValueRefusal(raw) : null;
-    if (future) return { ok: false, error: future };
-  }
-  return { ok: true };
-}
-var REF_FIELDS, DATE_FIELDS, FROZEN_ALLOWED_FIELDS;
 var init_trdd_edit_guard = __esm({
   "src/lib/trdd-edit-guard.ts"() {
-    init_trdd_vocabulary();
-    init_self_name();
-    init_trdd_dependencies();
-    init_trdd_fields();
-    init_trdd_candidate();
-    REF_FIELDS = ["npt", "eht", "parent-trdd", "supersedes", "superseded-by"];
-    DATE_FIELDS = ["created", "updated", "approval-datetime"];
-    FROZEN_ALLOWED_FIELDS = /* @__PURE__ */ new Set(["updated", "superseded-by"]);
   }
 });
 
@@ -5090,6 +4864,71 @@ var init_column_order = __esm({
     entry = (table, name) => Object.hasOwn(table, name) ? table[name] : void 0;
     plain = (column) => entry(column_transitions_default.aliases, column) ?? column;
     EVERY_COLUMN = [...column_transitions_default.order, ...column_transitions_default.after_complete.publish, ...column_transitions_default.after_complete.deploy];
+  }
+});
+
+// src/lib/trdd-dependencies.ts
+function parseDependency(raw) {
+  const s = raw.trim();
+  const own = TRDD_RE.exec(s);
+  if (own) return { kind: "trdd", id: own[1].toUpperCase(), text: `TRDD-${own[1].toUpperCase()}` };
+  const other = OTHER_RE.exec(s);
+  if (other) return { kind: "other-project", project: other[1], id: other[2].toUpperCase(), text: `${other[1]}:TRDD-${other[2].toUpperCase()}` };
+  if (!PROJECT_RE.test(s) || /^TRDD-/i.test(s) || /^[A-Z0-9]{8}$/.test(s)) return null;
+  return { kind: "project", project: s, text: s };
+}
+function dependencyList(value) {
+  const deps = /* @__PURE__ */ new Map();
+  const bad = [];
+  for (const raw of typeof value === "string" ? splitFlowList(value) : refValues(value)) {
+    const dep = parseDependency(raw);
+    if (dep) deps.set(dep.text, dep);
+    else bad.push(raw);
+  }
+  return { deps: [...deps.values()], bad };
+}
+function declaresDependencies(fm) {
+  return fm !== void 0 && "depends-on" in fm;
+}
+function openDependencies(deps, columnOf) {
+  return deps.filter((dep) => dep.kind === "project" || !SHIPPED.has(columnOf(dep) ?? ""));
+}
+function dependenciesFromBlockedBy(value, exists) {
+  const deps = /* @__PURE__ */ new Map();
+  const stuck = [];
+  for (const raw of typeof value === "string" ? splitFlowList(value) : refValues(value)) {
+    const dep = parseDependency(/^[A-Z0-9]{8}$/i.test(raw) && exists(raw.toUpperCase()) ? `TRDD-${raw}` : raw);
+    if (!dep || dep.kind === "project" || dep.kind === "trdd" && !exists(dep.id)) stuck.push(raw);
+    else deps.set(dep.text, dep);
+  }
+  return { deps: [...deps.values()], stuck };
+}
+function dependencyEdits(card, open2) {
+  const edits = [["blocked-by", dependencyValue(open2)]];
+  if (card.zone !== "tasks") return { edits, moved: null };
+  if (open2.length > 0) {
+    if (card.column === "blocked" || card.column === "failed" || DEFINITIVE_COLUMNS.has(card.column)) return { edits, moved: null };
+    edits.push(["column", "blocked"], ["pre-block-column", card.column || "backburner"]);
+    return { edits, moved: { from: card.column, to: "blocked" } };
+  }
+  if (card.column !== "blocked") return { edits, moved: null };
+  const to = card.restore || "backburner";
+  edits.push(["column", to], ["pre-block-column", null]);
+  return { edits, moved: { from: "blocked", to } };
+}
+function blockedByWriteRefusal(run2) {
+  return `refusing to write \`blocked-by:\` by hand \u2014 it is the part of \`depends-on:\` that is not completed yet, and the tool computes it. Name what this TRDD depends on with \`${run2} set <id> depends-on "[TRDD-<id>]"\``;
+}
+var TRDD_RE, OTHER_RE, PROJECT_RE, DEPENDENCY_FORMS, dependencyValue, idList;
+var init_trdd_dependencies = __esm({
+  "src/lib/trdd-dependencies.ts"() {
+    init_trdd_vocabulary();
+    TRDD_RE = /^TRDD-([A-Z0-9]{8})$/i;
+    OTHER_RE = /^([A-Za-z0-9][A-Za-z0-9._-]*):TRDD-([A-Z0-9]{8})$/i;
+    PROJECT_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+    DEPENDENCY_FORMS = "`TRDD-<id>`, `<project-id>:TRDD-<id>` or `<project-id>`";
+    dependencyValue = (deps) => `[${deps.map((d) => d.text).join(", ")}]`;
+    idList = (ids) => `[${[...new Set(ids)].map((id) => `TRDD-${id}`).join(", ")}]`;
   }
 });
 
@@ -6997,13 +6836,14 @@ function lintCorpus(designDir) {
     }
     if (c.bodyStateClaim) {
       const agrees = bodyClaimAgreesWithColumn(c.bodyStateClaim, c.column);
+      const shown = c.bodyStateClaim.length > 200 ? `${c.bodyStateClaim.slice(0, 199)}\u2026` : c.bodyStateClaim;
       const v1Filename = /TRDD-[0-9a-f]{8}-[0-9a-f]{4}-/i.test(path13.basename(c.filePath));
       add({
         rule: "BODY-STATE-CLAIM",
         severity: agrees || v1Filename ? "warn" : "error",
         id: c.id,
         filePath: c.filePath,
-        message: agrees ? `the body restates the pipeline position ("${c.bodyStateClaim}") that \`column: ${c.column}\` already owns \u2014 a second copy, free to go stale (3P-TRDD-10)` : `the body claims "${c.bodyStateClaim}" while \`column: ${c.column}\` \u2014 the card asserts TWO states at once, and a reader nineteen lines in believes the body (3P-TRDD-10). Which is true is a judgement, so this is never auto-repaired`,
+        message: agrees ? `the body restates the pipeline position ("${shown}") that \`column: ${c.column}\` already owns \u2014 a second copy, free to go stale (3P-TRDD-10)` : `the body claims "${shown}" while \`column: ${c.column}\` \u2014 the card asserts TWO states at once, and a reader nineteen lines in believes the body (3P-TRDD-10). Which is true is a judgement, so this is never auto-repaired`,
         // Only the AGREEING case is derivable: drop the redundant line. A disagreement must
         // never be auto-resolved — picking one silently is how a tool loses work.
         //
@@ -8135,7 +7975,6 @@ __export(trdd_store_exports, {
   NoFrontmatterError: () => NoFrontmatterError,
   SHIPPED: () => SHIPPED,
   STATE_HEADING_SOURCE: () => STATE_HEADING_SOURCE,
-  SectionNotFoundError: () => SectionNotFoundError,
   TRDD_ZONES: () => TRDD_ZONES,
   advanceColumn: () => advanceColumn,
   appendApprovalLog: () => appendApprovalLog,
@@ -8147,7 +7986,6 @@ __export(trdd_store_exports, {
   columnChanged: () => columnChanged,
   duplicateIdRefusal: () => duplicateIdRefusal,
   duplicatedIds: () => duplicatedIds,
-  editTrdd: () => editTrdd,
   existingSectionHeadings: () => existingSectionHeadings,
   findTrdd: () => findTrdd,
   findTrddAcrossRoots: () => findTrddAcrossRoots,
@@ -8485,18 +8323,14 @@ function findHeadingLine(lines, heading) {
   }
   return at === -1 ? -1 : from + at;
 }
-function appendToSection(content, marker, logLine, opts) {
+function appendToSection(content, marker, logLine) {
   for (const [label, text3, allowTab] of [["section heading", marker, false], ["log line", logLine, true]]) {
     const unsafe = findUnsafeText(text3, { allowTab });
     if (unsafe) throw classedError("USAGE", `refusing to append: the ${label} holds ${unsafe}; it must be one line of plain text`);
   }
-  const create = opts?.create ?? true;
   const lines = content.split("\n");
   const start = findHeadingLine(lines, marker);
   if (start === -1) {
-    if (!create) {
-      throw new SectionNotFoundError(marker, existingSectionHeadings(content));
-    }
     const state = isStateAlias(marker);
     const canonicalMarker = state ? `## \u23F5 STATE \u2014 READ THIS FIRST ON RESUME (authoritative; supersedes the body) \u2014 ${isoLocal().iso.slice(0, 10)}` : marker.startsWith("## ") ? marker : `## ${marker}`;
     const from = headerBodyStart(lines);
@@ -8541,39 +8375,6 @@ ${logLine}
   const gluedToLog = /^##\s+approval log\s*$/i.test((lines[insertAt] ?? "").trim());
   lines.splice(insertAt, 0, logLine, ...gluedToLog ? [""] : []);
   return lines.join("\n");
-}
-function editTrdd(designDir, id, fields, iso) {
-  return withTrddLock(designDir, id, () => {
-    const trdd = findTrdd(designDir, id);
-    if (!trdd) return { ok: false, error: "TRDD not found", status: 404 };
-    const unparsed = writeRefusal(designDir, trdd, "field edit");
-    if (unparsed) return { ok: false, status: 409, error: unparsed };
-    const badKey = Object.keys(fields).find((k) => !FIELD_KEY_GRAMMAR.test(k));
-    if (badKey !== void 0) {
-      return { ok: false, status: 400, error: "refusing the edit: a field name is a letter then letters, digits, hyphen or underscore (no colon, space, quote or control character)" };
-    }
-    const unsafe = refuseUnsafe([...Object.entries(fields).map(([k, v]) => [k, v]), ["iso", iso]]);
-    if (unsafe) return unsafe;
-    const guard = validateTrddFieldEdits(
-      { ...fields, updated: iso },
-      trdd.frontmatter,
-      // Cross-root (TRDD-SEDTR2J8): a LOCAL card may cite a PROJECT card, so the guard must not refuse that ref.
-      (refId) => Boolean(findTrddAcrossRoots(designDir, refId)),
-      trdd.zone
-    );
-    if (!guard.ok) return { ok: false, error: guard.error, status: 400 };
-    const before = fs11.readFileSync(trdd.filePath, "utf-8");
-    let content = before;
-    for (const [k, v] of Object.entries(fields)) {
-      content = setFrontmatterField(content, k, v);
-    }
-    content = setFrontmatterField(content, "updated", iso);
-    const writes = Object.entries(fields).filter(([k]) => k === "column" || k === "approved");
-    const refused = headerRefusal(before, content, trdd.filePath, "edit", { writes, fill: ["created-by", "created"] });
-    if (refused) return refused;
-    atomicWriteSync(trdd.filePath, content);
-    return { ok: true, id: trdd.id, column: trdd.column, filePath: trdd.filePath };
-  });
 }
 function gitTracks2(filePath) {
   try {
@@ -9569,7 +9370,7 @@ function appendTrddSection(designDir, id, heading, text3, opts) {
       };
     }
     const before = content;
-    content = appendToSection(content, marker, text3, { create: true });
+    content = appendToSection(content, marker, text3);
     if (opts.bump !== false) content = setFrontmatterField(content, "updated", opts.iso);
     const refused = headerRefusal(before, content, trdd.filePath, "append");
     if (refused) return refused;
@@ -9716,7 +9517,7 @@ function archiveTrddOnly(designDir, id, opts) {
     return { ok: true, id: trdd.id, from: trdd.zone, to: "archived", column: finalColumn, filePath: newPath, tracked, ...unstaged ? { cleanupWarning: unstagedWarning(newPath) } : {} };
   });
 }
-var idFromFilename, STATE_HEADING_SOURCE, SectionNotFoundError, LEGACY_TIER_LABEL, PENDING_COLUMNS, textsOf, dependencyCard, HOME_PATH, NOT_A_PERSON, namesAccount, REQUIRED_FIELDS, LINK_LISTS, supersededWay;
+var idFromFilename, STATE_HEADING_SOURCE, LEGACY_TIER_LABEL, PENDING_COLUMNS, textsOf, dependencyCard, HOME_PATH, NOT_A_PERSON, namesAccount, REQUIRED_FIELDS, LINK_LISTS, supersededWay;
 var init_trdd_store = __esm({
   "src/lib/trdd-store.ts"() {
     init_kinds();
@@ -9739,12 +9540,6 @@ var init_trdd_store = __esm({
     init_trdd_vocabulary();
     idFromFilename = trddIdFromFilename;
     STATE_HEADING_SOURCE = String.raw`^##[ \t]*⏵?[ \t]*STATE(?![\w-])(?![ \t]+\w)`;
-    SectionNotFoundError = class extends Error {
-      constructor(heading, existing) {
-        super(`no section named "${heading}"; existing sections: ${existing.length ? existing.join(", ") : "(none)"}`);
-        this.name = "SectionNotFoundError";
-      }
-    };
     LEGACY_TIER_LABEL = { "0": "none", "1": "chief-of-staff", "2": "manager", "3": "user" };
     PENDING_COLUMNS = /* @__PURE__ */ new Set(["proposal", "superseded", "cancelled"]);
     textsOf = (deps) => deps.map((d) => d.text).join(", ");

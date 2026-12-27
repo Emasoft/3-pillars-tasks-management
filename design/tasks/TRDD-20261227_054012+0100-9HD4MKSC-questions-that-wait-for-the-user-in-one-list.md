@@ -4,7 +4,7 @@ title: questions that wait for the USER, in one list
 column: backburner
 status: tasked
 created: 2026-12-27T05:40:12+0100
-updated: 2026-12-27T08:45:04+0100
+updated: 2026-12-27T10:25:57+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -46,6 +46,7 @@ The questions of the main agent that only the USER can answer, in one place, so 
 - [ ] whether the plugin is installed for the whole user instead of this project alone
 - [ ] whether a false mandated-by on an archived card may be lowered, against the ruling of 2026-09-24 that an archived TRDD never changes (GitHub issue 77, TRDD-3QXDD87D); refused until the USER says so
 - [ ] which classifier the converter of drafts may use (TRDD-WYTB5TM5): the free one, local-decision, needs the mlx-decision server, which does not run on this Mac; or-jev costs about 0.00005 dollars a check. Until the USER says so only the free one is used, and the converter stays off
+- [ ] whether one check of a draft against a rule is enough (TRDD-WYTB5TM5, U3): rule-check of llm-ext takes no single question per request, and two separate requests for each comparison work only up to 8 rules
 
 ## Approval log
 

@@ -395,7 +395,6 @@ test('every library write function refuses an unparsed card with status 409 and 
   const designDir = path.join(REPO, 'design')
   const iso = '2026-11-04T13:00:00+0100'
   const writes = [
-    ['field edit', () => store.editTrdd(designDir, 'REPRO001', { severity: 'high' }, iso)],
     ['move', () => store.promoteTrdd(designDir, 'REPRO001', { approver: 'user', iso })],
     ['move', () => store.refuseTrdd(designDir, 'REPRO001', { approver: 'user', iso })],
     ['move', () => store.advanceColumn(designDir, 'REPRO001', 'todo', { iso })],
@@ -458,7 +457,7 @@ const UPDATED_2 = 'updated: 2026-11-04T13:00:00+0100'
 
 // WHY: this pins that the CLI `edit` path is NOT behind the parse guard: the hint of a refused write verb tells the reader to run
 // `trddgrep --design-dir <root> edit <ID> ...` from any cwd, and that command is the only repair route for a card whose header
-// does not parse. Routing `edit` through the guarded editTrdd would refuse it too and close the only repair route.
+// does not parse. Putting the guard of the write verbs on `edit` would refuse it too and close the only repair route.
 test('a card with a duplicated column: key is refused by set, repaired through the hinted --design-dir from another cwd, then set works', () => {
   put(CARD_REL, card({ column: 'todo', extra: [], brokenLines: ['column: dev'] }))
   const bytes = read()

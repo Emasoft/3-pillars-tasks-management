@@ -1,8 +1,7 @@
 /**
  * TRDD-2R34M8FA — validate-before-write gate for the PRRD and SPEC corpora.
  *
- * The TRDD pillar has had this since the 158-card column-corruption incident
- * (`lib/trdd-edit-guard.ts`, called by the `editTrdd` funnel). PRRD and SPEC had
+ * The TRDD pillar has had this since the 158-card column-corruption incident. PRRD and SPEC had
  * NOTHING: `prrdgrep edit` happily wrote a malformed rule id, a duplicate number
  * across tiers, or a version regression — and because nothing lints those corpora
  * either (that half is TRDD-BL0W6LGY), a bad write was not merely undetected, it
@@ -89,7 +88,8 @@ function frontmatterEnd(lines: readonly string[]): number | null {
   // WHY (TRDD-YTMZIMXM): the callers split on newline only, so a CRLF file fence reads as dashes plus a carriage return. The
   // fence is compared without that one trailing carriage return, or every status: check of a CRLF spec is silently skipped.
   const fence = (l: string | undefined) => (l?.endsWith('\r') ? l.slice(0, -1) : l)
-  if (fence(lines[0]) !== '---') return null
+  // TRDD-KYEO4W2C: a byte order mark stands before the opening fence, and hid it: the status: of such a spec was checked by nothing.
+  if (fence(lines[0]?.replace(/^\uFEFF/, '')) !== '---') return null
   for (let i = 1; i < lines.length; i++) {
     if (fence(lines[i]) === '---') return i + 1 // 1-based line number of the closing fence
   }
@@ -199,11 +199,9 @@ export interface PillarGuardOpts {
 /**
  * Build the pre-write check for one edit of one document.
  *
- * PER-DOCUMENT (TRDD) USED TO RETURN A NO-OP HERE, on the reasoning that its funnel is
- * `editTrdd`, which has its own gate. That reasoning was true of `editTrdd` and false of
- * the tool agents actually run: `trddgrep edit` goes through `replaceAtLines` directly,
- * so it had the lock and the CAS staleness guard and NO field validation — measured, it
- * wrote `column: banana` and exited 0, while its two per-line siblings refused their
+ * PER-DOCUMENT (TRDD) USED TO RETURN A NO-OP HERE, on the reasoning that another function funnelled its writes and had its own gate. That
+ * was false of the tool agents actually run: `trddgrep edit` goes through `replaceAtLines` directly,
+ * so it had the lock and the CAS staleness guard and NO field validation — measured, it wrote `column: banana` and exited 0, while its two per-line siblings refused their
  * equivalents. `PRRD G12.1` mandates that every TRDD write go through this tool, so the
  * gate the mandate assumes has to actually be here (TRDD-I8UC56GZ).
  */

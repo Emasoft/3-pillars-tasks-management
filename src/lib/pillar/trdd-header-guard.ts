@@ -21,7 +21,7 @@ export class NoFrontmatterError extends Error {
   }
 }
 
-// A separate list on purpose: RECORD_ONLY_FIELDS also drives the host route (validateTrddFieldEdits), which may pass `approved`.
+// A separate list on purpose: the header guard holds `approved` and `column` too, which verbs of their own write.
 const GUARDED_KEYS: readonly string[] = [...RECORD_ONLY_FIELDS, ...WRITE_ONCE_FIELDS, 'approved', 'column']
 
 export type HeaderAllow = {

@@ -419,7 +419,7 @@ function isPipelineStateValue(raw) {
   return Boolean(V1_STATUS_TO_COLUMN[key]) || VALID_COLUMNS.includes(key);
 }
 function bodyClaimKey(claim) {
-  return claim.split(/\s+[—–]\s+|\s+-\s+|[.(]/)[0].trim().toLowerCase().replace(/\s+/g, "-");
+  return claim.split(/(?<!\s)\s+[—–-]\s+|[.(]/)[0].trim().toLowerCase().replace(/\s+/g, "-");
 }
 function bodyClaimVerdict(claim, column) {
   if (!claim || !column) return "unprovable";
@@ -5860,11 +5860,6 @@ function updatedValueRefusal(raw) {
 }
 var init_trdd_edit_guard = __esm({
   "src/lib/trdd-edit-guard.ts"() {
-    init_trdd_vocabulary();
-    init_self_name();
-    init_trdd_dependencies();
-    init_trdd_fields();
-    init_trdd_candidate();
   }
 });
 
@@ -6180,7 +6175,7 @@ function prrdParts(id) {
 }
 function frontmatterEnd(lines) {
   const fence = (l) => l?.endsWith("\r") ? l.slice(0, -1) : l;
-  if (fence(lines[0]) !== "---") return null;
+  if (fence(lines[0]?.replace(/^\uFEFF/, "")) !== "---") return null;
   for (let i = 1; i < lines.length; i++) {
     if (fence(lines[i]) === "---") return i + 1;
   }
@@ -6925,6 +6920,9 @@ function pillarVerbs(kind) {
 }
 function verbsWith(option, verbs) {
   return [...verbs].filter(([, o]) => [...o.switches, ...o.valued, ...o.global].includes(option)).map(([name]) => name);
+}
+function listed(names) {
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 function helpVerb(argv, verbs, globalValued) {
   let verb;
@@ -7707,7 +7705,7 @@ async function runPillarCli(kind, argv) {
     const markerAt = optionsEnd(marked);
     const positional = [...marked.slice(0, markerAt), ...marked.slice(markerAt + 1)];
     const cmd = positional[0] ?? "list";
-    const takes = (option) => verbsWith(option, pillarVerbs("prrd")).includes(cmd);
+    const takes = (option) => verbsWith(option, verbs).includes(cmd);
     const target = positional[1];
     const trddSelector = kind.name === "prrd" && cmd === "validate" && target !== void 0 && (/^(?:TRDD-)?[A-Z0-9]{8}$/i.test(target.trim()) || TRDD_KIND.isDocument(path15.basename(target))) ? target : void 0;
     if (!takes("--at-line") && rawEdits.length > 0) {
@@ -7719,9 +7717,24 @@ async function runPillarCli(kind, argv) {
       ].filter((f) => f !== null);
       throw new UsageError(`${present.join("/")} apply only to \`edit\` (got them on \`${cmd}\`)`);
     }
-    if (noBump && !takes("--no-bump")) throw new UsageError(`--no-bump applies only to \`set\` (got it on \`${cmd}\`)`);
-    if (upgrade && !takes("--upgrade")) throw new UsageError(`--upgrade applies only to \`init\` (got it on \`${cmd}\`)`);
-    if (metaArgs.length > 0 && !takes("--meta")) throw new UsageError(`--meta applies only to \`add\` (got it on \`${cmd}\`)`);
+    if (!["help", "--help", "-h"].includes(cmd)) {
+      const given = [
+        ["--no-bump", noBump],
+        ["--upgrade", upgrade],
+        ["--meta", metaArgs.length > 0],
+        ["--path", pathVal !== void 0],
+        ["--scope", scopeVal !== void 0],
+        ["--user", userAuthority],
+        ["--limit", limitVal !== void 0],
+        ["--porcelain", porcelain]
+      ];
+      for (const [option, on] of given) {
+        if (!on || trddSelector !== void 0 || (verbs.has(cmd) ? takes(option) : option === "--limit" || option === "--porcelain")) continue;
+        const owners = verbsWith(option, verbs).map((name) => `\`${name}\``);
+        const where = owners.length > 0 ? `applies only to ${listed(owners)}` : `is an option of no ${tool} verb`;
+        throw new UsageError(`${option} ${where} (got it on \`${cmd}\`)`);
+      }
+    }
     const typedMeta = [];
     try {
       for (const raw of metaArgs) {
@@ -7739,7 +7752,6 @@ async function runPillarCli(kind, argv) {
       if (trddSelector === void 0 && (!takes("--json") || cmd === "validate")) throw new UsageError(`--json applies only to \`list\`, \`show\`, or \`validate <TRDD>\` (got it on \`${cmd}\`)`);
     }
     const specSourcePath = (kind.name === "spec" || kind.name === "prrd") && cmd === "show" ? pathVal : void 0;
-    if (pathVal !== void 0 && !takes("--path") && specSourcePath === void 0) throw new UsageError(`--path applies only to \`edit\` (got it on \`${cmd}\`)`);
     const arg = positional[1];
     const FIXED_ARITY = /* @__PURE__ */ new Map([["show", 1], ["edit", 1], ["set", 3], ["promote", 1], ["demote", 1], ["list", 0], ["lint", 0], ["validate", 0], ["env", 0], ["init", 0]]);
     const arity = specSourcePath !== void 0 ? 0 : trddSelector !== void 0 ? 1 : FIXED_ARITY.get(cmd);
@@ -7747,7 +7759,6 @@ async function runPillarCli(kind, argv) {
       const extra = [...positional.slice(1, markerAt).filter((t) => !t.startsWith("--")), ...positional.slice(markerAt)].slice(arity);
       if (extra.length > 0) throw new UsageError(`unrecognised argument(s) on \`${cmd}\`: ${extra.join(" ")} \u2014 see \`${run} help\``);
     }
-    if (scopeVal !== void 0 && !takes("--scope")) throw new UsageError(`--scope applies only to \`init\` (got it on \`${cmd}\`)`);
     if (scopeVal !== void 0 && scopeVal !== "project" && scopeVal !== "local" && scopeVal !== "user") {
       throw new UsageError(`--scope takes project, local or user, not ${JSON.stringify(scopeVal)}`);
     }
@@ -7813,6 +7824,8 @@ async function runPillarCli(kind, argv) {
       );
       return process.exit(0);
     }
+    const unknown = positional.slice(0, markerAt).find((t) => t.startsWith("--"));
+    if (unknown) throw new UsageError(`unknown option ${unknown} \u2014 see \`${run} help\``);
     if (cmd === "env") {
       console.log(`corpus=${root}`);
       console.log(`corpus_rule=${found.rule}`);
@@ -7820,8 +7833,6 @@ async function runPillarCli(kind, argv) {
       for (const line of runningCopyLines(tool)) console.log(line);
       return process.exit(0);
     }
-    const unknown = positional.slice(0, markerAt).find((t) => t.startsWith("--"));
-    if (unknown) throw new UsageError(`unknown option ${unknown} \u2014 see \`${run} help\``);
     if (trddSelector !== void 0) {
       if (porcelain || limitVal !== void 0 || userAuthority) {
         throw new UsageError("validate <TRDD> accepts --design-dir and --json only");

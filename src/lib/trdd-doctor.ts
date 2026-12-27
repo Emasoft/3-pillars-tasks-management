@@ -59,8 +59,7 @@ import {
   type ViolationKind,
 } from './trdd-graph'
 // BRACKET_COLUMNS / VALID_COLUMNS / isPipelineStateValue / WORKING_COLUMNS / AUTHORITY_RANK /
-// TIER_TO_REQUIREMENT moved to lib/trdd-vocabulary.ts (a LEAF module) so the write-time gate
-// (lib/trdd-edit-guard.ts, called FROM trdd-store.ts::editTrdd) can share this grammar without
+// TIER_TO_REQUIREMENT moved to lib/trdd-vocabulary.ts (a LEAF module) so the write-time gates can share this grammar without
 // closing a cycle back through trdd-store.ts. Imported AND re-exported here — imported for this
 // file's own use below, re-exported so every existing importer of this module is unaffected.
 import {
@@ -1077,6 +1076,8 @@ export function lintCorpus(designDir: string): DoctorReport {
     // is true; a duplicate is merely a second copy waiting to go stale.
     if (c.bodyStateClaim) {
       const agrees = bodyClaimAgreesWithColumn(c.bodyStateClaim, c.column)
+      // TRDD-14GVNSRV: the claim is a line of the text, of any length. A finding shows at most 200 characters of it.
+      const shown = c.bodyStateClaim.length > 200 ? `${c.bodyStateClaim.slice(0, 199)}…` : c.bodyStateClaim
       // A v1-era card (UUID filename) predates the `column:` vocabulary: its `**Status:**` line
       // was the ONLY state field it ever had, so a mismatch there is history, not two live
       // claims. And rule 12 freezes it once archived, so ERROR names a defect nobody may repair
@@ -1089,8 +1090,8 @@ export function lintCorpus(designDir: string): DoctorReport {
         id: c.id,
         filePath: c.filePath,
         message: agrees
-          ? `the body restates the pipeline position ("${c.bodyStateClaim}") that \`column: ${c.column}\` already owns — a second copy, free to go stale (3P-TRDD-10)`
-          : `the body claims "${c.bodyStateClaim}" while \`column: ${c.column}\` — the card asserts TWO states at once, and a reader nineteen lines in believes the body (3P-TRDD-10). Which is true is a judgement, so this is never auto-repaired`,
+          ? `the body restates the pipeline position ("${shown}") that \`column: ${c.column}\` already owns — a second copy, free to go stale (3P-TRDD-10)`
+          : `the body claims "${shown}" while \`column: ${c.column}\` — the card asserts TWO states at once, and a reader nineteen lines in believes the body (3P-TRDD-10). Which is true is a judgement, so this is never auto-repaired`,
         // Only the AGREEING case is derivable: drop the redundant line. A disagreement must
         // never be auto-resolved — picking one silently is how a tool loses work.
         //

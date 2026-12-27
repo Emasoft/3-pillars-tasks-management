@@ -59,7 +59,7 @@ import { correctFrom } from './correction'
 import { groupRefusal } from './group-folders'
 import { readSpecSourceLines } from './spec-read'
 import { fencedLineMask } from './fence-mask'
-import { EDIT_SWITCHES, EDIT_VALUED, helpVerb, PILLAR_GLOBAL_VALUED, pillarVerbs, verbsWith } from './verb-options'
+import { EDIT_SWITCHES, EDIT_VALUED, helpVerb, listed, PILLAR_GLOBAL_VALUED, pillarVerbs, verbsWith } from './verb-options'
 
 /** Colour, but only for a human. A pipe or a test spawn gets clean bytes. */
 export function palette(useColour: boolean) {
@@ -500,8 +500,9 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     const markerAt = optionsEnd(marked)
     const positional = [...marked.slice(0, markerAt), ...marked.slice(markerAt + 1)]
     const cmd = positional[0] ?? 'list'
-    // The verb table decides which verb an option belongs to (TRDD-YTMZIMXM); a search word takes none.
-    const takes = (option: string): boolean => verbsWith(option, pillarVerbs('prrd')).includes(cmd)
+    // The verb table of THIS tool decides which verb an option belongs to (TRDD-YTMZIMXM, TRDD-XHYXGIJK: specgrep asked the table of
+    // prrdgrep); a search word takes --limit and --porcelain and no other.
+    const takes = (option: string): boolean => verbsWith(option, verbs).includes(cmd)
     const target = positional[1]
     // Bare structural validation stays zero-arity unless PRRD names a card.
     const trddSelector = kind.name === "prrd" && cmd === "validate" && target !== undefined &&
@@ -518,17 +519,25 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
       ].filter((f) => f !== null)
       throw new UsageError(`${present.join('/')} apply only to \`edit\` (got them on \`${cmd}\`)`)
     }
-    // WHY (TRDD-4JWNJQEE): `--no-bump` only means something to `set` (it keeps `updated` as it is). On any other verb it
-    // would be swallowed and ignored, the CFNN5M55 class of bug above, so it is refused there and named.
-    if (noBump && !takes('--no-bump')) throw new UsageError(`--no-bump applies only to \`set\` (got it on \`${cmd}\`)`)
-    // WHY refused, not ignored (the CFNN5M55 class of bug above): `--upgrade` only means something to `init` (TRDD-RY9I7EKB).
-    if (upgrade && !takes('--upgrade')) throw new UsageError(`--upgrade applies only to \`init\` (got it on \`${cmd}\`)`)
-    // WHY refused, not ignored (the CFNN5M55 class of bug above): `--meta` was already swallowed by its flag taker, so on any
-    // verb but `add` it would be dropped with an exit 0 and nothing written. WHY parsed here and not in the `add` case: a bad
-    // entry must be refused (exit 2) before the corpus is looked up or read, so the file cannot be touched by an `add` that
-    // was never going to be legal. WHY the duplicate key is refused here: the block would carry the key twice, and the gate
-    // reports a duplicate only after the write was planned.
-    if (metaArgs.length > 0 && !takes('--meta')) throw new UsageError(`--meta applies only to \`add\` (got it on \`${cmd}\`)`)
+    // EVERY OPTION that is taken off the line before the verb is known is judged HERE (TRDD-XHYXGIJK; the CFNN5M55 class of bug above): on a
+    // verb that does not use it, it was dropped with exit 0, and the call answered another question than the one asked. The --at-line
+    // triples are judged above and --json below, each with words of its own. help takes any line.
+    if (!['help', '--help', '-h'].includes(cmd)) {
+      const given: [string, boolean][] = [
+        ['--no-bump', noBump], ['--upgrade', upgrade], ['--meta', metaArgs.length > 0], ['--path', pathVal !== undefined],
+        ['--scope', scopeVal !== undefined], ['--user', userAuthority], ['--limit', limitVal !== undefined], ['--porcelain', porcelain],
+      ]
+      for (const [option, on] of given) {
+        // validate <TRDD> refuses the options it does not take below, naming the two it does.
+        if (!on || trddSelector !== undefined || (verbs.has(cmd) ? takes(option) : option === '--limit' || option === '--porcelain')) continue
+        const owners = verbsWith(option, verbs).map((name) => `\`${name}\``)
+        const where = owners.length > 0 ? `applies only to ${listed(owners)}` : `is an option of no ${tool} verb`
+        throw new UsageError(`${option} ${where} (got it on \`${cmd}\`)`)
+      }
+    }
+    // WHY parsed here and not in the `add` case: a bad entry must be refused (exit 2) before the corpus is looked up or read, so the file
+    // cannot be touched by an `add` that was never going to be legal. WHY the duplicate key is refused here: the block would carry the key
+    // twice, and the gate reports a duplicate only after the write was planned.
     const typedMeta: MetaEntry[] = []
     try {
       for (const raw of metaArgs) {
@@ -546,11 +555,8 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
       if (porcelain) throw new UsageError("--json and --porcelain cannot be used together: give one")
       if (trddSelector === undefined && (!takes('--json') || cmd === 'validate')) throw new UsageError(`--json applies only to \`list\`, \`show\`, or \`validate <TRDD>\` (got it on \`${cmd}\`)`)
     }
-    // WHY refused, not ignored (TRDD-1GHIKENX; the CFNN5M55 class of bug above): `--path` names the document an `edit` writes, so on any
-    // other verb it would be dropped with exit 0 and nothing written.
-    // The spec and PRRD source views are the only read-only exceptions to the edit path flag.
+    // The spec and PRRD source views are the only read-only uses of the path flag.
     const specSourcePath = (kind.name === "spec" || kind.name === "prrd") && cmd === "show" ? pathVal : undefined
-    if (pathVal !== undefined && !takes('--path') && specSourcePath === undefined) throw new UsageError(`--path applies only to \`edit\` (got it on \`${cmd}\`)`)
     const arg = positional[1]
     // A FIXED-COUNT verb refuses an extra positional (TRDD-WADR21A3). Measured at 0fff3dc on a fixture
     // PRRD and spec corpus: `show G1.1 extra` and `show G1.1 G2.1` printed G1.1, `lint extra`,
@@ -570,10 +576,7 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
       const extra = [...positional.slice(1, markerAt).filter((t) => !t.startsWith('--')), ...positional.slice(markerAt)].slice(arity)
       if (extra.length > 0) throw new UsageError(`unrecognised argument(s) on \`${cmd}\`: ${extra.join(' ')} — see \`${run} help\``)
     }
-    // `--scope` names WHICH corpus init creates (TRDD-H4MWHRP0). On any other verb it would be silently
-    // ignored — the CFNN5M55 class of bug — so it is refused there; the corpus a read verb uses is chosen
-    // by cwd / --design-dir, as before.
-    if (scopeVal !== undefined && !takes('--scope')) throw new UsageError(`--scope applies only to \`init\` (got it on \`${cmd}\`)`)
+    // `--scope` names WHICH corpus init creates (TRDD-H4MWHRP0); the corpus a read verb uses is chosen by cwd / --design-dir.
     if (scopeVal !== undefined && scopeVal !== 'project' && scopeVal !== 'local' && scopeVal !== 'user') {
       throw new UsageError(`--scope takes project, local or user, not ${JSON.stringify(scopeVal)}`)
     }
@@ -671,14 +674,6 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
       )
       return process.exit(0)
     }
-    if (cmd === 'env') {
-      console.log(`corpus=${root}`)
-      console.log(`corpus_rule=${found.rule}`)
-      if (ofGroup !== null) console.log(`group_refused=${ofGroup}`)
-      for (const line of runningCopyLines(tool)) console.log(line)
-      return process.exit(0)
-    }
-
     // An UNKNOWN OPTION is a could-not-run (2), never a no-match (1).
     //
     // Every `--flag` this tool understands has been stripped by now, so anything still
@@ -693,6 +688,14 @@ export async function runPillarCli(kind: PillarKind, argv: string[]): Promise<ne
     // search word the caller meant, never a flag (TRDD-5XA4KO31).
     const unknown = positional.slice(0, markerAt).find((t) => t.startsWith('--'))
     if (unknown) throw new UsageError(`unknown option ${unknown} — see \`${run} help\``)
+    // Below that check: env answered and dropped the option (TRDD-XHYXGIJK).
+    if (cmd === 'env') {
+      console.log(`corpus=${root}`)
+      console.log(`corpus_rule=${found.rule}`)
+      if (ofGroup !== null) console.log(`group_refused=${ofGroup}`)
+      for (const line of runningCopyLines(tool)) console.log(line)
+      return process.exit(0)
+    }
     if (trddSelector !== undefined) {
       if (porcelain || limitVal !== undefined || userAuthority) {
         throw new UsageError("validate <TRDD> accepts --design-dir and --json only")

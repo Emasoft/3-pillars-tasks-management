@@ -118,9 +118,17 @@ export type RawCtor = new (file: string | URL, opts?: { readOnly?: boolean }) =>
  * is not a SQLite result and keeps its code. The error is changed in place: message, errcode and stack stay.
  */
 const PRIMARY_CODES: Readonly<Record<number, string>> = {
+  // 3, 4, 7 to 10 and 13 have names of their own so that none of them reads as SQLITE_ERROR, which is taken for a damaged file (TRDD-0R9VX2LS).
+  3: 'SQLITE_PERM',
+  4: 'SQLITE_ABORT',
   5: 'SQLITE_BUSY',
   6: 'SQLITE_LOCKED',
+  7: 'SQLITE_NOMEM',
+  8: 'SQLITE_READONLY',
+  9: 'SQLITE_INTERRUPT',
+  10: 'SQLITE_IOERR',
   11: 'SQLITE_CORRUPT',
+  13: 'SQLITE_FULL',
   14: 'SQLITE_CANTOPEN',
   26: 'SQLITE_NOTADB',
 }

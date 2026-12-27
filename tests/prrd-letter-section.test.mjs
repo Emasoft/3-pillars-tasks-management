@@ -84,6 +84,22 @@ test('a CRLF twin of that spec gets the same status finding as its LF twin, same
   assert.equal(crlf.stdout, lf.stdout)
 })
 
+// TRDD-KYEO4W2C: behind a byte order mark the opening fence was not seen, so neither lint nor edit checked status:.
+test('a spec that begins with a byte order mark has its status checked like any other, by lint and by edit', () => {
+  const spec = path.join(DD, 'specs', 'probe.md')
+  for (const head of ['', String.fromCodePoint(0xfeff)]) {
+    const found = lintSpec(head + SPEC_LF)
+    assert.equal(found.status, 1, found.stdout + found.stderr)
+    assert.match(found.stdout, /probe\.md:2 .*status: may not hold the pipeline value "backburner"/)
+    const good = head + SPEC_LF.replace('backburner', 'normative')
+    fs.writeFileSync(spec, good)
+    const r = run('specgrep', ['edit', 'PROBE-01', '--at-line', '2', '--expect', 'status: normative', '--replace', 'status: backburner'])
+    assert.equal(r.status, 2, r.stdout + r.stderr)
+    assert.match(r.stdout + r.stderr, /pipeline value "backburner"/)
+    assert.equal(fs.readFileSync(spec, 'utf8'), good)
+  }
+})
+
 // TRDD-N5I3BT2M: add placed a rule under any `## ` heading naming GOLDEN or SILVER while lint knew only the two constants.
 test('TRDD-N5I3BT2M: a hand-written tier heading is the section for add and for lint', () => {
   assert.equal(prrd('init', '--scope', 'project').status, 0)

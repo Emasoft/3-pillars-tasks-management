@@ -9,7 +9,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -200,13 +200,19 @@ test('check-box: --uncheck/--no-bump may sit before, between or after <id> <n>; 
 })
 
 for (const verb of ['show', 'why', 'unblocks']) {
+  // --no-index is the option that every verb takes; --limit, which these dropped before TRDD-XHYXGIJK, is refused.
   test(`${verb}: the id binds wherever the global flags sit; a missing or extra positional exits 2 instead of a not-found 1 or a silent drop`, () => {
-    for (const args of [[verb, '--limit', '5', 'AAAA1111'], [verb, 'AAAA1111', '--limit', '5']]) {
+    for (const args of [[verb, '--no-index', 'AAAA1111'], [verb, 'AAAA1111', '--no-index']]) {
       const r = cli(args)
       ok(r, args.join(' '))
       assert.ok(r.stdout.includes('AAAA1111'), `${args.join(' ')}: ${r.stdout}`)
     }
-    refused([verb, '--limit', '5'], `\`${verb}\` is missing <id>`, 'missing')
+    refused([verb, '--no-index'], `\`${verb}\` is missing <id>`, 'missing')
+    const before = IDS.map(read)
+    const foreign = cli([verb, 'AAAA1111', '--limit', '5'])
+    assert.equal(foreign.status, 2, `${foreign.stdout}${foreign.stderr}`)
+    assert.match(foreign.stderr, /--limit belongs to .*, not to `/)
+    assert.deepEqual(IDS.map(read), before)
     refused([verb, 'AAAA1111', 'BBBB2222'], `unrecognised argument(s) on \`${verb}\`: BBBB2222`, 'extra')
   })
 }
@@ -256,7 +262,10 @@ for (const [verb, controls] of [
     } else {
       refused([verb, 'extra'], `unrecognised argument(s) on \`${verb}\`: extra`, `${verb} extra`)
     }
-    refused([verb, '--dry-run'], `unrecognised option --dry-run on \`${verb}\``, `${verb} --dry-run`)
+    // The refusal names the verb that has the option (TRDD-XHYXGIJK).
+    const foreign = cli([verb, '--dry-run'])
+    assert.equal(foreign.status, 2, `${verb} --dry-run: ${foreign.stdout}${foreign.stderr}`)
+    assert.ok(foreign.stderr.includes(`--dry-run belongs to fix, not to \`${verb}\``), `${verb} --dry-run: ${foreign.stderr}`)
   })
 }
 
@@ -578,30 +587,6 @@ test("TRDD-KG9AJOQ2: new refuses invalid checklist input without leaving a card"
     assert.deepEqual(cards(), before, message)
   }
 })
-test('TRDD-KHR08EBL: validateTrddFieldEdits takes no blocked-by at all, whatever its value or JSON shape, and never throws', async () => {
-  // Not on the CLI path (editTrdd has no in-repo caller), so it is bundled with the settings of scripts/build.mjs and called directly.
-  const { buildSync } = await import('esbuild')
-  const out = path.join(T, 'trdd-edit-guard.mjs')
-  buildSync({
-    entryPoints: [path.join(ROOT, 'src', 'lib', 'trdd-edit-guard.ts')], outfile: out, tsconfig: path.join(ROOT, 'tsconfig.json'),
-    bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
-    banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
-  })
-  const { validateTrddFieldEdits } = await import(pathToFileURL(out).href)
-  const blocked = { column: 'blocked', 'blocked-by': ['CCCC3333'], 'pre-block-column': 'todo' }
-  // The tool computes it from depends-on (3P-FLD-202). null, undefined, [] and {} are what a JSON caller of editTrdd can send.
-  for (const card of [blocked, { column: 'blocked', 'blocked-by': [] }, { column: 'todo', 'blocked-by': [] }]) {
-    for (const value of ['', '[]', null, undefined, [], {}, '[BBBB2222]', ['BBBB2222'], [{ decision: '' }]]) {
-      const r = validateTrddFieldEdits({ 'blocked-by': value }, card, () => true, 'tasks')
-      assert.equal(r.ok, false, `blocked-by ${JSON.stringify(value)} was accepted`)
-      assert.match(r.error, /depends-on/)
-    }
-  }
-  // Controls: another field still lands on a blocked card, and the column may not leave blocked by a field edit.
-  assert.deepEqual(validateTrddFieldEdits({ priority: '3' }, blocked, () => true, 'tasks'), { ok: true })
-  assert.equal(validateTrddFieldEdits({ column: 'dev' }, blocked, () => true, 'tasks').ok, false)
-  assert.equal(validateTrddFieldEdits({ column: 'blocked' }, { column: 'todo', 'blocked-by': [] }, () => true, 'tasks').ok, false)
-})
 
 // The verbs of each tool, written out: a verb that fell out of the table in the source is still asked for its help here.
 const HELP_VERBS = {
@@ -729,4 +714,53 @@ test('TRDD-YTMZIMXM: no verb refuses an option that its usage names', async () =
       }
     }
   }
+})
+
+// TRDD-XHYXGIJK: an option that the verb does not use was taken off the line and dropped, so a mistyped call answered another question.
+test('every option that the table does not give to a verb is refused with exit 2 and the verbs that have it, in all three tools', async () => {
+  const tables = await verbTables()
+  const VALUES = { '--min-severity': 'error', '--rule': 'TITLE-COLON', '--limit': '1', '--column': 'dev', '--at-line': '3', '--scope': 'project', '--meta': 'a:b', '--path': 'x', '--key-phrase': 'x', '--expect': 'x', '--replace': 'y' }
+  const VALUED = new Set(Object.values(tables).flatMap((table) => [...table.values()].flatMap((o) => o.valued)).concat(Object.keys(VALUES)))
+  const every = [...new Set([...Object.values(tables).flatMap((table) => [...table.values()].flatMap((o) => [...o.switches, ...o.valued, ...o.global])), '--key-phrase'])].sort()
+  // The words a verb needs before its options are judged, so that a missing word is not what is refused.
+  const WORDS = {
+    trddgrep: { show: ['AAAA1111'], why: ['AAAA1111'], unblocks: ['AAAA1111'], cat: ['AAAA1111'], fix: ['AAAA1111'], edit: ['AAAA1111'], new: ['--title', 't', '--task-type', 'docs'], move: ['AAAA1111', 'approval'], set: ['AAAA1111', 'priority', '1'], append: ['AAAA1111', 'Notes', 'x'], 'check-box': ['AAAA1111', '1'], archive: ['AAAA1111'] },
+    prrdgrep: { show: ['S1.1'], edit: ['S1.1'], set: ['S1.1', 'k', 'v'], add: ['silver', 'x'], promote: ['1'], demote: ['1'] },
+    specgrep: { show: ['PROBE-01'], edit: ['PROBE-01'] },
+  }
+  const snapshot = () => IDS.map(read)
+  const before = snapshot()
+  const calls = []
+  for (const [tool, table] of Object.entries(tables)) {
+    for (const [verb, o] of table) {
+      const own = new Set([...o.switches, ...o.valued, ...o.global])
+      for (const option of every) {
+        if (own.has(option)) continue
+        const words = WORDS[tool][verb] ?? []
+        // An option that `new` has itself is not given twice.
+        if (words.includes(option)) continue
+        const owners = [...table].filter(([, has]) => [...has.switches, ...has.valued, ...has.global].includes(option)).map(([name]) => name)
+        calls.push({ tool, verb, option, owners, args: [verb, ...words, ...(VALUED.has(option) ? [option, VALUES[option] ?? 'x'] : [option])] })
+      }
+    }
+  }
+  const run = ({ tool, args }) => new Promise((done) => {
+    const p = spawn(NODE, [toolBin(tool), '--design-dir', DD, ...args], { cwd: T, env: { ...process.env, HOME: T, PILLARS_USER_DESIGN_DIR: path.join(T, 'user', 'design'), NO_COLOR: '1' } })
+    let err = ''
+    p.stderr.on('data', (d) => { err += d })
+    p.stdout.on('data', () => {})
+    p.on('close', (status) => done({ status, err }))
+  })
+  const wrong = []
+  let next = 0
+  await Promise.all(Array.from({ length: 8 }, async () => {
+    for (let call = calls[next++]; call; call = calls[next++]) {
+      const r = await run(call)
+      // The verbs that have it, each named; --key-phrase is a search of its own and belongs to no verb.
+      const unnamed = call.option === '--key-phrase' ? [] : call.owners.filter((name) => !new RegExp(`(^|[^a-z-])${name}([^a-z-]|$)`).test(r.err.split(' — see ')[0]))
+      if (r.status !== 2 || unnamed.length > 0) wrong.push(`${call.tool} ${call.args.join(' ')}: exit ${r.status}, ${r.err.trim().split('\n')[0]}`)
+    }
+  }))
+  assert.deepEqual(wrong.sort(), [], `${wrong.length} of ${calls.length} calls`)
+  assert.deepEqual(snapshot(), before, 'a refused call wrote')
 })

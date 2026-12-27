@@ -435,3 +435,33 @@ test('a time with a colon in its offset counts for the same day as one without, 
   assert.match(found('ZULU0001'), /UTC-`Z`/)
   assert.match(found('BARE0001'), /no offset/)
 })
+
+// TRDD-14GVNSRV: a long run of blanks after a claim was split in quadratic time, and the finding printed it whole.
+test('a long run of blanks in a Status line costs lint no more than the same line without a claim, and is shown cut', async () => {
+  const { buildSync } = await import('esbuild')
+  const out = path.join(T, 'trdd-doctor.mjs')
+  buildSync({
+    entryPoints: [path.join(ROOT, 'src', 'lib', 'trdd-doctor.ts')], outfile: out, tsconfig: path.join(ROOT, 'tsconfig.json'),
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
+    banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
+  })
+  const { lintCorpus } = await import(pathToFileURL(out).href)
+  const id = mint('long line')
+  const was = fs.readFileSync(fileOf(id), 'utf8')
+  const lintWith = (word) => {
+    fs.writeFileSync(fileOf(id), `${was}\n${word}: dev${' '.repeat(200_000)}x\n`)
+    const before = process.cpuUsage()
+    const report = lintCorpus(DD)
+    const { user, system } = process.cpuUsage(before)
+    return { ms: (user + system) / 1000, report }
+  }
+  const plain = Math.min(...[1, 2, 3].map(() => lintWith('Note').ms))
+  // Processor time, and the faster of two runs, so that a busy machine does not fail the test.
+  const claims = [lintWith('Status'), lintWith('Status')]
+  const claimed = Math.min(...claims.map((c) => c.ms))
+  assert.ok(claimed < plain * 3 + 200, `${claimed} ms with a claim, ${plain} ms without`)
+  const found = claims[0].report.findings.find((f) => f.rule === 'BODY-STATE-CLAIM')
+  assert.ok(found, 'the claim was not found')
+  const shown = /"([^"]*)"/.exec(found.message)[1]
+  assert.ok(shown.length <= 200, `${shown.length} characters of the claim are shown`)
+})
