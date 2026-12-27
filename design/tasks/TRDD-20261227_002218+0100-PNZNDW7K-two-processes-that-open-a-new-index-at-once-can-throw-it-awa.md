@@ -4,7 +4,7 @@ title: two processes that open a new index at once can throw it away and nobody 
 column: backburner
 status: tasked
 created: 2026-12-27T00:22:18+0100
-updated: 2026-12-27T00:32:16+0100
+updated: 2026-12-27T01:01:30+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -32,6 +32,7 @@ Found by the review for TRDD-4RA6VW47 on 2026-12-27. READ in the code: migrate i
 ## Notes
 
 Correction of the message of commit that brought these cards in and of the closing line of TRDD-4RA6VW47: they say that every finding was tried again before it got its card. For this card nothing had been tried by the main agent then. So the first box starts with a test that brings the fault about; when none can, the fix is still right by the code and the box says so.
+2026-12-27, also here: recordHeal reads the list, adds and writes it without a lock, so of two processes that heal at once one entry can be lost. The clash of the two writers over one file name is fixed.
 
 ## Approval log
 
