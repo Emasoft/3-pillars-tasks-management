@@ -1,10 +1,10 @@
 ---
 trdd-id: 0B2P5NBC
 title: A worker wrote a file under tmp although its brief allowed no other file write
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T09:07:26+0100
-updated: 2026-11-18T12:05:32+0100
+updated: 2026-12-27T14:08:54+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -36,8 +36,13 @@ Decide whether the wording of a brief can prevent this ("no redirect; read help 
 
 ## Acceptance
 
-- [ ] The brief template of the main session says it, or the card says why wording cannot help; `/tmp/x` is gone.
+- [x] The brief template of the main session says it, or the card says why wording cannot help; `/tmp/x` is gone.
+
+## Notes
+
+2026-12-27: rule 12 of docs/worker-common-rules.md, which every brief names, says never /tmp. The file of that day is gone; the /tmp/x that stands there now is another one (1,947 bytes, of 2026-12-26, against 20,271). The cases on this TRDD show that wording alone does not prevent it; the write guard stops only writes in design/.
 
 ## Approval log
 
 - 2026-11-18T09:07:26+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-27T14:08:54+0100 — COMPLETE by main-agent@3-pillars-tasks-management. the common rules of the briefs say it, and the file is gone. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).

@@ -1,10 +1,10 @@
 ---
 trdd-id: WG26MB3Y
 title: The common rules that every worker brief orders its worker to read live only in a gitignored file
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T12:48:06+0100
-updated: 2026-12-26T05:51:32+0100
+updated: 2026-12-27T14:11:55+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -33,13 +33,15 @@ The two points for the USER about the closing of TRDD-NCEASESC have a TRDD of th
 
 ## Acceptance
 
-- [ ] The rules are in a tracked file without machine paths, and a brief reads them from there.
+- [x] The rules are in a tracked file without machine paths, and a brief reads them from there.
 - [x] The two points about TRDD-NCEASESC have a TRDD of their own.
 
 ## Notes
 
 - 2026-12-26: the rules are in docs/worker-common-rules.md, without a machine path. The box stays open until a brief has read them from there.
+2026-12-27: the brief of the worker that built TRDD-XHYXGIJK and others named docs/worker-common-rules.md, and reading it whole was among its first commands (2026-12-27 01:51 local time). The file is tracked and holds no path of a machine.
 
 ## Approval log
 
 - 2026-11-18T12:48:06+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-27T14:11:55+0100 — COMPLETE by main-agent@3-pillars-tasks-management. a brief has read the rules from the tracked file. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).

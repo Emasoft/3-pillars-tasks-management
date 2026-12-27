@@ -1,10 +1,10 @@
 ---
 trdd-id: NYWPNV9P
 title: A set of the updated field prints the value passed while the file gets the time of the write
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T14:00:39+0100
-updated: 2026-11-18T14:00:39+0100
+updated: 2026-12-27T14:08:27+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -36,8 +36,13 @@ For a caller it means: a set of `updated` is good for bumping the field after an
 
 ## Acceptance
 
-- [ ] After a set of `updated`, the printed value and the value in the file are the same, or the call is refused.
+- [x] After a set of `updated`, the printed value and the value in the file are the same, or the call is refused.
+
+## Notes
+
+2026-12-27, tried on the working copy: set updated to a past time prints that time and the file holds it; a future time is refused with exit 2 and the file is unchanged. Held by tests/frozen-card-writes.test.mjs, which passed whole on the release candidate. The same fault as TRDD-LE34YA5F.
 
 ## Approval log
 
 - 2026-11-18T14:00:39+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-27T14:08:27+0100 — COMPLETE by main-agent@3-pillars-tasks-management. the printed value and the value in the file are the same, or the call is refused; tried and held by a test. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).
