@@ -1,10 +1,10 @@
 ---
 trdd-id: E5UTGA3X
 title: The tasks reading of the handoffs mod can pass its bound of 2 s on this board and then leaves TRDDs out of the handoff
-column: backburner
-status: tasked
+column: complete
+status: archived
 created: 2026-11-18T13:34:13+0100
-updated: 2026-12-26T23:27:09+0100
+updated: 2026-12-27T05:10:30+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -34,12 +34,13 @@ Related: TRDD-VLYRJJ78 (a TRDD in work past the cap of 500 files is left out), w
 
 ## Acceptance
 
-- [ ] The reading of a board of this size stays under its bound in a probe under load, or the bound and what it costs are a recorded decision.
-- [ ] A test of the mod covers the changed reading.
+- [x] The reading of a board of this size stays under its bound in a probe under load, or the bound and what it costs are a recorded decision.
+- [x] A test of the mod covers the changed reading.
 
 ## Approval log
 
 - 2026-11-18T13:34:13+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-27T05:10:30+0100 — COMPLETE by main-agent@3-pillars-tasks-management. built, tested and tried on this board. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch, dev, testing, ai_review (--allow-skip).
 
 ## Design answer of the builder (2026-11-18)
 
@@ -53,3 +54,4 @@ Measured by the probe recorded on TRDD-XHHL29MP (section "Probes owed after incr
 
 2026-12-26, taken over from TRDD-XHHL29MP and TRDD-VLYRJJ78: two boards of this machine hold 561 files in design/tasks, more than the 500 that the reading takes; the handoff then says that its list is partial. The git grep filter measured on TRDD-XHHL29MP (22 to 39 ms against 247 to 296 ms) finds the cards in work past that cap too.
 2026-12-26, decided by the main agent: the filter is taken, because it is about ten times faster in the probe and is the only way that finds a card in work past the cap. One git grep --no-index as a prefilter, then the head read of its hits alone; when git is absent, fails or its answer is cut, the bounded reading of today with its line that the list is partial. For the mods-expert-developer agent after TRDD-SIADVR8L, tests first, together with the comment of TRDD-IQZ5MOOG and TRDD-J29UO1OT.
+2026-12-27: built in 95f2fffc and tried on the board of this project by the main agent: the filter names the two cards that trddgrep shows in work, among 154 files. By the report of the builder it took 0.01 to 0.02 s there; when git does not answer, this step waits at most about 4 s. The tests of the mod hold the filter, a card past the cap of 500, and the three ways back to the bounded reading.
