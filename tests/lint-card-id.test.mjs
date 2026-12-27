@@ -519,19 +519,19 @@ test('a claimed state, an open prerequisite and a dead reference are warnings on
 })
 
 test('a TRDD whose body claims another state is not frozen: the move is refused, and passes once the line is gone', () => {
-  for (const [column, ...more] of [['complete', '--allow-skip'], ['cancelled']]) {
-    const id = mint(`claims a state ${column}`)
-    fs.appendFileSync(fileOf(id), '\n**Status:** in progress\n\n- [x] done\n')
+  for (const [column, said, ...more] of [['complete', 'in progress', '--allow-skip'], ['cancelled', 'in progress'], ['cancelled', 'implemented']]) {
+    const id = mint(`claims a state ${column} ${said}`)
+    fs.appendFileSync(fileOf(id), `\n**Status:** ${said}\n\n- [x] done\n`)
     const file = fileOf(id)
     const was = fs.readFileSync(file, 'utf8')
     const go = () => cli(['--error-class', 'move', id, column, '--approver', 'user', '--reason', 'probe', ...more])
     const r = go()
     assert.equal(r.status, 2, r.stdout + r.stderr)
-    assert.match(r.stderr, /says that its state is "in progress".*error-class: RULE/s)
+    assert.match(r.stderr, new RegExp(`says that its state is "${said}".*error-class: RULE`, 's'))
     assert.equal(fs.readFileSync(file, 'utf8'), was)
     // The way out that the message names.
     const line = /--at-line (\d+)/.exec(r.stderr)[1]
-    const e = cli(['edit', id, '--at-line', line, '--expect', '**Status:** in progress', '--replace', '', '--allow-empty-replace'])
+    const e = cli(['edit', id, '--at-line', line, '--expect', `**Status:** ${said}`, '--replace', '', '--allow-empty-replace'])
     assert.equal(e.status, 0, e.stderr)
     const again = go()
     assert.equal(again.status, 0, again.stderr)
