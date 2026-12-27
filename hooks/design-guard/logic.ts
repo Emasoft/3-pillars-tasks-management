@@ -1360,12 +1360,6 @@ function wrapped(name: string, args: readonly string[]): string[] {
   return []
 }
 
-function program(read: Reading, scope: Scope, args: readonly string[], from: From): void {
-  const first = args[0]
-  if (first === undefined) return
-  const name = programName(first)
-  const rest = args.slice(1)
-  const tool = pillarName(first)
 /**
  * TRDD-F3A04NRW point 9: options in front of the word plugin (claude --verbose plugin disable x, claude --model haiku plugin
  * disable x; Claude Code 2.1.358 takes them there) hid the plugin command from pluginChange. Every word in front of it must
@@ -1411,28 +1405,34 @@ function shellCall(args: readonly string[]): { command: string | undefined; rc: 
   return { command: undefined, rc, script: rest[0], words: rest.slice(1) }
 }
 
+function program(read: Reading, scope: Scope, args: readonly string[], from: From): void {
+  const first = args[0]
+  if (first === undefined) return
+  const name = programName(first)
+  const rest = args.slice(1)
+  const tool = pillarName(first)
+  // TRDD-F3A04NRW point 1: a program that could read a file a here-document was copied into as code.
+  if (INTERPRETERS.has(name) || first.includes(OPEN)) docs.code = true
   // A test ([ or [[) has no name left once the marks are out of it: it writes nothing.
   if (name === '' && !first.includes(OPEN)) return
   if (PILLAR_VERBS.has(tool)) {
     read.cli ??= pillarWrite(tool, rest, from.listed)
     return
   }
-  // TRDD-F3A04NRW point 1: a program that could read a file a here-document was copied into as code.
-  if (INTERPRETERS.has(name) || first.includes(OPEN)) docs.code = true
   const all = (paths: readonly string[], tree = false): void => {
     for (const path of paths) wrote(read, scope, path, tree)
   }
   const shell = (text: string): void => walk(read, text, copyOf(scope), from.depth + 1)
+  // TRDD-F3A04NRW point 3: a file the command reads as shell code is read in the folder the command stands in.
+  const source = (file: string): void => {
+    read.sources.push({ path: sourceAt(scope.cwd, file), cwd: scope.cwd })
+  }
   if (TYPISTS.has(name)) read.starts ??= typedAutomation(rest.join(' '))
   if (name === 'cd' || name === 'pushd' || name === 'chdir') {
     const to = operands(rest)[0] ?? '~'
     scope.cwd = to === '-' ? OPEN : joined(scope.cwd, to)
     named(read, scope, scope.cwd)
     read.names.add(scope.cwd)
-  // TRDD-F3A04NRW point 3: a file the command reads as shell code is read in the folder the command stands in.
-  const source = (file: string): void => {
-    read.sources.push({ path: sourceAt(scope.cwd, file), cwd: scope.cwd })
-  }
   } else if (name === 'popd') {
     scope.cwd = OPEN
   } else if (/^(?:export|declare|typeset|local|readonly)$/.test(name)) {
@@ -1462,26 +1462,26 @@ function shellCall(args: readonly string[]): { command: string | undefined; rc: 
       // The same for a script a shell runs: its text is read as part of the command.
       source(call.script)
     } else if (from.stdin !== undefined) shell(from.stdin)
+    else if (from.input !== undefined) source(from.input)
     else if (from.piped) read.unsure = true
   } else if (WRAPPERS.has(name)) {
     const run = wrapped(name, rest)
     if (/^(?:su|watch|script|flock|env)$/.test(name)) rest.filter((arg) => /\s/.test(arg)).forEach(shell)
     const inside = copyOf(scope)
     if (name === 'env') for (const folder of optionValues(rest, /^-C$/)) inside.cwd = joined(inside.cwd, folder)
-    else if (from.input !== undefined) source(from.input)
     if (name !== 'xargs' && name !== 'parallel') return program(read, inside, run, from)
     // What xargs adds at the end, or puts in the place of its mark, cannot be read.
     const slot = optionValues(rest, /^-[IJ]$/)[0] ?? '{}'
     const filled = run.map((word) => word.replaceAll(slot, OPEN))
     program(read, inside, run.length > 0 && !run.some((word) => word.includes(slot)) ? [...filled, OPEN] : filled, { ...from, piped: false, stdin: undefined, input: undefined, listed: true })
   } else if (name === 'claude') {
+    pluginAfterOptions(read, rest)
     claude(read, rest, from)
   } else if (INTERPRETERS.has(name) || first.includes(OPEN)) {
     interpreted(read, scope, name, rest, from)
   } else if (name === 'git') {
     git(read, scope, rest)
     named(read, scope, from.stdin ?? '')
-    pluginAfterOptions(read, rest)
   } else if (name === 'fastedit') {
     fastedit(read, scope, rest)
   } else if (name === 'find') {
@@ -1527,12 +1527,6 @@ function shellCall(args: readonly string[]): { command: string | undefined; rc: 
 /** The literal text of a word with no quote and nothing to expand: how a reserved word is spelled. */
 const plainText = (word: Word | undefined): string | undefined => (word?.length === 1 && word[0]!.kind === 'text' && !word[0]!.quoted ? unbraced(word[0]!.text) : undefined)
 
-function command(read: Reading, step: Extract<Step, { kind: 'command' }>, scope: Scope, depth: number): void {
-  // A substitution runs wherever it stands: in a word, in the name of a file, in a here-document, in an array.
-  const inner = (text: string): void => walk(read, text, copyOf(scope), depth + 1)
-  for (const piece of [...step.words, ...step.redirects.map((redirect) => redirect.word)].flat()) {
-    if (piece.kind === 'run') inner(piece.text)
-    if (piece.kind === 'list') named(read, scope, piece.text)
 /** The variables a reading starts with, set by no command: a word that holds one of them unchanged is still the command's own (copiesDoc). */
 const PRESET: ReadonlyMap<string, readonly string[]> = new Map([
   ['HOME', ['~']],
@@ -1623,7 +1617,7 @@ function rolesOf(args: readonly string[]): Role[] {
   return roles
 }
 
-  }
+function command(read: Reading, step: Extract<Step, { kind: 'command' }>, scope: Scope, depth: number): void {
   // TRDD-F3A04NRW point 1: a step that only copies its here-documents into a file keeps their paths apart, and the unsure
   // target of the copy with them; so does a mkdir (makesFolder); readAs counts them once the whole command is read.
   const copies = copiesDoc(step, scope)
@@ -1644,14 +1638,20 @@ function rolesOf(args: readonly string[]): Role[] {
 }
 
 function commandStep(read: Reading, step: Extract<Step, { kind: 'command' }>, scope: Scope, depth: number, copies: boolean): void {
+  // A substitution runs wherever it stands: in a word, in the name of a file, in a here-document, in an array.
+  const inner = (text: string): void => walk(read, text, copyOf(scope), depth + 1)
+  for (const piece of [...step.words, ...step.redirects.map((redirect) => redirect.word)].flat()) {
+    if (piece.kind === 'run') inner(piece.text)
+    if (piece.kind === 'list') named(read, scope, piece.text)
+  }
   let stdin: string | undefined
+  let input: string | undefined
   for (const { op, word, body } of step.redirects) {
     if (op === '<<<') stdin = valuesOf(word, scope).join(' ')
     else if (op === '<<' || op === '<<-') {
       stdin = body ?? ''
       if (!word.some((piece) => piece.quoted)) for (const run of runsIn(stdin)) inner(run)
       // TRDD-SIADVR8L point 6: a here-document may be a script that the same command then sources or runs, which the hook
-  let input: string | undefined
       // cannot read before it exists; the paths it names count when the command's writes are unsure. Those of a copy into a
       // file wait for readAs (TRDD-F3A04NRW point 1). To the tool hint they are text (point 7).
       if (copies) for (const name of namesIn(scope, stdin)) docs.names.add(name)
@@ -1660,14 +1660,14 @@ function commandStep(read: Reading, step: Extract<Step, { kind: 'command' }>, sc
       for (const path of valuesOf(word, scope)) {
         if (WRITING_OPS.has(op)) wrote(read, scope, path)
         else named(read, scope, joined(scope.cwd, path))
+        // The file a shell reads its commands from (TRDD-F3A04NRW point 4).
+        if (op === '<') input = path
       }
     }
   }
   const words = [...step.words]
   const assigned: Array<[string, string[]]> = []
   for (; words.length > 0; words.shift()) {
-        // The file a shell reads its commands from (TRDD-F3A04NRW point 4).
-        if (op === '<') input = path
     const plain = plainText(words[0])
     if (plain !== undefined && RESERVED.has(plain)) continue
     if (plain === 'function') {
@@ -1749,6 +1749,7 @@ export function readCommand(text: string, cwd = '.'): Reading {
 function readAs(text: string, cwd: string): Reading {
   work = 0
   budget = WORK_BASE + WORK_PER_CHARACTER * text.length
+  docs = { names: new Set(), unsure: false, code: false, copied: 0, doc: false, made: 0, madeUnsure: false }
   const read = reading('shell')
   read.usesLast = LAST_WORD.test(text)
   walk(read, unmarked(text), { cwd, vars: new Map(PRESET) }, 0)
@@ -1769,30 +1770,29 @@ function readAs(text: string, cwd: string): Reading {
 }
 
 /**
-  docs = { names: new Set(), unsure: false, code: false, copied: 0, doc: false, made: 0, madeUnsure: false }
  * One reading of what two readings of a command do: every write, path and link of either, and each flag either raised.
  * Also how the hook joins a file the command sources or runs to the command (TRDD-SIADVR8L point 6). A name is only
  * said when neither reading does more with it (TRDD-F3A04NRW point 7).
  */
 export function both(a: Reading, b: Reading): Reading {
+  const onlySaid = (read: Reading, name: string): boolean => !read.names.has(name) || read.said.has(name)
   return {
     by: a.by,
     writes: [...a.writes, ...b.writes],
     cli: a.cli ?? b.cli,
     unsure: a.unsure || b.unsure,
     session: a.session || b.session,
-  const onlySaid = (read: Reading, name: string): boolean => !read.names.has(name) || read.said.has(name)
     starts: a.starts ?? b.starts,
     names: new Set([...a.names, ...b.names]),
+    said: new Set([...a.said, ...b.said].filter((name) => onlySaid(a, name) && onlySaid(b, name))),
+    ran: new Set([...a.ran, ...b.ran]),
+    usesLast: a.usesLast || b.usesLast,
     links: [...a.links, ...b.links],
     sources: [...a.sources, ...b.sources],
     claudePlugin: [...a.claudePlugin, ...b.claudePlugin],
   }
 }
 
-    said: new Set([...a.said, ...b.said].filter((name) => onlySaid(a, name) && onlySaid(b, name))),
-    ran: new Set([...a.ran, ...b.ran]),
-    usesLast: a.usesLast || b.usesLast,
 const POWERSHELL_WRITE_HEAD =
   />|\b(?:Set|Add|Clear)-Content\b|\bOut-File\b|\b(?:New|Remove|Move|Copy|Rename|Set)-Item(?:Property)?\b|\bTee-Object\b|\bExport-\w+\b|\bExpand-Archive\b|\bInvoke-(?:Expression|WebRequest)\b|::(?:Write|Append|Delete|Move|Copy|Create)\w*\(/
 const POWERSHELL_PROGRAMS = ['sc', 'ac', 'clc', 'ni', 'ri', 'mi', 'ci', 'cpi', 'rni', 'iex', 'iwr', 'del', 'erase', 'rd', 'rmdir', 'md', 'mkdir', 'rm', 'mv', 'cp', 'copy', 'move', 'ren', 'tee', 'fastedit', 'git', 'python', 'node']
@@ -1969,14 +1969,14 @@ const ABOUT: Readonly<Record<Exclude<Breach['why'], 'cli' | 'automation' | 'fail
   tool: 'This tool call writes in a design folder.',
   // TRDD-GKQV3AF2: inline code is read for the paths it names and never run, so a path spelled out inside it does not
   // tell where it writes; the text names what is read exactly instead: a write whose own words name its path.
+  // TRDD-F3A04NRW point 12: also a recursive write or move whose path is cut at a part that cannot be read, in a folder
+  // that holds this plugin's files: its value may hold /../, so it is refused, and for that reason, not as the plugin's file.
   unsure:
     "This command writes, and its text does not say where it writes (a path in a variable it did not set, or in inline code such as python - or node -e, which is read and not run); it names a design folder, or the folder it writes in holds this plugin's files. " +
     'If it writes somewhere else, write each file with a command whose own words name its path, such as fastedit or a redirect, or read in one command and write in another.',
   unplaced: 'The path it writes goes through a link that leads nowhere, so where it lands cannot be told.',
   session: 'It starts a Claude session about the design folder, which would write as a main agent.',
   // TRDD-SIADVR8L point 2: the switches, and since then the installed copy, the data folder and the list of installed
-  // TRDD-F3A04NRW point 12: also a recursive write or move whose path is cut at a part that cannot be read, in a folder
-  // that holds this plugin's files: its value may hold /../, so it is refused, and for that reason, not as the plugin's file.
   // plugins: a change there could unload or change the guard.
   guard: "That file belongs to this plugin (its switches, its installed copy, its data folder or the list of installed plugins), and changing it could switch the design guard off.",
 }
