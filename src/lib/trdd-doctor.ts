@@ -26,9 +26,9 @@
  *     A doctor that guesses `complete` deletes real work from the board.
  *
  * THE UNCERTAINTY LAW (USER, 2026-07-13): "when in doubt, put it in todo."
- * A TRDD whose column cannot be determined gets `todo` — never `complete`, never a
- * silent omission. `todo` is the honest answer to "we do not know", and it keeps the
- * card VISIBLE, which is the only property that matters.
+ * A TRDD whose column cannot be determined gets a resting one — never `complete`, never a
+ * silent omission, so that the card stays VISIBLE. Since 3.0.0 that is `backburner` (3P-TRDD-11,
+ * `defaultColumnForMissing`), because `todo` now says that the card is approved and designed.
  */
 import fs from 'fs'
 import path from 'path'
@@ -2376,8 +2376,8 @@ export function referenceNeighbourhood(cards: readonly Card[], targetId: string)
 /**
  * Repair the mechanical defects. Returns what it changed; writes nothing when `dryRun`.
  *
- * It will NOT invent a column. Every unknown column becomes `todo` — the honest answer
- * to "we do not know", and the only one that keeps the card visible.
+ * A card without a column gets the one of `defaultColumnForMissing`, which keeps it visible. A column with an unknown value is reported and
+ * left as it is: which one was meant is for a person to say.
  */
 export function fixCorpus(
   designDir: string,
@@ -2595,7 +2595,7 @@ export function fixCorpus(
           // (a) redundant pipeline state alongside a live column → drop it. Never let the
           // dead spelling overwrite the live one.
           const agrees = mappedFromV1 === c.column || statusKey === c.column
-          text = inHeader(text, /^status:.*\n/m, '')
+          text = inHeader(text, /^status:.*\r?\n/m, '')
           record(
             // The two sub-cases are NOT the same kind of repair, which is why the verdict is
             // computed rather than fixed. AGREES: the card said one state twice and now says it
@@ -2612,6 +2612,8 @@ export function fixCorpus(
           // (b) the pipeline state is only in `status:` → migrate it to its own field. Safe
           // ONLY because the value is a recognised state; no default, no guess.
           const mapped = mappedFromV1 ?? statusKey
+          // An empty `column:` line goes first: beside it the migrated one would be a second key, which no reader takes (TRDD-0LZ1720D).
+          text = inHeader(text, /^column:.*\r?\n/m, '')
           text = inHeader(text, /^status:.*$/m, `column: ${mapped}`)
           col = mapped
           // SEMANTIC, though the VALUE is unchanged: no consumer reads `status:` for a pipeline

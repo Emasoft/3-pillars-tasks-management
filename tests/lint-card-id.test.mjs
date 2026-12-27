@@ -583,3 +583,28 @@ test('a line that tells how the TRDD went from one column to the next claims not
   assert.equal(r.status, 1, r.stdout)
   assert.match(r.stdout, /see below/)
 })
+
+// TRDD-0LZ1720D: with an empty column line fix wrote a second one, the header guard refused that, and the repair that lint promises never came.
+test('fix moves a state out of status into an empty column line, and touches no line of the text that begins with column', () => {
+  const read = (id) => fs.readFileSync(fileOf(id), 'utf8')
+  const told = 'column: words of the text'
+  for (const [empty, eol] of [['column:\n', '\n'], ['column: ""\n', '\n'], ['', '\n'], ['column:\n', '\r\n']]) {
+    const id = mint('empty column')
+    fs.writeFileSync(fileOf(id), (read(id).replace('column: backburner\n', empty).replace(/^status: .*$/m, 'status: todo') + `\n${told}\n`).replaceAll('\n', eol))
+    const r = cli(['fix', id])
+    assert.equal(r.status, 0, JSON.stringify([empty, eol]) + r.stdout + r.stderr)
+    const header = read(id).split('\n---')[0]
+    assert.deepEqual(header.match(/^column:.*$/gm), ['column: todo'], read(id))
+    assert.deepEqual(header.match(/^status:.*$/gm), ['status: tasked'], read(id))
+    assert.ok(read(id).includes(`\n${told}${eol}`))
+    assert.doesNotMatch(cli(['lint', id]).stdout, /COLUMN-MISSING|STATUS-HOLDS|UNPARSEABLE/)
+  }
+})
+
+test('fix takes a state out of status beside a column, also with Windows line endings', () => {
+  const id = mint('two states')
+  fs.writeFileSync(fileOf(id), fs.readFileSync(fileOf(id), 'utf8').replace(/^status: .*$/m, 'status: todo').replaceAll('\n', '\r\n'))
+  const r = cli(['fix', id])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.deepEqual(fs.readFileSync(fileOf(id), 'utf8').split('\n---')[0].match(/^(?:column|status):.*$/gm).sort(), ['column: backburner', 'status: tasked'])
+})

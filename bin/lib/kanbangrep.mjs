@@ -7710,7 +7710,7 @@ function fixCorpus(designDir, opts = {}) {
         const statusIsPipelineState = isPipelineStateValue(statusRaw);
         if (statusIsPipelineState && c.column) {
           const agrees = mappedFromV1 === c.column || statusKey === c.column;
-          text3 = inHeader(text3, /^status:.*\n/m, "");
+          text3 = inHeader(text3, /^status:.*\r?\n/m, "");
           record(
             // The two sub-cases are NOT the same kind of repair, which is why the verdict is
             // computed rather than fixed. AGREES: the card said one state twice and now says it
@@ -7723,6 +7723,7 @@ function fixCorpus(designDir, opts = {}) {
           );
         } else if (statusIsPipelineState) {
           const mapped = mappedFromV1 ?? statusKey;
+          text3 = inHeader(text3, /^column:.*\r?\n/m, "");
           text3 = inHeader(text3, /^status:.*$/m, `column: ${mapped}`);
           col = mapped;
           record("semantic", `status: ${statusRaw} \u2192 column: ${mapped} (a column value in the wrong field)`);
