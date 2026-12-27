@@ -99,9 +99,30 @@ function belowSame(base, target) {
   }
   return null;
 }
+function belowByClimbing(base, target) {
+  const wanted = identity(base);
+  if (wanted === void 0) return null;
+  const nameOf = (group) => {
+    try {
+      return fs2.readdirSync(base).find((name) => identity(path2.join(base, name)) === group) ?? "?";
+    } catch {
+      return "?";
+    }
+  };
+  let at = path2.resolve(target);
+  while (identity(at) === void 0 && path2.dirname(at) !== at) at = path2.dirname(at);
+  for (let here = identity(at); here !== void 0; ) {
+    at += "/..";
+    const above = identity(at);
+    if (above === wanted) return nameOf(here);
+    if (above === here) return null;
+    here = above;
+  }
+  return null;
+}
 function groupOf(target, home = os.homedir()) {
   for (const groups of [home, ...accountHome()].map((dir) => path2.join(dir, ...FOLDER))) {
-    const inside = belowSame(groups, target);
+    const inside = belowSame(groups, target) ?? belowByClimbing(groups, target);
     if (inside !== null) return inside;
     for (const [base, at] of [[path2.resolve(groups), path2.resolve(target)], [onDisk(groups), onDisk(target)]]) {
       if (at.toLowerCase().startsWith(base.toLowerCase() + path2.sep)) return at.split(path2.sep)[base.split(path2.sep).length];

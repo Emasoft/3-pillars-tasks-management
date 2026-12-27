@@ -110,6 +110,70 @@ test('no link, no variable and no old entry of the registry leads around it', ()
   assert.doesNotMatch(all, new RegExp(`${ID}|secret`))
 })
 
+// A design folder of a project can be its own and still lead into a group: by a zone that is a link, or by one card that is (TRDD-3ZKNXMK3).
+test('a design folder that leads into the folder of a group by a link in it is refused as well', () => {
+  const card = `TRDD-20261225_120000+0100-${ID}-probe.md`
+  const was = everything(GROUP)
+  const own = (name, links) => {
+    const dir = path.join(T, name, 'design')
+    corpus(dir, 'OWNN1111', 'of the project')
+    for (const [at, to] of links) {
+      fs.rmSync(path.join(dir, at), { recursive: true, force: true })
+      fs.mkdirSync(path.dirname(path.join(dir, at)), { recursive: true })
+      fs.symlinkSync(to, path.join(dir, at))
+    }
+    return dir
+  }
+  fs.mkdirSync(path.join(T, 'between'))
+  fs.symlinkSync(path.join(GROUP, 'tasks', card), path.join(T, 'between', card))
+  const calls = [['trddgrep', []], ['trddgrep', ['show', ID]], ['trddgrep', ['new', '--title', 'x', '--task-type', 'docs', '--author', 'user']], ['trddgrep', ['set', ID, 'priority', '1']], ['prrdgrep', []], ['prrdgrep', ['add', 'silver', 'x']],
+    ['prrdgrep', ['init']], ['specgrep', []], ['specgrep', ['edit', 'AB-CD-01', '--expect', 'a secret of the group', '--replace', 'two']], ['kanbangrep', []]]
+  const ways = Object.entries({
+    ...Object.fromEntries(['tasks', 'proposals', 'archived', 'requirements', 'specs'].map((zone) => [zone, [[zone, path.join(GROUP, zone)]]])),
+    'one card': [[`tasks/${card}`, path.join(GROUP, 'tasks', card)]],
+    'one card of a linked zone': [['archived', path.join(T, 'between')]],
+    'the rules': [['requirements/PRRD.md', path.join(GROUP, 'requirements', 'PRRD.md')]],
+    'one spec in a subfolder': [['specs/more/s.md', path.join(GROUP, 'specs', 's.md')]],
+  })
+  for (const zone of ['proposals', 'archived']) fs.mkdirSync(path.join(GROUP, zone), { recursive: true })
+  const now = everything(GROUP)
+  assert.ok(now.length > was.length)
+  // macOS and Windows open a link named Tasks as tasks.
+  const bigger = own('bigger', [])
+  fs.rmSync(path.join(bigger, 'tasks'), { recursive: true })
+  fs.symlinkSync(path.join(GROUP, 'tasks'), path.join(bigger, 'Tasks'))
+  if (fs.existsSync(path.join(bigger, 'tasks'))) assert.match(run('trddgrep', ['--design-dir', bigger, 'show', ID]).all, /belongs to the group "clawd"/)
+  for (const [name, links] of ways) {
+    const dir = own(name, links)
+    for (const [tool, args] of calls) {
+      const { code, all } = run(tool, ['--design-dir', dir, ...args])
+      assert.equal(code, 2, `${name}: ${tool} ${args.join(' ')}: ${all}`)
+      assert.match(all, /belongs to the group "clawd"\. Only its members read and write it/, `${name}: ${tool} ${args.join(' ')}`)
+      assert.doesNotMatch(all, /secret/)
+    }
+  }
+  assert.deepEqual(everything(GROUP), now)
+  // Links that lead elsewhere, into a folder or to nothing, are the project's own affair.
+  corpus(path.join(T, 'shared'), 'SHAR1111', 'of a shared folder')
+  const free = own('free', [['tasks', path.join(T, 'shared', 'tasks')], ['specs/more', path.join(T, 'shared', 'specs')], ['archived/gone.md', path.join(T, 'nothing')], ['archived/loop.md', 'loop.md']])
+  const { code, all } = run('trddgrep', ['--design-dir', free, 'show', 'SHAR1111'])
+  assert.equal(code, 0, all)
+})
+
+test('the folder of a group by its number, which shows no name of a folder above it, is refused', { skip: process.platform !== 'darwin' && 'only macOS has /.vol' }, () => {
+  const numbered = (at) => { const { dev, ino } = fs.statSync(at, { bigint: true }); return `/.vol/${dev}/${ino}` }
+  const was = everything(GROUP)
+  assert.ok(fs.existsSync(path.join(numbered(GROUP), 'tasks')), 'this Mac does not open a folder by its number')
+  for (const dir of [numbered(GROUP), path.join(numbered(path.dirname(GROUP)), 'design'), path.join(numbered(path.dirname(GROUP)), 'not-there-yet', 'design')]) {
+    for (const [tool, args] of [['trddgrep', []], ['trddgrep', ['new', '--title', 'x', '--task-type', 'docs', '--author', 'user']], ['prrdgrep', ['init']], ['kanbangrep', []]]) {
+      const { code, all } = run(tool, ['--design-dir', dir, ...args])
+      assert.equal(code, 2, `${dir}: ${tool} ${args.join(' ')}: ${all}`)
+      assert.match(all, /belongs to the group "clawd"/)
+    }
+  }
+  assert.deepEqual(everything(GROUP), was)
+})
+
 // Who sets HOME is the caller too. The folder named here does not exist: refused or not, nothing of the real home is read or written.
 test('another HOME does not open the folder of a group in the home folder of the account', () => {
   const real = path.join(os.userInfo().homedir, '.claude', 'cross-projects-coordination', `no-such-group-${process.pid}`, 'design')
@@ -141,4 +205,23 @@ test('the kanban page shows no card of a group, neither for a session that runs 
   assert.equal(r.status, 0, r.stderr)
   const { group, own, global } = JSON.parse(r.stdout)
   assert.deepEqual([group, own, global.some((dir) => dir.startsWith(GROUP))], [null, true, false])
+})
+
+test('the kanban page shows no card of a group that a link in a project leads to, and all other cards of the project', async () => {
+  const card = `TRDD-20261225_120000+0100-${ID}-probe.md`
+  fs.symlinkSync(path.join(GROUP, 'tasks'), path.join(OWN, 'proposals'))
+  fs.symlinkSync(path.join(GROUP, 'tasks', card), path.join(OWN, 'tasks', card))
+  corpus(path.join(T, 'shared'), 'SHAR1111', 'of a shared folder')
+  fs.symlinkSync(path.join(T, 'shared', 'tasks'), path.join(OWN, 'archived'))
+  const root = JSON.stringify(path.dirname(OWN))
+  const script = `
+    const { locate, watchProject } = await import(${JSON.stringify(pathToFileURL(path.join(ROOT, 'scripts', 'realtime-kanban', 'projects.mjs')).href)})
+    const watched = watchProject(await locate({ root: ${root}, projectDir: ${root}, configDir: ${JSON.stringify(path.join(HOME, '.claude'))} }), 60000, ({ upsert }) => {
+      console.log(JSON.stringify(upsert))
+      process.exit(0)
+    })
+    setTimeout(() => process.exit(3), 60000)`
+  const r = spawnSync(NODE, ['--input-type=module', '-e', script], { encoding: 'utf8', cwd: T, env: { ...process.env, HOME } })
+  assert.equal(r.status, 0, r.stderr)
+  assert.deepEqual(JSON.parse(r.stdout).map((c) => c.id).sort(), ['OWNN1111', 'SHAR1111'], r.stdout)
 })

@@ -373,6 +373,8 @@ export function watchProject({ project, folders }, pollMs, changed) {
     const next = new Map()
     const jobs = []
     await Promise.all(folders.map(async ({ scope, dir }) => {
+      // The project is its own, and this folder may still be a link into the folder of an agent group (TRDD-3ZKNXMK3).
+      if (groupOf(dir) !== null) return unwatch(dir)
       let names
       // Before the names: what changes from here on makes the next glance read the folder again.
       times.set(dir, await timeOf(dir))
@@ -400,6 +402,7 @@ export function watchProject({ project, folders }, pollMs, changed) {
         if (!stat.isFile()) return
         const stamp = `${stat.mtimeMs}:${stat.size}:${stat.ino}`
         if (held?.stamp === stamp) return next.set(file, held)
+        if ((await fsp.lstat(file)).isSymbolicLink() && groupOf(file) !== null) return
         const { print, header } = await readCardFile(file, name)
         // Touched and not changed, as a checkout of Git does it: the page lights up what changed, so the old time stays.
         const since = held?.print === print ? held.since : stat.mtimeMs

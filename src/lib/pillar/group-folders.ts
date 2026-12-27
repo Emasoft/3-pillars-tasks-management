@@ -73,12 +73,38 @@ function belowSame(base: string, target: string): string | null {
 }
 
 /**
+ * The same by the way up that the system itself answers for "..". A folder of macOS opens by its number too (/.vol/<device>/<number>), and
+ * that path shows no name of a folder above it, nor has it a real path. A symbolic link never leads through such a number (tried, macOS 27).
+ */
+function belowByClimbing(base: string, target: string): string | null {
+  const wanted = identity(base)
+  if (wanted === undefined) return null
+  const nameOf = (group: string): string => {
+    try {
+      return fs.readdirSync(base).find((name) => identity(path.join(base, name)) === group) ?? '?'
+    } catch {
+      return '?' // the folder of all groups may not be listed: it is refused all the same
+    }
+  }
+  let at = path.resolve(target)
+  while (identity(at) === undefined && path.dirname(at) !== at) at = path.dirname(at)
+  for (let here = identity(at); here !== undefined; ) {
+    at += '/..' // not path.join, which would drop the last name instead of asking the system
+    const above = identity(at)
+    if (above === wanted) return nameOf(here)
+    if (above === here) return null // the root is its own folder above
+    here = above
+  }
+  return null
+}
+
+/**
  * The group in whose folder this path lies, or null. A link to it is seen through, and so is a folder that is not there yet. Letter case is
  * ignored, because macOS and Windows open a folder by any; where it counts, only a folder that nearly has this name is refused with it.
  */
 export function groupOf(target: string, home: string = os.homedir()): string | null {
   for (const groups of [home, ...accountHome()].map((dir) => path.join(dir, ...FOLDER))) {
-    const inside = belowSame(groups, target)
+    const inside = belowSame(groups, target) ?? belowByClimbing(groups, target)
     if (inside !== null) return inside
     for (const [base, at] of [[path.resolve(groups), path.resolve(target)], [onDisk(groups), onDisk(target)]]) {
       if (at.toLowerCase().startsWith(base.toLowerCase() + path.sep)) return at.split(path.sep)[base.split(path.sep).length]
@@ -87,10 +113,42 @@ export function groupOf(target: string, home: string = os.homedir()): string | n
   return null
 }
 
-/** Why a tool does not touch this design folder, or null where it is no group's. */
+/** What the tools open in a design folder. A folder inside `specs` is read as well, one inside the others is not. */
+const PARTS = ['tasks', 'proposals', 'archived', 'requirements', 'specs']
+
+/** The links in this design folder that a tool would follow: a part of it, or a file in one. A linked folder inside a part is never read. */
+function* linksIn(designDir: string): Generator<string> {
+  const entriesOf = (dir: string): fs.Dirent[] => {
+    try {
+      return fs.readdirSync(dir, { withFileTypes: true })
+    } catch {
+      return [] // not there, or not to be read: then the tool that reads it says so
+    }
+  }
+  const within = function* (dir: string, deep: boolean): Generator<string> {
+    for (const entry of entriesOf(dir)) {
+      if (entry.isSymbolicLink()) yield path.join(dir, entry.name)
+      else if (deep && entry.isDirectory()) yield* within(path.join(dir, entry.name), deep)
+    }
+  }
+  for (const part of PARTS) {
+    const at = path.join(designDir, part)
+    // The disk is asked, not the list of names: macOS and Windows open a link named Tasks as tasks.
+    if (fs.lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink()) yield at
+    yield* within(at, part === 'specs')
+  }
+}
+
+/** Why a tool does not touch this design folder, or null where neither it nor a link in it leads to a group (TRDD-3ZKNXMK3). */
 export function groupRefusal(designDir: string): string | null {
-  const group = groupOf(designDir)
-  if (group === null) return null
-  return `${designDir} belongs to the group ${JSON.stringify(group)}. Only its members read and write it, and nothing on this machine can vouch that the ` +
+  const refusal = (at: string, group: string): string =>
+    `${at} belongs to the group ${JSON.stringify(group)}. Only its members read and write it, and nothing on this machine can vouch that the ` +
     'caller is one: membership is given by the MANAGER of an AI Maestro server, and no server can confirm it to these tools yet'
+  const own = groupOf(designDir)
+  if (own !== null) return refusal(designDir, own)
+  for (const link of linksIn(designDir)) {
+    const group = groupOf(link)
+    if (group !== null) return refusal(link, group)
+  }
+  return null
 }

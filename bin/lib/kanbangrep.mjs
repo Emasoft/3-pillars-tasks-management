@@ -206,9 +206,30 @@ function belowSame(base, target) {
   }
   return null;
 }
+function belowByClimbing(base, target) {
+  const wanted2 = identity(base);
+  if (wanted2 === void 0) return null;
+  const nameOf = (group) => {
+    try {
+      return fs2.readdirSync(base).find((name) => identity(path2.join(base, name)) === group) ?? "?";
+    } catch {
+      return "?";
+    }
+  };
+  let at = path2.resolve(target);
+  while (identity(at) === void 0 && path2.dirname(at) !== at) at = path2.dirname(at);
+  for (let here = identity(at); here !== void 0; ) {
+    at += "/..";
+    const above = identity(at);
+    if (above === wanted2) return nameOf(here);
+    if (above === here) return null;
+    here = above;
+  }
+  return null;
+}
 function groupOf(target, home = os.homedir()) {
   for (const groups of [home, ...accountHome()].map((dir) => path2.join(dir, ...FOLDER))) {
-    const inside = belowSame(groups, target);
+    const inside = belowSame(groups, target) ?? belowByClimbing(groups, target);
     if (inside !== null) return inside;
     for (const [base, at] of [[path2.resolve(groups), path2.resolve(target)], [onDisk(groups), onDisk(target)]]) {
       if (at.toLowerCase().startsWith(base.toLowerCase() + path2.sep)) return at.split(path2.sep)[base.split(path2.sep).length];
@@ -216,15 +237,41 @@ function groupOf(target, home = os.homedir()) {
   }
   return null;
 }
-function groupRefusal(designDir) {
-  const group = groupOf(designDir);
-  if (group === null) return null;
-  return `${designDir} belongs to the group ${JSON.stringify(group)}. Only its members read and write it, and nothing on this machine can vouch that the caller is one: membership is given by the MANAGER of an AI Maestro server, and no server can confirm it to these tools yet`;
+function* linksIn(designDir) {
+  const entriesOf2 = (dir) => {
+    try {
+      return fs2.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return [];
+    }
+  };
+  const within = function* (dir, deep) {
+    for (const entry2 of entriesOf2(dir)) {
+      if (entry2.isSymbolicLink()) yield path2.join(dir, entry2.name);
+      else if (deep && entry2.isDirectory()) yield* within(path2.join(dir, entry2.name), deep);
+    }
+  };
+  for (const part of PARTS) {
+    const at = path2.join(designDir, part);
+    if (fs2.lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink()) yield at;
+    yield* within(at, part === "specs");
+  }
 }
-var FOLDER;
+function groupRefusal(designDir) {
+  const refusal = (at, group) => `${at} belongs to the group ${JSON.stringify(group)}. Only its members read and write it, and nothing on this machine can vouch that the caller is one: membership is given by the MANAGER of an AI Maestro server, and no server can confirm it to these tools yet`;
+  const own = groupOf(designDir);
+  if (own !== null) return refusal(designDir, own);
+  for (const link of linksIn(designDir)) {
+    const group = groupOf(link);
+    if (group !== null) return refusal(link, group);
+  }
+  return null;
+}
+var FOLDER, PARTS;
 var init_group_folders = __esm({
   "src/lib/pillar/group-folders.ts"() {
     FOLDER = [".claude", "cross-projects-coordination"];
+    PARTS = ["tasks", "proposals", "archived", "requirements", "specs"];
   }
 });
 
