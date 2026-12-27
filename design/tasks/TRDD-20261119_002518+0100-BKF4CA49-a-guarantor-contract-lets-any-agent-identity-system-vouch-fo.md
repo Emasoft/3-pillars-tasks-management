@@ -4,7 +4,7 @@ title: a guarantor contract lets any agent identity system vouch for agent ident
 column: design
 status: tasked
 created: 2026-11-19T00:25:18+0100
-updated: 2026-12-26T23:17:13+0100
+updated: 2026-12-27T20:24:42+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -63,3 +63,4 @@ USER, 2026-12-07, verbatim: "i approve the draft only if it passes the audit of 
 2026-12-26, third audit (Fable, revision 3): FAIL with one blocker, 14 smaller findings. The blocker: the content of the repository decides which cards are local, so a branch can take the covered cards out of the contract. Tried by the main agent: trddgrep lists the cards of a design/tasks that is a link to another folder. All findings are accepted; revision 4 is being written, links added after an approval stay unbound but only a caller who may assign can remove them. Report: reports_dev/fable-advisor, 20261226_220721.
 2026-12-26 23:00: the author of revision 4 was stopped at 22:56 in the middle of a command; the record says only interrupted, and not by whom. Revision 4 does not exist; design_dev/guarantor-contract/scratch/all4.md is an unread draft and must not be taken for it. It goes on only after the USER has said whether the stop was theirs. By the report of the author, from trials in small repositories: cards arrive by a linked design or zone folder, a linked card or a submodule; two more ways are a tracked folder that differs from design only in the case of its letters, and tracked files that make design look like a repository of its own. The fix for a link that leads out of the repository is untried. Checked by the main agent: the first trial script, which ran inside this repository, left no commit and no changed file here outside its own scratch folder.
 2026-12-26, more exactly: the message that stopped the author was not found. At 22:56:28 a line speaks of the turn being interrupted, and from 22:56:58 to 22:57:37 the worker that runs the mods was lost and replaced, so a fault of the harness is possible as well as a stop by the USER. The check of the first trial script was: no commit in any ref or reflog, and no other changed file found by time of change (without .git, node_modules, reports_dev and build); it cannot show a deletion. Left behind and to be removed: scratch/git-ylU5fv in the folder of the contract, /private/tmp/3p-gittry-LDs6yP, perhaps /private/tmp/3p-linkout.
+2026-12-27: the USER chose "Go on with the contract": revision 4 is written and goes to the Fable auditor again; no code before it passes. It is not part of the next release.
