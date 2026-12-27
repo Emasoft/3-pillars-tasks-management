@@ -4,7 +4,7 @@ title: a write to one of two cards with the same id goes through without a word
 column: backburner
 status: tasked
 created: 2026-12-27T00:22:08+0100
-updated: 2026-12-27T04:10:30+0100
+updated: 2026-12-27T07:03:53+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -29,8 +29,8 @@ Found by the review for TRDD-4RA6VW47 on 2026-12-27 and tried again by the main 
 
 ## Acceptance
 
-- [ ] set, append, edit, check-box, move, archive and fix refuse and change no file, held by a test over all of them
-- [ ] lint names both files, held by a test
+- [x] set, append, edit, check-box, move, archive and fix refuse and change no file, held by a test over all of them
+- [x] lint names both files, held by a test
 
 ## Notes
 

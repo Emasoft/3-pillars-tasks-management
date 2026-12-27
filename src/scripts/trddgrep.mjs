@@ -129,7 +129,7 @@ const MUTATING_VERB_USAGE = new Map([
   ['edit', `${run} edit <id> --at-line N (--expect X | --expect-blank) --replace Y [--allow-empty-replace] [--no-bump]`],
   ['new', `${run} new --title T --task-type X [--author W] [--assignee W] [--column C] [--allow-skip --reason TEXT] [--min-approval ROLE] [--authority ROLE] [--parent ID [--derived npt|eht]] [--key-phrases P,Q] [--depends-on TRDD-A,PROJECT] [--npt A,B] [--eht A,B] [--body TEXT | --body - | --body-file FILE] [--acceptance CHECKLIST] [--local]`],
   ['move', `${run} move <id> <column> [--approver <identity>] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--allow-skip] [--no-stage] [--expect-column C]`],
-  ['set', `${run} set <id> <field> <value> [--no-bump]  (min-approval-requirement also takes --approver user --reason <text>; mandated-by <lower title> takes --approver <who> --reason <why>)`],
+  ['set', `${run} set <id> <field> <value> [--no-bump]  or  ${run} set <id> <field> --unset [--no-bump]  (min-approval-requirement also takes --approver user --reason <text>; mandated-by <lower title> takes --approver <who> --reason <why>)`],
   ['append', `${run} append <id> "## Approval log" "<text>" | - [--create] [--no-bump]`],
   ['check-box', `${run} check-box <id> <1-based box number> [--uncheck] [--no-bump]`],
   ['archive', `${run} archive <TRDD-ID | file path> [--approver <identity>] [--as completed|cancelled|superseded] [--reason <text>] [--superseded-by <id>] [--clear-blocker] [--allow-skip] [--no-stage]`],
@@ -1071,6 +1071,18 @@ const stateMatch = (body) => body.match(new RegExp(`${STATE_HEADING_SOURCE}[^\\n
 const fmt = (c) =>
   `${C.b(c.id)} ${C.d(`P${c.priority ?? '?'}`)} ${String(c.column).padEnd(13)} ${String(c.title).slice(0, 62)}${c.crossRoot ? '  [PROJECT]' : ''}`
 
+/**
+ * One line each, on stderr, for what the names of the files keep from a list: files no command reads (TRDD-73XF7B5U) and ids that two files
+ * carry (TRDD-G2RJZ9T5).
+ */
+const sayNameFaults = async () => {
+  const { misnamedTrddFiles, duplicatedIds } = await import('../lib/trdd-store.ts')
+  const odd = misnamedTrddFiles(designDir).length
+  if (odd) console.error(`trddgrep: ${odd} file(s) named TRDD-*.md are not read, because the name is not that of a card: see \`${run} lint\``)
+  const twice = duplicatedIds(designDir).length
+  if (twice) console.error(`trddgrep: ${twice} id(s) have two files or more, of which one is shown: see \`${run} lint\``)
+}
+
 /** @param {string | undefined} id */
 const need = (id) => {
   const c = byId.get(normalizeTrddRef(id ?? ''))
@@ -1347,6 +1359,7 @@ switch (cmd) {
   }
 
   case 'roots': {
+    await sayNameFaults()
     // Every open card that blocks something and is itself blocked by nothing. This IS the
     // critical path of the whole board, and it is derived purely from the graph.
     const open = cards.filter((c) => !done(c.id) && c.zone === 'tasks')
@@ -1392,6 +1405,7 @@ switch (cmd) {
   }
 
   case 'next': {
+    await sayNameFaults()
     // Ranked by `lib/trdd-doctor.ts`'s ONE ranker, over the graph this tool already
     // loaded — index-backed when there is an index. The cards are mapped to the ranker's
     // shape by `readyQueueInput` (lib/pillar/card-graph.ts).
@@ -1626,6 +1640,7 @@ switch (cmd) {
   }
 
   case 'board': {
+    await sayNameFaults()
     if (porcelain) {
       // THE BARE `--porcelain` LISTING (TRDD-E5TV4T47): one porcelainRow per card, the janitor card reader. Measured
       // before: `trddgrep --porcelain` printed the human board (ANSI, headings, tasks/ only, 20 per column). Now EVERY card
@@ -2300,9 +2315,33 @@ switch (cmd) {
   // claimed a state it did not carry. A setter that INSERTS a missing field cannot
   // produce that shape.
   case 'set': {
-    const st = parseVerbArgs('set', argv.slice(1), { positionals: ['<id>', '<field>', '<value>'], strictFlags: false })
+    const tokens = argv.slice(1)
+    const beforeMarker = tokens.slice(0, optionsEnd(tokens))
+    // TRDD-043ZEJRF (issue 76): `--unset` takes a field away, so it takes no value.
+    const unsetting = beforeMarker.includes('--unset')
+    const st = parseVerbArgs('set', tokens, { positionals: unsetting ? ['<id>', '<field>'] : ['<id>', '<field>', '<value>'], strictFlags: false })
     const [setId, field, value] = st.positionals
     const noBump = st.switches.has('--no-bump')
+    if (unsetting) {
+      if (Object.keys(st.values).length > 0) {
+        console.error(`trddgrep: refusing the set — ${Object.keys(st.values).join(' and ')} do not go with --unset`)
+        finish(2, 'USAGE')
+      }
+      const { unsetTrddField, isoLocal } = await import('../lib/trdd-store.ts')
+      const gone = await unsetTrddField(designDir, setId, field, { iso: isoLocal().iso, bump: !noBump })
+      if (!gone.ok) {
+        console.error(`trddgrep: ${gone.error}`)
+        finish(gone.status === 404 ? 1 : 2, classOfResult(gone))
+      }
+      console.log(C.g(`${C.b(gone.id)}  ${field}: removed`))
+      console.log(C.d(`  ${path.relative(process.cwd(), gone.filePath)}`))
+      process.exit(0)
+    }
+    // A value that looks like an option is a mistyped option far more often than a value: `--unsett` was stored as one.
+    if (value.startsWith('--') && beforeMarker.includes(value)) {
+      console.error(`trddgrep: refusing the set — ${JSON.stringify(value)} begins with two hyphens, like an option, and \`set\` has no such option. If it is meant as the value, put -- before it: \`${run} set <id> <field> -- <value>\``)
+      finish(2, 'USAGE')
+    }
     // TRDD-9WAVSETD: to ask for less approval than the TRDD does takes an order of the user. It is claimed here, not proven, and logged.
     // TRDD-3QXDD87D: the same two options lower a false mandate; there the approver is any identity, and the store refuses all but a lowering.
     const { '--approver': orderedBy, '--reason': order } = st.values
@@ -2852,7 +2891,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  card is a self-approved MANDATE in tasks/, below it a proposal awaiting the approver.')}
   ${C.d('  --authority defaults to none — the only default that can never over-grant. ROLE is one of')}
   ${C.d('  none | orchestrator | chief-of-staff | manager | user | maestro (the same ladder --min-approval reads).')}
-  ${C.d('  main-agent@X holds no title and takes none only; orchestrator, chief-of-staff and manager need an author of the form name#id.')}
+  ${C.d('  main-agent@X holds no title and takes none only. The author user may name any title, an author name#id every title but user.')}
   ${C.d('  With no PRRD project-id, `main-agent@X` must name the project folder (normalized).')}
   ${C.d('  --author is optional: without it the card records main-agent@<PRRD project-id>, or main-agent@<project folder name> when the PRRD has none.')}
   ${C.d('  Without --author, new is refused (exit 2, nothing written) only when neither gives a usable name. `env` prints which one applies.')}
@@ -2862,6 +2901,8 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  --no-bump   a MECHANICAL repair — leaves `updated:` alone so the board order holds.')}
   ${C.d('  Inserts the field when absent, so the silent no-op a regex patch produces cannot')}
   ${C.d('  happen. Refuses `column` — that is half a transition; use move.')}
+  ${C.d('  --unset      takes a field away, with its whole value. A field that every TRDD has, a record of a decision and a')}
+  ${C.d('  list of links stay. A value that begins with two hyphens is taken only behind the marker: set <id> <field> -- <value>.')}
   ${C.d('  Filling and raising min-approval-requirement is free. Lowering it takes an order of the user:')}
   ${C.d('  --approver user --reason "<what the user said>". That is a claim the tool cannot check; it goes into the Approval log.')}
   ${C.d('  A false mandated-by is lowered, never raised, with: set <id> mandated-by <lower title> --approver <who> --reason <why>.')}

@@ -150,3 +150,46 @@ test('a card in a folder that is no repository still moves', () => {
   assert.equal(r.status, 0, out(r))
   assert.deepEqual([files('proposals'), files('tasks')], [[], [name]])
 })
+
+test('when git moved the card but cannot stage its changed fields, the verb says so with the command that does, and exits 0', () => {
+  for (const [args, zone] of [[['move', 'ID', 'planned', '--approver', 'user'], 'tasks'], [['archive', 'ID', '--approver', 'user', '--as', 'cancelled'], 'archived']]) {
+    const { name, id } = proposal()
+    // A required filter that refuses the approved or archived text: `git mv` still passes, `git add` of the changed card does not.
+    fs.writeFileSync(path.join(PROJ, '.git', 'info', 'attributes'), '*.md filter=broken\n')
+    git('config', 'filter.broken.clean', "awk '{print} /^(approved: true|status: archived)$/ {bad=1} END {exit bad}'")
+    git('config', 'filter.broken.required', 'true')
+    const r = cli(args.map((a) => (a === 'ID' ? id : a)))
+    assert.equal(r.status, 0, out(r))
+    const said = r.stderr.split('\n').filter((l) => l.includes('could not stage'))
+    assert.equal(said.length, 1, out(r))
+    const command = /(git -C .* add -- .*)$/.exec(said[0])
+    assert.ok(command, said[0])
+    git('config', '--remove-section', 'filter.broken')
+    fs.rmSync(path.join(PROJ, '.git', 'info', 'attributes'))
+    assert.equal(spawnSync('sh', ['-c', command[1]], { encoding: 'utf8' }).status, 0, command[1])
+    assert.equal(git('show', `:design/${zone}/${name}`).stdout, fs.readFileSync(on(zone, name), 'utf8'))
+    assert.equal(git('commit', '-q', '-m', 'done').status, 0)
+    fs.rmSync(on(zone, name))
+    git('commit', '-q', '-a', '-m', 'gone')
+  }
+})
+
+test('when git renames the file and then fails, the card is put back and the move is refused', () => {
+  const { name, id } = proposal(false)
+  // A file time in the future makes git read the file again at every write of the index, so the failing filter strikes
+  // after `git mv` has renamed the file.
+  const later = new Date(Date.now() + 3_600_000)
+  fs.utimesSync(on('proposals', name), later, later)
+  git('add', 'design')
+  assert.equal(git('commit', '-q', '-m', 'card').status, 0)
+  const was = fs.readFileSync(on('proposals', name), 'utf8')
+  fs.writeFileSync(path.join(PROJ, '.git', 'info', 'attributes'), '*.md filter=broken\n')
+  git('config', 'filter.broken.clean', 'false')
+  git('config', 'filter.broken.required', 'true')
+  const r = cli(['move', id, 'planned', '--approver', 'user'])
+  assert.equal(r.status, 2, out(r))
+  assert.match(out(r), /git could not move/)
+  assert.equal(fs.readFileSync(on('proposals', name), 'utf8'), was)
+  assert.deepEqual(files('tasks'), [])
+  assert.match(git('ls-files', 'design').stdout, /^design\/proposals\//)
+})

@@ -5052,7 +5052,8 @@ function orderBreach(from, to, fields) {
   const target = plain(to);
   const goal = EVERY_COLUMN.indexOf(target);
   if (goal < 0) return null;
-  if (from === "proposal" || from === "refused") {
+  if (from === "refused") return { why: "it was refused and is not approved yet", instead: "Propose it again first by a move to 'proposal'", log: "It was refused, not approved" };
+  if (from === "proposal") {
     if (target === column_transitions_default.order[0]) return null;
     return { why: "it is a proposal and not approved yet", instead: `Approve it first by a move to '${column_transitions_default.order[0]}'`, log: "It was a proposal, not approved" };
   }
@@ -6652,6 +6653,14 @@ function inHeader(text3, pattern2, to) {
   const header = headerPart(text3);
   return header.replace(pattern2, to) + text3.slice(header.length);
 }
+function offFormatFinding(field, text3) {
+  const form = "the mandated form is `%Y-%m-%dT%H:%M:%S%z`, a local offset written as +0200";
+  const repair = "Auto-fix CONVERTS the instant it already holds; it never stamps `now`";
+  if (/z$/i.test(text3)) return `\`${field}:\` carries a UTC-\`Z\` instant; ${form} \u2014 two date dialects in one grep-first corpus. ${repair}`;
+  if (/[+-]\d{1,2}:\d{2}$/.test(text3)) return `\`${field}: ${text3}\` writes the offset with a colon; ${form}. ${repair}`;
+  if (/\d:\d{2}(\.\d+)?[ \t]*[+-]\d/.test(text3)) return `\`${field}: ${text3}\` writes its offset in another form; ${form}. ${repair}`;
+  return `\`${field}: ${text3}\` has no offset, so it is read as UTC; ${form}. ${repair}`;
+}
 function offFormatDatetime(v) {
   if (!(v instanceof Date) || Number.isNaN(v.getTime())) return null;
   const noTimeOfDay = v.getUTCHours() === 0 && v.getUTCMinutes() === 0 && v.getUTCSeconds() === 0 && v.getUTCMilliseconds() === 0;
@@ -6669,8 +6678,13 @@ function loadCorpus(designDir, onUnreadable) {
   for (const zone of TRDD_ZONES) {
     for (const file of listTrddFiles(designDir, zone)) {
       let parsed = null;
+      let dated = [];
+      let header = "";
       try {
         parsed = parseTrddFile(file, zone);
+        const fm = parsed?.frontmatter ?? {};
+        dated = Object.keys(fm).filter((key) => fm[key] instanceof Date);
+        if (dated.length) header = headerPart(fs10.readFileSync(file, "utf-8"));
       } catch (err) {
         if (!onUnreadable) throw err;
         onUnreadable(file, err);
@@ -6681,7 +6695,9 @@ function loadCorpus(designDir, onUnreadable) {
         continue;
       }
       const body = parsed.body ?? "";
+      const written = (key) => new RegExp(`^${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}:[ \\t]*(.*)$`, "m").exec(header)?.[1]?.replace(/\s+#.*$/, "").trim() ?? "";
       cards.push({
+        dateText: Object.fromEntries(dated.map((key) => [key, written(key)])),
         id: normalizeTrddRef(parsed.id),
         zone,
         filePath: file,
@@ -6722,6 +6738,16 @@ function lintCorpus(designDir) {
       id: "?",
       filePath: file,
       message: "file matches a TRDD filename but the store cannot parse it \u2014 it is invisible to every board query",
+      autofixable: false
+    });
+  }
+  for (const file of misnamedTrddFiles(designDir)) {
+    add({
+      rule: "FILENAME-MALFORMED",
+      severity: "error",
+      id: "?",
+      filePath: file,
+      message: "no command reads this file, so its card is on no board: a card file is named TRDD-<YYYYMMDD_HHMMSS><+HHMM>-<id of 8 letters or digits>-<slug>.md. Rename it to that form, or, if it is no card, to a name that does not begin with TRDD-",
       autofixable: false
     });
   }
@@ -6965,7 +6991,7 @@ function lintCorpus(designDir) {
         severity: "warn",
         id: c.id,
         filePath: c.filePath,
-        message: `\`${field}:\` carries a UTC-\`Z\` instant instead of the mandated \`%Y-%m-%dT%H:%M:%S%z\` local offset \u2014 two date dialects in one grep-first corpus. Auto-fix CONVERTS the instant it already holds; it never stamps \`now\``,
+        message: offFormatFinding(field, c.dateText[field] ?? ""),
         autofixable: true
       });
     }
@@ -7179,7 +7205,7 @@ function lintCorpus(designDir) {
     }
     const CHECKLIST_GATED = ["complete", "completed", "published", "live"];
     if (CHECKLIST_GATED.includes(c.column)) {
-      const day = frontmatterDay(c.fm["updated"]);
+      const day = frontmatterDay(c.dateText["updated"] || c.fm["updated"]);
       const boundaryNote = day ? "" : " (the 2026-07-31 grandfather boundary could not be evaluated: `updated:` is unparseable \u2014 failing open; the boundary reads `updated:` as a proxy for the terminal transition)";
       if (!day || day >= CHECKLIST_GATE_SINCE) {
         const back = restorableColumn(c.fm["pre-block-column"]) || "dev";
@@ -7848,7 +7874,7 @@ column: ${fallbackColumn}`);
           if (!line.test(headerPart(text3))) continue;
           const converted = isoLocal(dt).iso;
           text3 = inHeader(text3, line, `${field}: ${converted}`);
-          record("mechanical", `${field}: re-spelled from a UTC-\`Z\` instant to the mandated local offset (${converted}) \u2014 same instant`);
+          record("mechanical", `${field}: re-spelled with the mandated local offset (${converted}) \u2014 same instant`);
         }
         if (!isDefinitiveCard(col, c.zone)) {
           for (const field of RETIRED_BLOCKER_FIELDS) {
@@ -8005,6 +8031,7 @@ var init_trdd_doctor = __esm({
     graphRuleCode = (kind) => `GRAPH-${kind.replace(/([A-Z])/g, "-$1").toUpperCase()}`;
     LINT_RULE_LITERALS = [
       "UNPARSEABLE",
+      "FILENAME-MALFORMED",
       "ID-DUPLICATE",
       "LEGACY-REFUSED-FOLDER",
       "COLUMN-MISSING",
@@ -8119,6 +8146,7 @@ __export(trdd_store_exports, {
   checkTrddBox: () => checkTrddBox,
   columnChanged: () => columnChanged,
   duplicateIdRefusal: () => duplicateIdRefusal,
+  duplicatedIds: () => duplicatedIds,
   editTrdd: () => editTrdd,
   existingSectionHeadings: () => existingSectionHeadings,
   findTrdd: () => findTrdd,
@@ -8129,6 +8157,7 @@ __export(trdd_store_exports, {
   listTrddFiles: () => listTrddFiles,
   lowerMandate: () => lowerMandate,
   migrateLegacyApprovalTier: () => migrateLegacyApprovalTier,
+  misnamedTrddFiles: () => misnamedTrddFiles,
   parseTrddFile: () => parseTrddFile,
   promoteTrdd: () => promoteTrdd,
   reasonTail: () => reasonTail,
@@ -8139,6 +8168,7 @@ __export(trdd_store_exports, {
   setTrddField: () => setTrddField,
   trddLockKey: () => trddLockKey,
   unparsedCardRefusal: () => unparsedCardRefusal,
+  unsetTrddField: () => unsetTrddField,
   updatedBumpEdits: () => updatedBumpEdits,
   withDependencyLock: () => withDependencyLock,
   withTrddLock: () => withTrddLock
@@ -8201,6 +8231,20 @@ function duplicateIdRefusal(designDir, id, verb) {
   const files = TRDD_ZONES.flatMap((zone) => listTrddFiles(designDir, zone)).filter((file) => idFromFilename(path14.basename(file)) === want);
   if (files.length < 2) return null;
   return `${verb} refused, nothing written: more than one file carries id ${want} (${files.map((file) => path14.relative(designDir, file)).join(", ")}), so it is not clear which one is meant. Keep one of them under this id: delete the other, or give it a new id by hand (in its file name and in its trdd-id line). Then run the command again`;
+}
+function misnamedTrddFiles(designDir) {
+  const misnamed = { ...TRDD_KIND, isDocument: (name) => /^TRDD-.*\.md$/.test(name) && !TRDD_KIND.isDocument(name) };
+  return TRDD_ZONES.flatMap((zone) => listDocuments(designDir, misnamed, zone));
+}
+function duplicatedIds(designDir) {
+  const files = /* @__PURE__ */ new Map();
+  for (const zone of TRDD_ZONES) {
+    for (const file of listTrddFiles(designDir, zone)) {
+      const id = idFromFilename(path14.basename(file));
+      if (id) files.set(id, (files.get(id) ?? 0) + 1);
+    }
+  }
+  return [...files].filter(([, count]) => count > 1).map(([id]) => id);
 }
 function writeRefusal(designDir, trdd, verb) {
   return duplicateIdRefusal(designDir, trdd.id, verb) ?? unparsedCardRefusal(trdd, verb);
@@ -8456,7 +8500,9 @@ function appendToSection(content, marker, logLine, opts) {
     const state = isStateAlias(marker);
     const canonicalMarker = state ? `## \u23F5 STATE \u2014 READ THIS FIRST ON RESUME (authoritative; supersedes the body) \u2014 ${isoLocal().iso.slice(0, 10)}` : marker.startsWith("## ") ? marker : `## ${marker}`;
     const from = headerBodyStart(lines);
-    const firstSection = lines.findIndex((l, i) => i >= from && i > 0 && l.startsWith("## "));
+    const fencedHere = sectionFenceMask(lines);
+    const startsSection = (l, i) => i >= from && !fencedHere[i] && l.startsWith("## ");
+    const firstSection = lines.findIndex((l, i) => i > 0 && startsSection(l, i));
     if (state) {
       const leadEnd = firstSection === -1 ? lines.length : firstSection;
       let at = leadEnd;
@@ -8465,7 +8511,7 @@ function appendToSection(content, marker, logLine, opts) {
       return lines.join("\n");
     }
     const sep = content.endsWith("\n") ? "" : "\n";
-    const lastSection = lines.reduce((acc, l, i) => i >= from && l.startsWith("## ") ? i : acc, -1);
+    const lastSection = lines.reduce((acc, l, i) => startsSection(l, i) ? i : acc, -1);
     if (lastSection !== -1 && /^##\s+approval log\s*$/i.test(lines[lastSection].trim())) {
       const above = lines.slice(0, lastSection);
       if (above.length > 0 && above[above.length - 1].trim() !== "") above.push("");
@@ -8544,6 +8590,20 @@ function gitTracks2(filePath) {
     throw err;
   }
 }
+function gitMove(from, to) {
+  try {
+    execFileSync3("git", ["mv", from, to], { cwd: path14.dirname(from), stdio: "pipe" });
+  } catch (err) {
+    if (!fs11.existsSync(from) && fs11.existsSync(to)) fs11.renameSync(to, from);
+    throw err;
+  }
+}
+function gitWords(err) {
+  return oneLine(String(err.stderr ?? "") || err.message);
+}
+function unstagedWarning(filePath) {
+  return `the card moved, but git could not stage its changed fields. Stage them before you commit: git -C ${shellQuote(path14.dirname(filePath))} add -- ${shellQuote(path14.basename(filePath))}`;
+}
 function moveZone(designDir, from, toZone) {
   const toDir = path14.join(designDir, toZone);
   fs11.mkdirSync(toDir, { recursive: true });
@@ -8553,12 +8613,11 @@ function moveZone(designDir, from, toZone) {
   }
   try {
     if (gitTracks2(from.filePath)) {
-      execFileSync3("git", ["mv", from.filePath, toPath], { cwd: path14.dirname(from.filePath), stdio: "pipe" });
+      gitMove(from.filePath, toPath);
       return { toPath, tracked: true };
     }
   } catch (err) {
-    const said = String(err.stderr ?? "") || err.message;
-    return { refusal: `git could not move ${path14.relative(designDir, from.filePath)}, so nothing was moved or changed. git says: ${oneLine(said)} Put right what git names, then run the command again` };
+    return { refusal: `git could not move ${path14.relative(designDir, from.filePath)}, so nothing was moved or changed. git says: ${gitWords(err)} Put right what git names, then run the command again` };
   }
   fs11.renameSync(from.filePath, toPath);
   return { toPath, tracked: false };
@@ -8599,22 +8658,20 @@ function syncBodyH1(content, oldTitle, newTitle) {
   lines[idx] = `# ${newTitle}`;
   return content.slice(0, end + 4) + lines.join("\n");
 }
-function renameTrddFile(designDir, fromPath, toPath) {
-  const projectRoot = path14.dirname(designDir);
-  try {
-    execFileSync3("git", ["mv", fromPath, toPath], { cwd: projectRoot, stdio: "pipe" });
-    return { tracked: true };
-  } catch (err) {
-    const stderr = String(err?.stderr ?? "");
-    if (/destination exists/i.test(stderr)) {
-      throw new Error(`the destination ${path14.basename(toPath)} already exists \u2014 refusing to overwrite it`);
-    }
-    if (fs11.existsSync(toPath)) {
-      throw new Error(`the destination ${path14.basename(toPath)} already exists \u2014 refusing to overwrite it`);
-    }
-    fs11.renameSync(fromPath, toPath);
-    return { tracked: false };
+function renameTrddFile(fromPath, toPath) {
+  if (fs11.existsSync(toPath)) {
+    throw new Error(`the destination ${path14.basename(toPath)} already exists \u2014 refusing to overwrite it`);
   }
+  try {
+    if (gitTracks2(fromPath)) {
+      gitMove(fromPath, toPath);
+      return { tracked: true };
+    }
+  } catch (err) {
+    throw new Error(`git could not rename it, so nothing was changed. git says: ${gitWords(err)} Put right what git names, then run the command again`);
+  }
+  fs11.renameSync(fromPath, toPath);
+  return { tracked: false };
 }
 function undoRenameTrddFile(designDir, fromPath, toPath, tracked, originalContent) {
   const projectRoot = path14.dirname(designDir);
@@ -8756,8 +8813,8 @@ function promoteTrdd(designDir, id, opts) {
     if ("refusal" in zoneMove) return { ok: false, status: 409, errorClass: "FAILED", error: zoneMove.refusal };
     const { toPath: newPath, tracked } = zoneMove;
     editAfterMove(designDir, trdd.filePath, newPath, tracked, fields, logLine);
-    if (tracked) stageMovedFile(designDir, newPath);
-    return { ok: true, id: trdd.id, from: "proposals", to: "tasks", column: dependency?.moved?.to ?? "planned", filePath: newPath, tracked, ...dependency?.moved ? { dependencyMove: dependency.moved } : {} };
+    const unstaged = tracked && !stageMovedFile(designDir, newPath);
+    return { ok: true, id: trdd.id, from: "proposals", to: "tasks", column: dependency?.moved?.to ?? "planned", filePath: newPath, tracked, ...dependency?.moved ? { dependencyMove: dependency.moved } : {}, ...unstaged ? { cleanupWarning: unstagedWarning(newPath) } : {} };
   });
 }
 function refuseTrdd(designDir, id, opts) {
@@ -9269,6 +9326,8 @@ function lowerMandate(designDir, id, value, opts) {
     if (!trdd) return { ok: false, error: "TRDD not found", status: 404 };
     const unparsed = writeRefusal(designDir, trdd, "set");
     if (unparsed) return { ok: false, status: 409, error: unparsed };
+    const archived = archivedWriteRefusal(trdd.zone, "to lower `mandated-by:`");
+    if (archived) return { ok: false, status: 409, error: archived };
     const unsafe = refuseUnsafe([["value", value], ["approver", opts.approver], ["iso", opts.iso]], [["reason", opts.reason]]);
     if (unsafe) return unsafe;
     const titles = Object.keys(AUTHORITY_RANK).join(", ");
@@ -9277,7 +9336,9 @@ function lowerMandate(designDir, id, value, opts) {
     const was = String(trdd.frontmatter?.["mandated-by"] ?? "").trim();
     if (!was) return { ok: false, status: 409, error: `refusing the set: ${trdd.id} has no mandated-by, so there is no claim to lower` };
     const held = was.toLowerCase() === "self" ? "none" : was.toLowerCase();
-    if (!Object.hasOwn(AUTHORITY_RANK, held) || AUTHORITY_RANK[value] >= AUTHORITY_RANK[held]) {
+    const titled = Object.hasOwn(AUTHORITY_RANK, held);
+    if (!titled && value !== "none") return { ok: false, status: 409, error: `refusing the set: ${JSON.stringify(was)} is no title, so mandated-by can be lowered only to none` };
+    if (titled && AUTHORITY_RANK[value] >= AUTHORITY_RANK[held]) {
       return { ok: false, status: 409, error: `refusing the set: ${JSON.stringify(value)} is not lower than ${JSON.stringify(was)}. mandated-by can only be lowered` };
     }
     const floor = String(trdd.frontmatter?.["min-approval-requirement"] ?? TIER_TO_REQUIREMENT[String(trdd.frontmatter?.["approval-tier"])] ?? "none").trim().toLowerCase();
@@ -9292,6 +9353,40 @@ function lowerMandate(designDir, id, value, opts) {
     atomicWriteSync(trdd.filePath, content);
     return { ok: true, id: trdd.id, value, column: trdd.column, filePath: trdd.filePath, ...short ? { cleanupWarning: short.trim() } : {} };
   });
+}
+function keptFieldRefusal(field) {
+  if (field === "blocked-by") return blockedByWriteRefusal(toolCommand("trddgrep"));
+  if (REQUIRED_FIELDS.has(field)) return `refusing to remove \`${field}:\`: every TRDD has it`;
+  if (field === "approved" || RECORD_ONLY_FIELDS.includes(field)) return `refusing to remove \`${field}:\`: it records a decision, and only the command that made the decision writes it`;
+  if (LINK_LISTS.has(field)) return `refusing to remove \`${field}:\`: empty it instead, with \`${toolCommand("trddgrep")} set <id> ${field} "[]"\``;
+  return null;
+}
+function unsetTrddField(designDir, id, field, opts) {
+  const write3 = () => withTrddLock(designDir, id, () => {
+    const trdd = findTrdd(designDir, id);
+    if (!trdd) return { ok: false, error: "TRDD not found", status: 404 };
+    const unparsed = writeRefusal(designDir, trdd, "set");
+    if (unparsed) return { ok: false, status: 409, error: unparsed };
+    const archived = archivedWriteRefusal(trdd.zone, `to remove \`${field}:\``);
+    if (archived) return { ok: false, status: 409, error: archived };
+    if (!FIELD_KEY_GRAMMAR.test(field)) return { ok: false, status: 400, error: "refusing the set: a field name is a letter then letters, digits, hyphen or underscore" };
+    const kept = keptFieldRefusal(field);
+    if (kept) return { ok: false, status: 409, error: kept };
+    const finished = frozenRefusal(trdd, `to remove \`${field}:\``);
+    if (finished) return { ok: false, status: 409, error: finished };
+    const before = fs11.readFileSync(trdd.filePath, "utf-8");
+    const migrated = migrateLegacyApprovalTier(before).content;
+    let content = removeFrontmatterField(migrated, field);
+    if (content === migrated) return { ok: false, status: 409, error: `refusing the set: ${trdd.id} has no \`${field}:\`, so there is nothing to remove` };
+    if (opts.bump !== false) content = setFrontmatterField(content, "updated", opts.iso);
+    const violations = introducedViolations(candidateFrontmatter(before.split("\n")), candidateFrontmatter(content.split("\n")), trdd.zone);
+    if (violations.length) return { ok: false, status: 409, error: `refusing the set \u2014 it would introduce: ${violations.join("; ")}` };
+    const refused = headerRefusal(before, content, trdd.filePath, "set");
+    if (refused) return refused;
+    atomicWriteSync(trdd.filePath, content);
+    return { ok: true, id: trdd.id, column: trdd.column, filePath: trdd.filePath };
+  });
+  return field === "parent-trdd" ? withDependencyLock(designDir, write3) : write3();
 }
 function setTrddFieldOnly(designDir, id, field, value, opts) {
   return withTrddLock(designDir, id, async () => {
@@ -9325,7 +9420,7 @@ function setTrddFieldOnly(designDir, id, field, value, opts) {
       if (badStamp) return { ok: false, status: 409, error: `refusing the set \u2014 ${badStamp}` };
     }
     const supersededRefusal = field === "superseded-by" ? supersededByListRefusal(value) : null;
-    if (supersededRefusal) return { ok: false, status: 400, error: supersededRefusal };
+    if (supersededRefusal) return { ok: false, status: 400, error: supersededRefusal + supersededWay() };
     if (field === "key-phrases") {
       const bad = keyPhraseRefusal(value);
       if (bad) return { ok: false, status: 400, error: `refusing the set \u2014 ${bad}` };
@@ -9400,7 +9495,7 @@ ${field}: ${value}
           };
         }
         try {
-          renameTracked = renameTrddFile(designDir, trdd.filePath, target).tracked;
+          renameTracked = renameTrddFile(trdd.filePath, target).tracked;
         } catch (err) {
           return {
             ok: false,
@@ -9526,7 +9621,7 @@ function archiveTrddOnly(designDir, id, opts) {
     let supersededId;
     if (opts.supersededBy) {
       const parsed = parseSupersededById(opts.supersededBy);
-      if (!parsed.ok) return { ok: false, status: 400, error: parsed.reason };
+      if (!parsed.ok) return { ok: false, status: 400, error: parsed.reason + supersededWay() };
       supersededId = parsed.id;
     }
     const unsafe = refuseUnsafe([["approver", opts.approver], ["judge", opts.approval?.judge], ["iso", opts.iso], ["state", opts.state]], [["reason", opts.reason]]);
@@ -9617,11 +9712,11 @@ function archiveTrddOnly(designDir, id, opts) {
     }
     const { toPath: newPath, tracked } = stagedMove;
     editAfterMove(designDir, trdd.filePath, newPath, tracked, edits, logLine);
-    if (tracked) stageMovedFile(designDir, newPath);
-    return { ok: true, id: trdd.id, from: trdd.zone, to: "archived", column: finalColumn, filePath: newPath, tracked };
+    const unstaged = tracked && !stageMovedFile(designDir, newPath);
+    return { ok: true, id: trdd.id, from: trdd.zone, to: "archived", column: finalColumn, filePath: newPath, tracked, ...unstaged ? { cleanupWarning: unstagedWarning(newPath) } : {} };
   });
 }
-var idFromFilename, STATE_HEADING_SOURCE, SectionNotFoundError, LEGACY_TIER_LABEL, PENDING_COLUMNS, textsOf, dependencyCard, HOME_PATH, NOT_A_PERSON, namesAccount;
+var idFromFilename, STATE_HEADING_SOURCE, SectionNotFoundError, LEGACY_TIER_LABEL, PENDING_COLUMNS, textsOf, dependencyCard, HOME_PATH, NOT_A_PERSON, namesAccount, REQUIRED_FIELDS, LINK_LISTS, supersededWay;
 var init_trdd_store = __esm({
   "src/lib/trdd-store.ts"() {
     init_kinds();
@@ -9665,6 +9760,9 @@ var init_trdd_store = __esm({
       if (name === `all` && /^\s+users(?:[\\/]|$)/i.test(text3.slice((m.index ?? 0) + m[0].length))) return false;
       return !/^\.+$/.test(name) && !NOT_A_PERSON.has(name.replace(/[.,;:]+$/, ``));
     });
+    REQUIRED_FIELDS = /* @__PURE__ */ new Set(["trdd-id", "title", "column", "status", "created", "updated", "current-owner", "created-by", "task-type", "min-approval-requirement"]);
+    LINK_LISTS = /* @__PURE__ */ new Set(["depends-on", "npt", "eht", "derived-trdds"]);
+    supersededWay = () => `. If what replaced it is no TRDD (an issue of another repository, for one), cancel it and say what replaced it: \`${toolCommand("trddgrep")} move <id> cancelled --reason "<what replaced it>"\``;
   }
 });
 

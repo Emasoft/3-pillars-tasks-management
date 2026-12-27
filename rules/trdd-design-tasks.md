@@ -55,6 +55,7 @@ or **USER-scoped** — see step 1 for the roots and their git status.
    UPPERCASE base36** id (`A-Z0-9`) — this IS the canonical id (no UUID), unique across
    **every scope root that exists**. Test for a taken id with `find … -iname … | grep -q .`
    — **never** `ls <glob>`, and **`-iname`, never `-name`** (load-bearing; why: the reference).
+   No command reads a `TRDD-*.md` file with another form of name; lint reports it (`FILENAME-MALFORMED`).
 3. **Reference a TRDD as `TRDD-<id8>`** (or `#<id8>` casually). Lookups are
    case-insensitive; the id is always WRITTEN uppercase. Put it in the commit subject of
    every commit that implements it, and in whatever the session uses to track work in flight.
@@ -67,7 +68,9 @@ or **USER-scoped** — see step 1 for the roots and their git status.
 5. **Minimal frontmatter** (a trivial TRDD needs only these; add any other field of the
    schema when it applies). **The schema is CLOSED:** the header holds only the fields that the full
    reference lists, and only the USER adds, changes or removes one. `trddgrep` refuses any other
-   name and lint reports it (`FIELD-UNKNOWN`). What has no field goes in the text of the TRDD:
+   name and lint reports it (`FIELD-UNKNOWN`). What has no field goes in the text of the TRDD.
+   `{{3P_BIN_DIR}}/trddgrep set <id> <field> --unset` takes a field away; it refuses a field that every TRDD has,
+   a record of a decision, and a list of links, which is emptied with `"[]"`:
 
    ```yaml
    ---
@@ -85,7 +88,8 @@ or **USER-scoped** — see step 1 for the roots and their git status.
    from `status:`. For TRDDs, `status:` records the lifecycle folder: `proposed` in
    `design/proposals/`, `tasked` in `design/tasks/`, and `archived` in `design/archived/`.
    A refused proposal stays in `design/proposals/`, so `column: refused` and `status: proposed`
-   agree. `{{3P_BIN_DIR}}/trddgrep move <id> refused` fills in the folder status if absent. This mapping does not
+   agree. `{{3P_BIN_DIR}}/trddgrep move <id> refused` fills in the folder status if absent. A refused
+   proposal is proposed again (`move <id> proposal`) before it can be approved. This mapping does not
    apply to a spec's `status: normative`. The 22-column vocabulary lives in `universal-kanban.md`;
    terminal branch follows `release-via: publish|deploy|none`; `blocked` follows step 18.
 7. **BUMP `updated:` on every edit that CHANGES WHAT THE TRDD ASSERTS** — not just column

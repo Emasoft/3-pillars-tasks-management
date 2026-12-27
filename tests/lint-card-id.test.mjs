@@ -411,3 +411,27 @@ test('every finding whose message names another card carries that card in relate
   assert.ok(named.status === 0 || named.status === 1, `${named.stdout}${named.stderr}`)
   for (const rule of DECISION_TEXT_RULES) assert.ok(!named.stdout.includes(rule), `lint ${DECISION_NAMED} shows ${rule}: ${named.stdout}`)
 })
+
+// TRDD-4KCOFB8H: an offset with a colon made the day that of UTC, one day early, and the finding called it a `Z` instant.
+test('a time with a colon in its offset counts for the same day as one without, and the finding says what is wrong', () => {
+  const card = (id, column, stamp) => fs.writeFileSync(path.join(DD, 'tasks', `TRDD-20260731_120000+0200-${id}-a.md`), [
+    '---', `trdd-id: ${id}`, 'title: a card', `column: ${column}`, 'status: tasked', `created: ${stamp}`, `updated: ${stamp}`, 'current-owner: user',
+    'created-by: user', 'assignee: user', 'task-type: feature', 'min-approval-requirement: none', 'release-via: publish', '---', '', '# a card', '',
+  ].join('\n'))
+  const found = (id) => cli(['lint', id]).stdout
+  const rules = (text) => [...new Set(text.match(/\b[A-Z]{2,}(?:-[A-Z]+)+\b/g) ?? [])].filter((r) => r !== 'DATE-NOT-LOCAL-OFFSET').sort()
+  for (const column of ['complete', 'dev']) {
+    card('PLAIN001', column, '2026-07-31T00:30:00+0200')
+    card('COLON001', column, '2026-07-31T00:30:00+02:00')
+    assert.deepEqual(rules(found('COLON001')), rules(found('PLAIN001')), column)
+  }
+  card('PLAIN001', 'complete', '2026-07-31T00:30:00+0200')
+  assert.match(found('PLAIN001'), /TERMINAL-WITHOUT-CHECKLIST/)
+  card('COLON001', 'dev', '2026-07-31T00:30:00+02:00')
+  card('ZULU0001', 'dev', '2026-07-31T00:30:00Z')
+  card('BARE0001', 'dev', '2026-07-31T00:30:00')
+  assert.match(found('COLON001'), /offset with a colon/)
+  assert.doesNotMatch(found('COLON001'), /UTC/)
+  assert.match(found('ZULU0001'), /UTC-`Z`/)
+  assert.match(found('BARE0001'), /no offset/)
+})

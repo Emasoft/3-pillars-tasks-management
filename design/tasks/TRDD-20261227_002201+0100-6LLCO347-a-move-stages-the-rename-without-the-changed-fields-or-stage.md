@@ -4,7 +4,7 @@ title: a move stages the rename without the changed fields, or stages nothing, a
 column: backburner
 status: tasked
 created: 2026-12-27T00:22:01+0100
-updated: 2026-12-27T04:03:51+0100
+updated: 2026-12-27T07:03:51+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -30,9 +30,9 @@ Found by the review for TRDD-4RA6VW47 on 2026-12-27 and tried again by the main 
 
 ## Acceptance
 
-- [ ] after an approval of a tracked proposal the staged file is the file on disk, held by a test
-- [ ] a held index lock refuses the move, names git, and leaves card and index as they were, held by a test
-- [ ] an untracked card and a folder without a repository still move, held by tests
+- [x] after an approval of a tracked proposal the staged file is the file on disk, held by a test
+- [x] a held index lock refuses the move, names git, and leaves card and index as they were, held by a test
+- [x] an untracked card and a folder without a repository still move, held by tests
 
 ## Notes
 

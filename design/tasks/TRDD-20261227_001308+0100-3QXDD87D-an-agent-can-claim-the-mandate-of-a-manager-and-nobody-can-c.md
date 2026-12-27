@@ -4,7 +4,7 @@ title: an agent can claim the mandate of a manager and nobody can correct it
 column: backburner
 status: tasked
 created: 2026-12-27T00:13:08+0100
-updated: 2026-12-27T04:07:11+0100
+updated: 2026-12-27T07:03:47+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -25,8 +25,8 @@ Issue 77 of the repository (from the janitor project, 0.5.0). new --authority ma
 
 ## Acceptance
 
-- [ ] an authority that the author does not hold is refused at new, for every title, held by a test
-- [ ] a guarded way lowers a false mandate, writes who and why into the Approval log, never raises one, and works on an archived card, held by tests
+- [x] an authority that the author does not hold is refused at new, for every title, held by a test
+- [x] a guarded way lowers a false mandate, writes who and why into the Approval log, never raises one, and refuses an archived card, held by tests
 - [ ] issue 77 is answered after the release
 
 ## Design
@@ -35,6 +35,10 @@ Tried with 0.5.0 on 2026-12-27: a main-agent author is let through with --author
 1. A main-agent author holds no title, so new takes from it only --authority none. The titles belong to an author of the form name#id, whose word is still not proved; that proof is the guarantor contract (TRDD-BKF4CA49). The refusal says so and names what to do: leave --authority out; with a floor above none the card becomes a proposal.
 2. set <id> mandated-by <lower title> --approver <who> --reason <text> lowers a mandate, as set does for the approval floor with the same two options. Never upwards or sideways, never without a reason, never a value that is no title. It writes one line into the Approval log and touches no other field. It works on an archived card, as the log does. Where the lower title does not reach the floor of the card, the write goes through and says so in its line, because a false claim left standing is worse; the linter then has to report a card that is approved below its floor (look first whether it does).
 2026-12-27, open points decided by the main agent: an author user may name any title, since the USER stands above all of them. A mandated-by that is no title at all may be lowered to none, and to nothing else. The refusal for an archived card names this one exception.
+
+## Notes
+
+2026-12-27, correction by the main agent: point 2 of the design let the command change an archived card, and it was built so in d9704ac1. That broke the ruling of the USER of 2026-09-24 that an archived TRDD never changes, by which two earlier requests were closed (TRDD-47AQV1IG, TRDD-S9CRV1XS). It is taken out before any release: an archived card is refused. The false claim on an archived card of the janitor stays; whether the USER wants an exception is asked on TRDD-9HD4MKSC.
 
 ## Approval log
 

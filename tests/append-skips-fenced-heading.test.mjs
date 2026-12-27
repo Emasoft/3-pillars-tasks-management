@@ -71,3 +71,24 @@ test('control: an unfenced section still takes the append at its end', () => {
   const text = fs.readFileSync(FILE, 'utf8')
   assert.ok(text.indexOf('- second') > text.indexOf('- first'))
 })
+
+// TRDD-XR2TYSMX: the place of a NEW section was found by looking for headings inside fenced blocks too.
+test('a new STATE section stands outside a fenced block at the start of the card', () => {
+  const block = '```\n## Example\n\n- shown\n```'
+  fs.writeFileSync(FILE, card(`${block}\n\n## Notes\n\n- first`))
+  const r = cli(['append', 'APP00001', 'STATE', '- NOW', '--create'])
+  assert.equal(r.status, 0, out(r))
+  const text = fs.readFileSync(FILE, 'utf8')
+  assert.ok(text.includes(block), `the block was broken:\n${text}`)
+  assert.ok(text.indexOf('## ⏵ STATE') > text.indexOf(block) + block.length, `STATE is not below the block:\n${text}`)
+})
+
+test('a new section stands outside a fenced block at the end of the card', () => {
+  const block = '```\n## Approval log\n\n- example\n```'
+  fs.writeFileSync(FILE, card(`## Notes\n\n- first\n\n${block}`))
+  const r = cli(['append', 'APP00001', 'Extra', '- MORE', '--create'])
+  assert.equal(r.status, 0, out(r))
+  const text = fs.readFileSync(FILE, 'utf8')
+  assert.ok(text.includes(block), `the block was broken:\n${text}`)
+  assert.ok(text.indexOf('## Extra') > text.indexOf(block) + block.length, `Extra is not below the block:\n${text}`)
+})

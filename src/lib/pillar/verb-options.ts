@@ -50,7 +50,7 @@ export const TRDD_VERBS: ReadonlyMap<string, VerbOptions> = new Map([
     ['--column'],
   )],
   ['move', takesThese(['--clear-blocker', '--allow-skip', '--no-stage'], ['--approver', '--reason', '--superseded-by', '--expect-column'])],
-  ['set', takesThese(['--no-bump'], ['--approver', '--reason'])],
+  ['set', takesThese(['--no-bump', '--unset'], ['--approver', '--reason'])],
   ['append', takesThese(['--no-bump', '--create'])],
   ['check-box', takesThese(['--uncheck', '--no-bump'])],
   ['archive', takesThese(['--clear-blocker', '--allow-skip', '--no-stage'], ['--approver', '--as', '--reason', '--superseded-by'])],

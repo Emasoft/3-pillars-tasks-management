@@ -4,7 +4,7 @@ title: a time offset written with a colon is read as another day and called UTC
 column: backburner
 status: tasked
 created: 2026-12-27T00:22:16+0100
-updated: 2026-12-27T00:22:16+0100
+updated: 2026-12-27T07:03:55+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -29,7 +29,7 @@ Found by the review for TRDD-4RA6VW47 on 2026-12-27 and tried again by the main 
 
 ## Acceptance
 
-- [ ] +0200 and +02:00 give the same findings but for the one on the form, whose text fits each case (Z, colon, no offset), held by a test
+- [x] +0200 and +02:00 give the same findings but for the one on the form, whose text fits each case (Z, colon, no offset), held by a test
 
 ## Approval log
 

@@ -34,7 +34,7 @@ import fs from 'fs'
 import path from 'path'
 import { execFileSync } from 'child_process'
 import { OBSOLETE_BOX_FORM, bodyStartIndex, bodyStateClaimLines, countAcceptanceBoxes } from './trdd-body'
-import { TRDD_ZONES, type TrddZone, type ParsedTrdd, findTrddInSibling, listTrddFiles, parseTrddFile, appendApprovalLog, isoLocal, removeFrontmatterField, setFrontmatterField } from './trdd-store'
+import { TRDD_ZONES, type TrddZone, type ParsedTrdd, findTrddInSibling, listTrddFiles, misnamedTrddFiles, parseTrddFile, appendApprovalLog, isoLocal, removeFrontmatterField, setFrontmatterField } from './trdd-store'
 import { DEPENDENCY_FORMS, declaresDependencies, dependenciesFromBlockedBy, dependencyEdits, dependencyList, dependencyValue, idList, openDependencies, type ColumnOf, type Dependency } from './trdd-dependencies'
 import { unknownFields } from './trdd-fields'
 import { keyPhraseRefusal } from './trdd-key-phrases'
@@ -115,7 +115,7 @@ const graphRuleCode = (kind: ViolationKind) => `GRAPH-${kind.replace(/([A-Z])/g,
  * from the same helpers their emission sites call, never re-typed; `lintCorpus`'s `add()` checks every code at runtime.
  */
 const LINT_RULE_LITERALS = [
-  'UNPARSEABLE', 'ID-DUPLICATE', 'LEGACY-REFUSED-FOLDER', 'COLUMN-MISSING', 'COLUMN-UNKNOWN',
+  'UNPARSEABLE', 'FILENAME-MALFORMED', 'ID-DUPLICATE', 'LEGACY-REFUSED-FOLDER', 'COLUMN-MISSING', 'COLUMN-UNKNOWN',
   'STATUS-HOLDS-COLUMN-VALUE', 'STATUS-INVALID', 'STATUS-ZONE-MISMATCH', 'STATUS-MISSING',
   'SCOPE-CONTRADICTS-PATH', 'CARD-STORED-OUTSIDE-CORPUS', 'DATE-NOT-LOCAL-OFFSET', 'BODY-STATE-CLAIM',
   'DESIGN-BODY-DIVIDER-DUPLICATE', 'DESIGN-INCLUDED-MISMATCH', 'DESIGN-APPROVED-WITHOUT-INCLUDED',
@@ -214,6 +214,8 @@ export interface Card {
    * to an integer IN THE STREAM, same reason as the fields above. 0 = no design body.
    */
   designDividers: number
+  /** How each date field that the reader took as an instant is written in the header (TRDD-4KCOFB8H). Empty for a card with none. */
+  dateText: Record<string, string>
 }
 
 /** Counts `<!-- @trdd:design-body -->` occurrences that sit alone on their own line (3P-TRDD-13). */
@@ -453,6 +455,16 @@ function inHeader(text: string, pattern: RegExp, to: string): string {
   return header.replace(pattern, to) + text.slice(header.length)
 }
 
+/** The finding on a time that is not written with a local offset, in the words that fit how it is written (TRDD-4KCOFB8H). */
+function offFormatFinding(field: string, text: string): string {
+  const form = 'the mandated form is `%Y-%m-%dT%H:%M:%S%z`, a local offset written as +0200'
+  const repair = 'Auto-fix CONVERTS the instant it already holds; it never stamps `now`'
+  if (/z$/i.test(text)) return `\`${field}:\` carries a UTC-\`Z\` instant; ${form} — two date dialects in one grep-first corpus. ${repair}`
+  if (/[+-]\d{1,2}:\d{2}$/.test(text)) return `\`${field}: ${text}\` writes the offset with a colon; ${form}. ${repair}`
+  if (/\d:\d{2}(\.\d+)?[ \t]*[+-]\d/.test(text)) return `\`${field}: ${text}\` writes its offset in another form; ${form}. ${repair}`
+  return `\`${field}: ${text}\` has no offset, so it is read as UTC; ${form}. ${repair}`
+}
+
 function offFormatDatetime(v: unknown): Date | null {
   if (!(v instanceof Date) || Number.isNaN(v.getTime())) return null
   const noTimeOfDay =
@@ -531,8 +543,15 @@ export function loadCorpus(designDir: string, onUnreadable?: (file: string, erro
   for (const zone of TRDD_ZONES) {
     for (const file of listTrddFiles(designDir, zone)) {
       let parsed: ParsedTrdd | null = null
+      let dated: string[] = []
+      let header = ''
       try {
         parsed = parseTrddFile(file, zone)
+        // TRDD-4KCOFB8H: the reader turns a time with a colon in its offset, or with none, into an instant, and its text is lost with that. The
+        // second read stands here, so that a file that goes between the two is unreadable like any other.
+        const fm = parsed?.frontmatter ?? {}
+        dated = Object.keys(fm).filter((key) => fm[key] instanceof Date)
+        if (dated.length) header = headerPart(fs.readFileSync(file, 'utf-8'))
       } catch (err) {
         if (!onUnreadable) throw err
         onUnreadable(file, err as Error)
@@ -543,7 +562,9 @@ export function loadCorpus(designDir: string, onUnreadable?: (file: string, erro
         continue
       }
       const body = parsed.body ?? ''
+      const written = (key: string): string => new RegExp(`^${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:[ \\t]*(.*)$`, 'm').exec(header)?.[1]?.replace(/\s+#.*$/, '').trim() ?? ''
       cards.push({
+        dateText: Object.fromEntries(dated.map((key) => [key, written(key)])),
         id: normalizeTrddRef(parsed.id),
         zone,
         filePath: file,
@@ -623,6 +644,18 @@ export function lintCorpus(designDir: string): DoctorReport {
       id: '?',
       filePath: file,
       message: 'file matches a TRDD filename but the store cannot parse it — it is invisible to every board query',
+      autofixable: false,
+    })
+  }
+
+  // TRDD-73XF7B5U: a name that is not a card's is never listed, so it never reached `unparsed` above and nothing said it was there.
+  for (const file of misnamedTrddFiles(designDir)) {
+    add({
+      rule: 'FILENAME-MALFORMED',
+      severity: 'error',
+      id: '?',
+      filePath: file,
+      message: 'no command reads this file, so its card is on no board: a card file is named TRDD-<YYYYMMDD_HHMMSS><+HHMM>-<id of 8 letters or digits>-<slug>.md. Rename it to that form, or, if it is no card, to a name that does not begin with TRDD-',
       autofixable: false,
     })
   }
@@ -1028,7 +1061,7 @@ export function lintCorpus(designDir: string): DoctorReport {
         severity: 'warn',
         id: c.id,
         filePath: c.filePath,
-        message: `\`${field}:\` carries a UTC-\`Z\` instant instead of the mandated \`%Y-%m-%dT%H:%M:%S%z\` local offset — two date dialects in one grep-first corpus. Auto-fix CONVERTS the instant it already holds; it never stamps \`now\``,
+        message: offFormatFinding(field, c.dateText[field] ?? ''),
         autofixable: true,
       })
     }
@@ -1328,7 +1361,8 @@ export function lintCorpus(designDir: string): DoctorReport {
     // every terminal transition after it.
     const CHECKLIST_GATED = ['complete', 'completed', 'published', 'live']
     if (CHECKLIST_GATED.includes(c.column)) {
-      const day = frontmatterDay(c.fm['updated'])
+      // TRDD-4KCOFB8H: the day is the one the line names. Read off the parsed instant it was the UTC day, one early for a night time.
+      const day = frontmatterDay(c.dateText['updated'] || c.fm['updated'])
       // An unparseable `updated:` FAILS OPEN: the boundary cannot be evaluated, and skipping
       // would silently grandfather the card forever — the gate must flag, never silently
       // skip, when its own input is garbage (TRDD-PTFPGSLV). The boundary itself is an
@@ -2642,7 +2676,7 @@ export function fixCorpus(
           if (!line.test(headerPart(text))) continue
           const converted = isoLocal(dt).iso
           text = inHeader(text, line, `${field}: ${converted}`)
-          record('mechanical', `${field}: re-spelled from a UTC-\`Z\` instant to the mandated local offset (${converted}) — same instant`)
+          record('mechanical', `${field}: re-spelled with the mandated local offset (${converted}) — same instant`)
         }
         // BLOCKER-FIELD-RETIRED (TRDD-8S2Q4MOA). MECHANICAL: nothing reads the fields, so the card asserts the same without them.
         if (!isDefinitiveCard(col, c.zone)) {

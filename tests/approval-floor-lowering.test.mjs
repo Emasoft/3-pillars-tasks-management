@@ -179,17 +179,14 @@ test('a lowering that reaches the floor says nothing about the floor', () => {
   assert.match(read(), /^mandated-by: orchestrator$/m)
 })
 
-test('set lowers a false mandate on an archived TRDD too, and lint reports it there', () => {
+test('the mandate of an archived TRDD is not lowered: nothing changes one (order of the USER, 2026-09-24)', () => {
   // An earlier test left its card in tasks/: two files with one id would not be written.
   fs.rmSync(FILE, { force: true })
   fs.mkdirSync(path.join(DD, 'archived'), { recursive: true })
   FILE = path.join(DD, 'archived', path.basename(FILE))
   try {
     card(...MANDATE('chief-of-staff', 'chief-of-staff'))
-    passes('set', ID, 'mandated-by', 'none', ...LOWER)
-    assert.match(read(), /^mandated-by: none$/m)
-    assert.match(read(), /mandated-by lowered from chief-of-staff to none/)
-    assert.match(cli('lint', ID).all, /MANDATE-FORGED/)
+    refused(['set', ID, 'mandated-by', 'none', ...LOWER], 'RULE', /archived cards are immutable/)
   } finally {
     fs.rmSync(FILE, { force: true })
   }
@@ -207,4 +204,18 @@ test('set never raises a mandate, never moves it sideways, and takes no word wit
   refused(['set', ID, 'mandated-by', 'none', '--approver', 'somebody', '--reason', 'x'], 'AUTHOR', /not an identity/)
   card(`${FIELD}: none`)
   refused(['set', ID, 'mandated-by', 'none', ...LOWER], 'RULE', /no mandated-by/)
+})
+
+test('an author user may name any title', () => {
+  fresh()
+  for (const title of ['orchestrator', 'chief-of-staff', 'manager', 'user']) passes(...create('--author', 'user', '--authority', title, '--min-approval', title))
+  assert.equal(made().length, 4)
+})
+
+test('a mandated-by that is no title is lowered to none, and to nothing else', () => {
+  card(...MANDATE('boss'))
+  refused(['set', ID, 'mandated-by', 'orchestrator', ...LOWER], 'RULE', /only to none/)
+  passes('set', ID, 'mandated-by', 'none', ...LOWER)
+  assert.match(read(), /^mandated-by: none$/m)
+  assert.match(read(), /mandated-by lowered from boss to none/)
 })

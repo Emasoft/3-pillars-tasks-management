@@ -306,3 +306,47 @@ test('TRDD-G2RJZ9T5: a dependent that has two files is named and not updated, an
   assert.match(out, new RegExp(`${B}[^\n]*not updated`))
   for (const name of names) assert.match(fs.readFileSync(path.join(DD, 'tasks', name), 'utf8'), /^column: blocked$/m)
 })
+
+// TRDD-043ZEJRF (issue 76): a header field could not be removed, and `set <id> review-after --unset` stored the word.
+test('TRDD-043ZEJRF: set --unset removes a field and nothing else', () => {
+  card(A, { extra: ['review-after: 2027-01-01', 'labels:', '  - one', '  - two', 'priority: 1'] })
+  const was = read(A).split('\n')
+  ok('set', A, 'review-after', '--unset', '--no-bump')
+  assert.deepEqual(read(A).split('\n'), was.filter((l) => !l.startsWith('review-after')))
+  ok('set', A, 'labels', '--unset')
+  assert.deepEqual([seen(A).labels, seen(A).priority, seen(A)['review-after']], [undefined, 1, undefined])
+  assert.ok(!read(A).includes('updated: 2026-12-20T12:00:00+0100'), 'a removal changes what the card says')
+})
+
+test('TRDD-043ZEJRF: set --unset takes no field that every card has, no record, and no list of links', () => {
+  card(A, { extra: ['approved: true', 'mandate: true', 'mandated-by: user', 'approval-judge: user', `depends-on: [TRDD-${B}]`, `blocked-by: [TRDD-${B}]`, 'npt: []', 'eht: []', 'priority: 1'] })
+  for (const field of ['trdd-id', 'title', 'column', 'status', 'created', 'updated', 'current-owner', 'created-by', 'task-type', 'min-approval-requirement']) refused(/refus/, 'set', A, field, '--unset')
+  for (const field of ['approved', 'mandate', 'mandated-by', 'approval-judge', 'blocked-by']) refused(/refus/, 'set', A, field, '--unset')
+  for (const field of ['depends-on', 'npt', 'eht']) refused(new RegExp(`set <id> ${field} "\\[\\]"`), 'set', A, field, '--unset')
+  refused(/nothing to remove/, 'set', A, 'effort', '--unset')
+  refused(/unrecognised argument/, 'set', A, 'priority', '--unset', '2')
+  refused(/--unset/, 'set', A, 'priority', '--unset', '--approver', 'user', '--reason', 'r')
+  for (const [zone, column] of [['archived', 'complete'], ['tasks', 'published']]) {
+    card(A, { zone, column, extra: ['priority: 1'] })
+    refused(/refus/, 'set', A, 'priority', '--unset')
+  }
+  for (const column of ['superseded', 'complete']) {
+    card(A, { column, extra: [`superseded-by: TRDD-${B}`] })
+    refused(/refus/, 'set', A, 'superseded-by', '--unset')
+  }
+  card(A, { extra: [`superseded-by: TRDD-${B}`] })
+  ok('set', A, 'superseded-by', '--unset')
+})
+
+test('TRDD-043ZEJRF: set takes a value that looks like an option only behind the marker', () => {
+  card(A)
+  for (const value of ['--unsett', '--x=1', '--help-me']) refused(/put -- before it/, 'set', A, 'effort', value)
+  ok('set', A, 'effort', '--', '--unset')
+  assert.equal(seen(A).effort, '--unset')
+})
+
+test('TRDD-043ZEJRF: the refusal of superseded-by names the way out', () => {
+  card(A)
+  refused(/move <id> cancelled --reason/, 'set', A, 'superseded-by', 'owner/repo#12')
+  refused(/move <id> cancelled --reason/, 'move', A, 'superseded', '--approver', 'user', '--superseded-by', 'owner/repo#12')
+})

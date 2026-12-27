@@ -4446,6 +4446,7 @@ var init_trdd_doctor = __esm({
     graphRuleCode = (kind) => `GRAPH-${kind.replace(/([A-Z])/g, "-$1").toUpperCase()}`;
     LINT_RULE_LITERALS = [
       "UNPARSEABLE",
+      "FILENAME-MALFORMED",
       "ID-DUPLICATE",
       "LEGACY-REFUSED-FOLDER",
       "COLUMN-MISSING",

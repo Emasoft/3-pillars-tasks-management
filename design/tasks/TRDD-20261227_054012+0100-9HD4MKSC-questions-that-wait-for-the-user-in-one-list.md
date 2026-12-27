@@ -4,7 +4,7 @@ title: questions that wait for the USER, in one list
 column: backburner
 status: tasked
 created: 2026-12-27T05:40:12+0100
-updated: 2026-12-27T05:40:12+0100
+updated: 2026-12-27T07:03:48+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -44,6 +44,7 @@ The questions of the main agent that only the USER can answer, in one place, so 
 - [ ] whether the janitor project is told about changes of the shared rules, and TRDD-98ZBVC5D
 - [ ] the open points O-1 to O-13 and section 17 of the guarantor contract, once its next revision has passed its audit
 - [ ] whether the plugin is installed for the whole user instead of this project alone
+- [ ] whether a false mandated-by on an archived card may be lowered, against the ruling of 2026-09-24 that an archived TRDD never changes (GitHub issue 77, TRDD-3QXDD87D); refused until the USER says so
 
 ## Approval log
 
