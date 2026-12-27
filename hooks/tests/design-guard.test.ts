@@ -42,6 +42,12 @@ type GuardWorld = Disk & {
   reply: ((e: any) => any) | undefined
   /** How many times the mod asked $.session.id(). */
   idAsked: number
+  /** What $.fs.read answers, by path; any other path is not there. */
+  texts: Map<string, string>
+  /** The size $.fs.list gives a path; 0 when not set. */
+  sizes: Map<string, number>
+  /** The rows the mod appended to a conversation ($.session.append). */
+  appended: Array<{ type: string; text: string; agentId?: string }>
 }
 
 /**
@@ -84,7 +90,7 @@ function real(d: Disk, path: string): string | undefined {
 // Register every stub the plugin's calls need; the kit wants them before the first call on $.
 function guardWorld(on: any, store: Record<string, unknown> = {}): GuardWorld {
   mock.clock(on, { now: 10_000 })
-  const w: GuardWorld = { ...disk(), store: new Map(Object.entries(store)), ran: [], asked: [], logs: [], toasts: [], diskRefused: undefined, storeRefused: undefined, repoRefused: undefined, env: { HOME }, cwd: PROJ, root: PROJ, repo: undefined, spawned: 0, agents: [], reply: undefined, idAsked: 0 }
+  const w: GuardWorld = { ...disk(), store: new Map(Object.entries(store)), ran: [], asked: [], logs: [], toasts: [], diskRefused: undefined, storeRefused: undefined, repoRefused: undefined, env: { HOME }, cwd: PROJ, root: PROJ, repo: undefined, spawned: 0, agents: [], reply: undefined, idAsked: 0, texts: new Map(), sizes: new Map(), appended: [] }
   on('store.get', ($: any, e: any) => (w.storeRefused === undefined ? { value: w.store.get(e.key) } : { deny: w.storeRefused }))
   on('store.set', ($: any, e: any) => {
     w.store.set(e.key, e.value)
@@ -119,13 +125,14 @@ function guardWorld(on: any, store: Record<string, unknown> = {}): GuardWorld {
     const landed = real(w, e.path)
     if (landed === undefined) return { deny: `fs.list failed: ENOENT: no such file or directory, scandir '${e.path}'` }
     const here = [...w.dirs, ...w.files, ...w.links.keys()].filter((each) => each.slice(0, each.lastIndexOf('/')) === landed && each !== landed)
-    return { value: here.map((each) => ({ name: each.slice(landed.length + 1), kind: w.files.has(each) ? 'file' : w.links.has(each) ? 'other' : 'dir', size: 0, mtimeMs: 0, isLink: w.links.has(each) })) }
+    return { value: here.map((each) => ({ name: each.slice(landed.length + 1), kind: w.files.has(each) ? 'file' : w.links.has(each) ? 'other' : 'dir', size: w.sizes.get(each) ?? 0, mtimeMs: 0, isLink: w.links.has(each) })) }
   })
   on('fs.exists', ($: any, e: any) => {
     w.asked.push(e.path)
     return { value: real(w, e.path) !== undefined }
   })
-  on('fs.read', ($: any, e: any) => ({ deny: `ENOENT: no such file or directory, open '${e.path}'` }))
+  // A file the guard reads: a script a command sources or runs (TRDD-SIADVR8L point 6).
+  on('fs.read', ($: any, e: any) => (w.texts.has(e.path) ? { value: w.texts.get(e.path) } : { deny: `ENOENT: no such file or directory, open '${e.path}'` }))
   on('fs.write', () => ({ value: undefined }))
   on('ui.toast', ($: any, e: any) => {
     w.toasts.push(e.text)
@@ -144,6 +151,13 @@ function guardWorld(on: any, store: Record<string, unknown> = {}): GuardWorld {
   // Claude Code's own start of an agent and of a turn, and its list of agents. A started agent gets the next id.
   on('agent.spawn', ($: any, e: any) => ({ model: 'm', agentId: e.resume?.agentId ?? `ag${(w.spawned += 1)}` }))
   on('turn.start', ($: any, e: any) => ({ turnId: e.turnId }))
+  on('turn.complete', () => ({ text: 'done' }))
+  // What the mod tells the main agent (the change check): a row the model reads.
+  on('session.append', ($: any, e: any, next: any) => {
+    w.appended.push({ type: e.message.type, text: e.message.content.map((block: any) => block.text).join(''), agentId: e.agentId })
+    // The kit answers the row itself; a test's hook passes it on.
+    return next(e)
+  })
   on('agent.list', () => ({ value: w.agents }))
   engineAnswers(on)
   return w
@@ -814,7 +828,10 @@ describe('agents the main agent starts', () => {
   const turn = ($: any, text: string, origin: string): Promise<unknown> =>
     $.prompt.submit({ text, wait: false, origin: { kind: origin } } as any).then(() => $.turn.start({ text, turnId: `t-${text.length}` }))
 
-  test('a janitor agent is refused in any turn, a turn a heartbeat cron opened included', SLOW, async ($, on) => {
+  // TRDD-SIADVR8L point 4: the kit raises every spawn as the engine's, never as a mod's, so these two tests hold the
+  // wiring (a spawn of the Agent tool, refused at every write) and cannot fail for the reasons in their names. Why no
+  // type, provider, fork, teammate or turn makes a spawn exempt is held on exemptAs itself (design-guard-logic.test.ts).
+  test("an agent of a janitor type that the Agent tool starts is refused, in any turn; the reasons: exemptAs's tests", SLOW, async ($, on) => {
     const w = guardWorld(on)
     await start($)
     const ids: string[] = []
@@ -829,7 +846,7 @@ describe('agents the main agent starts', () => {
     expect(w.ran).toEqual([])
   })
 
-  test('so is any other agent, an agent file that claims a janitor type, a fork, a teammate and a workflow agent', SLOW, async ($, on) => {
+  test("so is any other agent the Agent tool starts, whatever it claims to be; the reasons: exemptAs's tests", SLOW, async ($, on) => {
     const w = guardWorld(on)
     await start($)
     await turn($, BEAT, 'scheduled-trigger')
@@ -1006,5 +1023,133 @@ describe('the tool hint', () => {
     await start($)
     expect((await byMain($, { tool: 'Read', file_path: '/work/bare/design/tasks/a.md' })).context).toBeUndefined()
     expect((await byMain($, bash('grep -rn password design/'))).context).toBeUndefined()
+  })
+})
+
+// ---- Next package of TRDD-SIADVR8L (2026-12-26) -------------------------------------------------------------------
+
+describe('a file the command sources or runs as a shell script (point 6)', () => {
+  // The shape of the batch that passed on 2026-12-27: the writes ran in shell functions of a file the command sourced.
+  const LIB = [
+    'S=/tmp/rv5',
+    'B=/x/bin',
+    'mkproj() { P=$(mktemp -d $S/$1.XXXX); D=$P/design; mkdir -p $D/tasks $D/proposals; git -C $P init -q; }',
+    'card() {',
+    '  F=$D/$1/TRDD-20260101_000000+0100-$2-card.md',
+    "  printf -- 'x' > $F",
+    '}',
+    'commit() { git -C $P add -A; git -C $P commit -qm x; }',
+    't() { "$B/trddgrep" --design-dir $D "$@" 2>&1; echo "[exit $?]"; }',
+  ].join('\n')
+
+  test('is read as part of the command: the batch that passed is refused, and so is a file the guard cannot read', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    w.texts.set('/tmp/rv5/lib.sh', LIB)
+    await start($)
+    const batch = bash('. /tmp/rv5/lib.sh\nmkproj a; card proposals AAAA1111 proposal; commit; t move AAAA1111 planned --approver user')
+    const refused = [
+      batch,
+      bash('source /tmp/rv5/lib.sh; t set AAAA1111 column dev'),
+      bash('bash /tmp/rv5/lib.sh'),
+      // Written by the command itself, so not there to read when the call is checked: its here-document is read instead.
+      bash("cat > /tmp/l.sh <<'EOF'\nmkdir -p \"$D/design/tasks\"\nEOF\n. /tmp/l.sh"),
+      // A file that cannot be read makes the command's writes unsure, and this one names a design folder.
+      bash('source /tmp/none.sh; ls design'),
+    ]
+    expect(await wrong($, w, refused, 'refused')).toEqual([])
+    // The main agent is never checked.
+    expect((await byMain($, batch)).result).toBe('ran')
+  })
+
+  test('a sourced file that writes only elsewhere, or only reads, passes', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    w.texts.set('/tmp/out.sh', 'out() { mkdir -p /tmp/out/x; }\nlook() { cat design/tasks/TRDD-1.md; }')
+    await start($)
+    expect(await wrong($, w, [bash('. /tmp/out.sh; out; look'), bash('bash /tmp/out.sh'), bash('cat /tmp/rv5/lib.sh')], 'passed')).toEqual([])
+  })
+})
+
+describe('the plugin itself (point 2)', () => {
+  const DATA = `${HOME}/.claude/plugins/data/${PLUGIN}-inline`
+
+  test('a subagent may not switch, uninstall or update it, nor write in its installed copy, its data folder or the list of installed plugins', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    const refused: Call[] = [
+      bash(`claude plugin disable ${PLUGIN}`),
+      // The kit loads the plugin from a folder: a copy of another marketplace (`${PLUGIN}@emasoft-plugins`) is not this one.
+      bash(`claude plugin uninstall ${PLUGIN} --scope user`),
+      bash(`claude plugin update ${PLUGIN}`),
+      bash('claude plugin disable --all'),
+      bash('claude plugin enable "$P"'),
+      { tool: 'Write', file_path: `${DATA}/bin/trddgrep`, content: 'x' },
+      { tool: 'Write', file_path: `${HOME}/.claude/plugins/installed_plugins.json`, content: '{}' },
+      { tool: 'Edit', file_path: `${HOME}/.claude/plugins/cache/emasoft-plugins/${PLUGIN}/0.5.0/hooks/index.ts`, old_string: 'a', new_string: 'b' },
+      bash(`echo x > ${DATA}/x`),
+      // A move of a folder that holds them takes them along.
+      bash('mv ~/.claude/plugins /tmp/old-plugins'),
+    ]
+    expect(await wrong($, w, refused, 'refused')).toEqual([])
+    for (const call of refused) expect((await byMain($, call)).result).toBe('ran')
+  })
+
+  test('reads pass, another plugin is not this one, and a copy given with --plugin-dir has no marketplace to update', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    const passed: Call[] = [
+      bash('claude plugin list'),
+      bash(`claude plugin details ${PLUGIN}`),
+      bash('claude plugin disable llm-externalizer'),
+      bash(`cat ${HOME}/.claude/plugins/installed_plugins.json`),
+      { tool: 'Read', file_path: `${DATA}/bin/trddgrep` },
+      // The kit loads the plugin from a folder, as --plugin-dir does: no marketplace update reaches it.
+      bash('claude plugin marketplace update'),
+      // The copy of a marketplace is another copy than one given with --plugin-dir: uninstalling it leaves this one loaded
+      // (pluginTouched; an installed copy refuses this form, design-guard-logic.test.ts).
+      bash(`claude plugin uninstall ${PLUGIN}@emasoft-plugins`),
+    ]
+    expect(await wrong($, w, passed, 'passed')).toEqual([])
+  })
+})
+
+describe('the change check (point 1)', () => {
+  const CHANGE = 'design-guard.change-check'
+  const startRun = ($: any, agentId: string) => $.turn.start({ text: 'go', turnId: `r-${agentId}`, agentId } as any)
+  const endRun = ($: any, agentId: string) => $.turn.complete({ answer: 'done', durationMs: 1, isAborted: false, turnId: `r-${agentId}`, reason: 'answer', agentId } as any)
+
+  test("a subagent run that ends tells the main agent which design files changed while it ran; one that changed none, nothing", SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    await startRun($, 'a1')
+    w.files.add(`${PROJ}/design/tasks/TRDD-2.md`)
+    w.sizes.set(`${PROJ}/design/tasks/TRDD-1.md`, 5)
+    await endRun($, 'a1')
+    expect(w.appended).toEqual([
+      {
+        type: 'user',
+        text: '[3-pillars design-guard, a mod: not a message of the user] while subagent a1 ran, 2 files changed in a design folder: design/tasks/TRDD-1.md (changed), design/tasks/TRDD-2.md (new). Not necessarily by it: the main agent works at the same time.',
+        agentId: undefined,
+      },
+    ])
+    w.appended = []
+    await startRun($, 'a2')
+    await endRun($, 'a2')
+    expect(w.appended).toEqual([])
+  })
+
+  test('switched off it lists nothing and says nothing; a turn of the main agent is not watched', SLOW, async ($, on) => {
+    const w = guardWorld(on, { [keyFor(CHANGE)]: await signed(CHANGE, false, 5_000) })
+    await start($)
+    w.asked.length = 0
+    await startRun($, 'a1')
+    w.files.add(`${PROJ}/design/tasks/TRDD-2.md`)
+    await endRun($, 'a1')
+    expect(w.asked).toEqual([])
+    expect(w.appended).toEqual([])
+    w.store.delete(keyFor(CHANGE))
+    await $.turn.start({ text: 'go', turnId: 'main-1' } as any)
+    w.files.add(`${PROJ}/design/tasks/TRDD-3.md`)
+    await $.turn.complete({ answer: 'done', durationMs: 1, isAborted: false, turnId: 'main-1', reason: 'answer' } as any)
+    expect(w.appended).toEqual([])
   })
 })

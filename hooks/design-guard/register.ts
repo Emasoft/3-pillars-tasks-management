@@ -8,7 +8,7 @@
 // to the result of a call that reads design/ by hand.
 import type { EngineInterface, On } from 'claude-code'
 
-import { debugLogSwitch } from '../debug-log/logic'
+import { dataFolderId, debugLogSwitch } from '../debug-log/logic'
 import { logEvent } from '../debug-log/register'
 import { configFolder, homeFolder } from '../mod-manager/files'
 import { defineSwitches, isOn } from '../switches/register'
@@ -17,20 +17,25 @@ import {
   type Facts,
   GUARD_SWITCH,
   MOD,
+  OPEN,
   type Place,
   type Reading,
   SWITCH_DEF,
   absolute,
+  both,
   doesNothing,
   exemptAs,
+  failedHandler,
   folded,
   holdsZone,
   knownFolder,
-  maybeWrites,
+  marketplaceOf,
   messagedIds,
   placeOf,
+  pluginTouched,
   projectDesignsOf,
   readCall,
+  readCommand,
   refusalText,
   refusedLine,
   unglobbed,
@@ -38,6 +43,7 @@ import {
   within,
 } from './logic'
 import { HINT_DEF, HINT_SWITCH, ZONES_HINTED, type Zone, binOf, hintText, spotted, zoneOf } from './hint'
+import { CHANGE_DEF, CHANGE_SWITCH, type Entry, type Snapshot, changeLine, changedFiles, zoneFolders } from './watch'
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 /** A path that is not there, as $.fs says it: any other refusal is not "missing" and fails the check. */
@@ -139,17 +145,77 @@ async function holdsCorpus($: EngineInterface, facts: Facts, spelled: string, re
   return false
 }
 
+/**
+ * At most this many shell files are read for one call, this long each and this long together; past any of them the call
+ * is unsure. WHY these sizes: the reader took 0.38 s on a 64 KiB file under a load of 225 (2026-12-27), and the hook's
+ * own time is bounded; a script of a task is a few KiB.
+ */
+const MAX_SOURCES = 8
+const MAX_SOURCE_CHARS = 16 * 1024
+const MAX_SOURCES_CHARS = 32 * 1024
+
+/**
+ * TRDD-SIADVR8L point 6: the call's reading with the text of each shell file it sources or runs joined to it, and theirs
+ * in turn. A batch of a reviewer wrote in design from functions of a sourced file, and only the file's name was read. A
+ * file that cannot be read (not there yet, refused, too long, one too many) makes the call unsure, so a design path it
+ * names refuses it.
+ */
+async function withSources($: EngineInterface, read: Reading, facts: Facts): Promise<Reading> {
+  let joinedRead = read
+  const todo = [...read.sources]
+  const seen = new Set<string>()
+  let spent = 0
+  while (todo.length > 0) {
+    const path = folded(absolute(todo.shift()!, facts))
+    if (seen.has(path)) continue
+    seen.add(path)
+    const text = seen.size > MAX_SOURCES || path.includes(OPEN) ? undefined : await $.fs.read(path).catch(() => undefined)
+    if (typeof text !== 'string' || text.length > MAX_SOURCE_CHARS || (spent += text.length) > MAX_SOURCES_CHARS) {
+      joinedRead = { ...joinedRead, unsure: true }
+      continue
+    }
+    const inner = readCommand(text)
+    joinedRead = both(joinedRead, inner)
+    todo.push(...inner.sources)
+  }
+  return joinedRead
+}
+
+/**
+ * TRDD-SIADVR8L point 2: where this plugin's files are here (GUARD_FILES of logic.ts), so that a write that takes a folder
+ * holding one along (a recursive delete or a move of a parent) is refused too: the data folder, the list of installed
+ * plugins, the store folder that keeps the switches, and the installed copies when this copy is one.
+ */
+async function guardRoots($: EngineInterface): Promise<string[]> {
+  const config = folded((await configFolder($)).replace(/\\/g, '/'))
+  const roots = [`${config}/plugins/data/${dataFolderId($.plugin.name, $.plugin.root)}`, `${config}/plugins/installed_plugins.json`, `${config}/plugins/store`]
+  if (marketplaceOf($.plugin.root, $.plugin.name) !== undefined) roots.push(folded(`${$.plugin.root.replace(/\\/g, '/')}/..`))
+  return roots
+}
+
 /** What the call would do that this agent may not, or undefined. An exempt agent may write in design, and no more. */
-async function breachOf($: EngineInterface, read: Reading, mayWrite: boolean): Promise<Breach | undefined> {
+async function breachOf($: EngineInterface, given: Reading, mayWrite: boolean): Promise<Breach | undefined> {
+  let known: Facts | undefined
+  const factsNow = async (): Promise<Facts> => (known ??= await factsOf($))
+  const read = given.sources.length > 0 ? await withSources($, given, await factsNow()) : given
+  const change = pluginTouched(read.claudePlugin, $.plugin.name, marketplaceOf($.plugin.root, $.plugin.name))
+  if (change !== undefined) return { why: 'plugin', change }
   if (read.cli !== undefined && !mayWrite) return { why: 'cli', verb: read.cli }
   if (read.starts !== undefined && (read.starts.switch === undefined || (await switchIsOn($, read.starts.switch)))) return { why: 'automation', command: read.starts.command }
-  const facts = await factsOf($)
+  const facts = await factsNow()
   let unsure = read.unsure
+  let roots: string[] | undefined
   for (const write of read.writes) {
     const what = await whatIs($, facts, write.path)
     if (what === 'corpus') {
       if (!mayWrite) return { why: read.by }
     } else if (what !== undefined) return { why: what }
+    if (write.tree) {
+      // A folder that cannot be read stays as before: unsure, refused when the call names a design path.
+      const top = knownFolder(unglobbed(absolute(write.path, facts)).path)
+      roots ??= await guardRoots($)
+      if (top !== undefined && roots.some((root) => within(root, folded(top)))) return { why: 'guard' }
+    }
     const below = !mayWrite && (write.tree || knownFolder(write.path) !== write.path)
     if (below && (await holdsCorpus($, facts, write.path, write.repo))) {
       if (write.tree) return { why: read.by }
@@ -233,19 +299,111 @@ async function hintFor($: EngineInterface, tool: string, call: Record<string, un
   return hintText(zones, bin)
 }
 
+// ---- The change check (TRDD-SIADVR8L point 1, ./watch.ts) ------------------------------------------------------------
+
+// What each watched subagent run saw at its start, by agent id; dropped at its end, or when its agent turns out exempt.
+const watched = new Map<string, { corpora: string[]; folders: string[]; seen: Snapshot }>()
+// The first look of each watched run, by agent id, which the end of the run waits for (watchStart never rejects).
+const firstLooks = new Map<string, Promise<void>>()
+/** How long the start of a subagent run waits for its first look before the look goes on beside it. */
+const FIRST_LOOK_WAIT_MS = 100
+
+/** The corpora the check looks at: the project's own design/ (session root and repository), its LOCAL root, the USER root. */
+async function corporaOf($: EngineInterface): Promise<string[]> {
+  // At the same time: none of these waits on another (coordinator, 2026-12-27).
+  const [cwd, root, home, repo, override] = await Promise.all([
+    $.session.cwd(),
+    $.session.root(),
+    homeFolder($).catch(() => undefined),
+    (async () => (await $.session.repo())?.root)(),
+    $.env.get('PILLARS_USER_DESIGN_DIR'),
+  ])
+  return [...new Set([...projectDesignsOf([root, repo]), folded(`${root}/.claude/local/design`), ...userRootsOf(override, home, cwd)])]
+}
+
+/**
+ * One listing of each folder: each corpus, the zone folders it holds, and `also` (the zone folders of the start, so one
+ * gone since shows as gone). The corpora are listed at the same time, then all their zone folders at the same time
+ * (coordinator, 2026-12-27). A folder that is not there is undefined; any other refusal throws, so nothing is said.
+ */
+async function lookAt($: EngineInterface, corpora: readonly string[], also: readonly string[] = []): Promise<{ folders: string[]; seen: Snapshot }> {
+  const list = async (folder: string): Promise<readonly [string, Entry[] | undefined]> => [
+    folder,
+    await $.fs.list(folder).then(
+      (rows) => rows.map((row): Entry => ({ name: row.name, kind: row.kind, size: row.size, mtimeMs: row.mtimeMs })),
+      (error: unknown) => {
+        if (isMissing(error)) return undefined
+        throw error
+      },
+    ),
+  ]
+  const tops = await Promise.all(corpora.map(list))
+  const inner = [...new Set([...tops.flatMap(([corpus, entries]) => zoneFolders(corpus, entries).slice(1)), ...also])].filter((folder) => !corpora.includes(folder))
+  const seen = new Map<string, ReadonlyMap<string, Entry> | undefined>()
+  for (const [folder, entries] of [...tops, ...(await Promise.all(inner.map(list)))]) seen.set(folder, entries === undefined ? undefined : new Map(entries.map((entry) => [entry.name, entry])))
+  return { folders: [...seen.keys()], seen }
+}
+
+/** The first look of a run that is not exempt. A failure is logged and leaves the run unwatched: the check is a report, not a guard. */
+async function watchStart($: EngineInterface, agentId: string): Promise<void> {
+  try {
+    if (!(await isOn($, CHANGE_SWITCH))) return
+    const corpora = await corporaOf($)
+    const seen = await lookAt($, corpora)
+    // The look may end after the run started (turn.start waits for it a short while only), and after its agent turned out
+    // to be one a mod started, which is not watched.
+    if (!exempt.has(agentId)) watched.set(agentId, { corpora, ...seen })
+  } catch (error) {
+    logEvent($, MOD, `${MOD}: the change check could not look at the design folders as subagent ${agentId} started: ${messageOf(error)}`, { to: 'debug' })
+  }
+}
+
+/** The second look, at the end of the run, and one line for the main agent when something changed; nothing otherwise. */
+async function watchEnd($: EngineInterface, agentId: string): Promise<void> {
+  const start = watched.get(agentId)
+  watched.delete(agentId)
+  if (start === undefined) return
+  try {
+    if (!(await isOn($, CHANGE_SWITCH))) return
+    const changes = changedFiles(start.seen, (await lookAt($, start.corpora, start.folders)).seen)
+    if (changes.length === 0) return
+    const line = changeLine(agentId, changes, folded(await $.session.root()), await homeFolder($).catch(() => undefined))
+    // A row of the main conversation, which the model reads at its next request (types, SessionAppendArgs).
+    await $.session.append({ message: { type: 'user', content: [{ type: 'text', text: line }] } })
+    logEvent($, MOD, `${MOD}: told the main agent that ${changes.length} file(s) in a design folder changed while subagent ${agentId} ran`, { to: 'debug' })
+  } catch (error) {
+    logEvent($, MOD, `${MOD}: the change check of subagent ${agentId} failed, and nothing was said: ${messageOf(error)}`, { to: 'debug' })
+  }
+}
+
 export function registerDesignGuard(on: On): void {
-  defineSwitches([SWITCH_DEF, HINT_DEF, debugLogSwitch(MOD)])
+  defineSwitches([SWITCH_DEF, HINT_DEF, CHANGE_DEF, debugLogSwitch(MOD)])
 
   // Which subagent runs are under way. A run is one turn of the agent's loop; the main loop's turns do not count.
   on('turn.start', { agentId: /^/ }, async ($, e, next) => {
-    if (e.agentId !== undefined && !exempt.has(e.agentId)) running.add(e.agentId)
+    if (e.agentId !== undefined && !exempt.has(e.agentId)) {
+      running.add(e.agentId)
+      // Before next, for at most FIRST_LOOK_WAIT_MS: the first look should come before the run writes anything, and on a
+      // loaded machine it took 391 ms (2026-12-27); past the wait it ends beside the start of the run (./watch.ts says
+      // what that can miss), and the end of the run waits for it.
+      const first = watchStart($, e.agentId)
+      firstLooks.set(e.agentId, first)
+      // A wait the end of the event cuts short rejects; it only ends the wait (the look reports its own failures).
+      await Promise.race([first, $.clock.sleep(FIRST_LOOK_WAIT_MS, { signal: next.signal })]).catch(() => undefined)
+    }
     return next(e)
   }).catch(async ($, e, next) => {
     if (e.agentId !== undefined && !exempt.has(e.agentId)) running.add(e.agentId)
     return next(e)
   })
   on('turn.complete', { agentId: /^/ }, async ($, e, next) => {
-    if (e.agentId !== undefined) running.delete(e.agentId)
+    if (e.agentId !== undefined) {
+      running.delete(e.agentId)
+      const first = firstLooks.get(e.agentId)
+      firstLooks.delete(e.agentId)
+      await first
+      await watchEnd($, e.agentId)
+    }
     return next(e)
   }).catch(async ($, e, next) => next(e))
 
@@ -258,8 +416,9 @@ export function registerDesignGuard(on: On): void {
     if (e.resume !== undefined && e.parentAgentId !== undefined) exempt.delete(e.resume.agentId)
     if (mayWrite && started.deny === undefined && started.agentId !== undefined) {
       exempt.add(started.agentId)
-      // Its run may have started before next settled: an exempt run sets off nothing a subagent would.
+      // Its run may have started before next settled: an exempt run sets off nothing a subagent would, and is not watched.
       running.delete(started.agentId)
+      watched.delete(started.agentId)
       logEvent($, MOD, `${MOD}: agent ${started.agentId} may write in a design folder: the mod ${next.origin.plugin} started it`, { to: 'debug' })
     }
     return started
@@ -293,9 +452,10 @@ export function registerDesignGuard(on: On): void {
     }
   }).catch(async ($, e, next) => {
     // The reader itself threw, or ran out of time. Fails closed for a subagent's write and for nothing else. next.called:
-    // the call was passed on, so what came back stands (next is replay-safe here).
-    if (next.called || e.agentId === undefined || !maybeWrites(e.tool, e as unknown as Record<string, unknown>)) return next(e)
-    const breach: Breach = { why: 'failed', error: next.error.kind }
+    // the call was passed on, so what came back stands (next is replay-safe here). The decision is failedHandler of
+    // logic.ts, so that a test can call it (TRDD-SIADVR8L point 3): the kit cannot make this handler throw.
+    const breach = failedHandler(e.tool, e.agentId, e as unknown as Record<string, unknown>, next.called, next.error.kind)
+    if (breach === undefined || e.agentId === undefined) return next(e)
     logEvent($, MOD, `${refusedLine(e.tool, e.agentId, breach)}: ${next.error.message}`)
     return { deny: refusalText(breach) }
   })

@@ -9,24 +9,29 @@ import {
   absolute,
   doesNothing,
   exemptAs,
+  failedHandler,
   folded,
   holdsZone,
   knownFolder,
+  marketplaceOf,
   maybeWrites,
   messagedIds,
   pillarWrite,
   placeOf,
+  pluginTouched,
   projectDesignsOf,
   readCall,
   readCommand,
   refusalText,
   refusedLine,
   startedAutomation,
+  type Spawn,
   unglobbed,
   userRootsOf,
   within,
 } from '../design-guard/logic'
 import { binOf, hintText, spotted, zoneOf } from '../design-guard/hint'
+import { type Entry, changeLine, changedFiles, zoneFolders } from '../design-guard/watch'
 import { SLOW } from './slow'
 
 const FACTS = { cwd: '/work/proj/src', root: '/work/proj', home: '/home/tester' }
@@ -163,6 +168,10 @@ describe('pillarWrite', () => {
   test('a verb that cannot be read is refused', () => {
     expect(pillarWrite('trddgrep', [OPEN, 'A'])).toBe('trddgrep (its verb cannot be read)')
     expect(pillarWrite('trddgrep', [], true)).toBe('trddgrep (its verb cannot be read)')
+    // Alone too (TRDD-SIADVR8L point 6): "$@" in a shell function is one word that stands for many, and fix and init
+    // need nothing after them.
+    expect(pillarWrite('trddgrep', [OPEN])).toBe('trddgrep (its verb cannot be read)')
+    expect(pillarWrite('prrdgrep', ['--design-dir', '/tmp/d', OPEN])).toBe('prrdgrep (its verb cannot be read)')
   })
 })
 
@@ -504,7 +513,7 @@ test('maybeWrites, asked when a check failed: a write is refused, a read is not'
 
 describe('what is said', () => {
   test('every refusal says who may write, where to save, and that reading is allowed', () => {
-    for (const breach of [{ why: 'file' }, { why: 'unsure' }, { why: 'unplaced' }, { why: 'session' }, { why: 'guard' }, { why: 'cli', verb: 'trddgrep set' }, { why: 'automation', command: 'compact' }, { why: 'failed', error: 'timeout' }] as const) {
+    for (const breach of [{ why: 'file' }, { why: 'unsure' }, { why: 'unplaced' }, { why: 'session' }, { why: 'guard' }, { why: 'plugin', change: 'claude plugin disable' }, { why: 'cli', verb: 'trddgrep set' }, { why: 'automation', command: 'compact' }, { why: 'failed', error: 'timeout' }] as const) {
       const text = refusalText(breach)
       for (const part of ['only the main agent writes in a design folder', 'design_dev/', 'report its path to the main agent', 'Reading design files is allowed.']) expect(text).toContain(part)
     }
@@ -539,16 +548,47 @@ describe('exemptAs', () => {
   test("never one started in a subagent's loop, a workflow's, or a wake", () => {
     for (const more of [{ parentAgentId: 'a1' }, { workflow: { runId: 'wf_1', agentIndex: 1 } }, { resume: { agentId: 'j1' } }]) expect(exemptAs(more, { tier: 'user' }, false)).toBe(false)
   })
+
+  // TRDD-SIADVR8L point 4: the kit raises every spawn as the engine's (design-guard.test.ts, 'agents the main agent
+  // starts'), so the kit tests of a janitor agent and of a disguised one cannot fail for the reasons they name. What they
+  // mean is held here: only who fired the spawn counts; the agent's type, its provider, a fork, a teammate and the turn
+  // it starts in (a heartbeat's included: exemptAs is given none) never make it exempt, nor keep a mod's spawn from it.
+  test("the Agent tool's spawn is never exempt, whatever the agent claims to be; a mod's is, whatever it claims", () => {
+    const janitor = { plugin: 'ai-maestro-janitor@ai-maestro-plugins', tier: 'user' }
+    const claims: Array<Spawn & Record<string, unknown>> = [
+      { subagentType: 'ai-maestro-janitor:janitor-repair-agent', provider: janitor },
+      { subagentType: 'ai-maestro-janitor:janitor-repair-agent', provider: { plugin: 'project', tier: 'user' } },
+      { subagentType: 'janitor-repair-agent', provider: { plugin: 'user', tier: 'user' } },
+      { subagentType: 'fork', fork: true },
+      { subagentType: 'general-purpose', isTeammate: true, name: 'janitor' },
+      { subagentType: 'general-purpose', prompt: '[janitor-heartbeat]' },
+    ]
+    for (const spawn of claims) {
+      expect([spawn, exemptAs(spawn, { tier: 'core' }, false)]).toEqual([spawn, false])
+      expect([spawn, exemptAs(spawn, { tier: 'builtin' }, false)]).toEqual([spawn, false])
+      expect([spawn, exemptAs(spawn, { tier: 'user' }, false)]).toEqual([spawn, true])
+    }
+  })
 })
 
-test('placeOf: the file that would switch the guard off; what would unload it waits for the owner (TODO, item 6)', () => {
-  expect(placeOf('/home/tester/.claude/plugins/store/3-pillars-tasks-management_inline-0a1b.json', [])).toBe('guard')
-  expect(placeOf('/home/tester/.claude/plugins/store/3-pillars-tasks-management_emasoft-plugins-9f8e.json', [])).toBe('guard')
-  // Not guarded until the owner rules: this turns red when the TODO of logic.ts is done, as it should.
+// TRDD-SIADVR8L, next package point 2: the plugin's installed copies, its data folder and the list of installed plugins
+// are guarded like its switches; the settings files that load it still wait for the owner (TODO, item 6 of logic.ts).
+test('placeOf: the switches, the installed copies, the data folder and the list of installed plugins; not yet the settings', () => {
   for (const path of [
+    '/home/tester/.claude/plugins/store/3-pillars-tasks-management_inline-0a1b.json',
+    '/home/tester/.claude/plugins/store/3-pillars-tasks-management_emasoft-plugins-9f8e.json',
     '/home/tester/.claude/plugins/cache/emasoft-plugins/3-pillars-tasks-management/0.2.4/hooks/index.ts',
+    '/home/tester/.claude/plugins/cache/emasoft-plugins/3-pillars-tasks-management',
     '/home/tester/.claude/plugins/data/3-pillars-tasks-management-emasoft-plugins/bin/trddgrep',
+    '/home/tester/.claude/plugins/data/3-pillars-tasks-management-inline',
     '/home/tester/.claude/plugins/installed_plugins.json',
+    '/cfg/plugins/installed_plugins.json',
+  ])
+    expect([path, placeOf(path, [])]).toEqual([path, 'guard'])
+  // Another plugin's copies and data are not this plugin's, and the settings files wait for the owner.
+  for (const path of [
+    '/home/tester/.claude/plugins/cache/emasoft-plugins/llm-externalizer/1.0.0/a.ts',
+    '/home/tester/.claude/plugins/data/3-pillars-tasks-management2-x/a',
     '/home/tester/.claude/settings.json',
     '/work/proj/.claude/settings.local.json',
   ])
@@ -643,5 +683,127 @@ describe('tool hint', () => {
     expect(binOf('/home/tester/.claude', '3-pillars-tasks-management', installed)).toBe(BIN)
     expect(binOf('/home/tester/.claude', '3-pillars-tasks-management', '/work/checkout')).toBe('/home/tester/.claude/plugins/data/3-pillars-tasks-management-inline/bin')
     expect(binOf('/home/my user/.claude', '3-pillars-tasks-management', '/work/checkout')).toBe("'/home/my user/.claude/plugins/data/3-pillars-tasks-management-inline/bin'")
+  })
+})
+
+// ---- Next package of TRDD-SIADVR8L (2026-12-26) -------------------------------------------------------------------
+
+describe('a file the command sources or runs as a shell script (point 6)', () => {
+  // A batch of a reviewer passed on 2026-12-27: every write of it ran in shell functions of a file it sourced, and the
+  // reader saw only the file's name. The hook now reads such a file as part of the command (design-guard.test.ts).
+  test('is named for the hook to read, so the command no longer does nothing', () => {
+    expect(readCommand('. /tmp/rv5/lib.sh').sources).toEqual(['/tmp/rv5/lib.sh'])
+    expect(readCommand('source lib.sh; mkproj a').sources).toEqual(['./lib.sh'])
+    expect(readCommand('bash -e /tmp/x.sh').sources).toEqual(['/tmp/x.sh'])
+    expect(readCommand('sh x.sh a b').sources).toEqual(['./x.sh'])
+    expect(readCommand('./run.sh --fast').sources).toEqual(['./run.sh'])
+    expect(doesNothing(readCommand('. /tmp/rv5/lib.sh\nmkproj a; t move AAAA1111 planned'))).toBe(false)
+    for (const command of ['cat lib.sh', 'grep -n x run.sh', 'bash -c "echo x"', 'ls']) expect([command, readCommand(command).sources]).toEqual([command, []])
+  })
+
+  test('a here-document is read for the paths it names, in case the command sources what it wrote', () => {
+    expect([...readCommand("cat > /tmp/l.sh <<'EOF'\nmkdir -p design/tasks\nEOF").names]).toContain('./design/tasks')
+  })
+
+  test('when the check itself fails, a command that sources a file counts as one that may write', () => {
+    expect(maybeWrites('Bash', { command: '. /tmp/lib.sh; t move A planned' })).toBe(true)
+    expect(maybeWrites('Bash', { command: 'source lib.sh' })).toBe(true)
+  })
+})
+
+describe('claude plugin commands that would switch, remove or update this plugin (point 2)', () => {
+  const changes = (command: string) => readCommand(command).claudePlugin
+  test('are read with their target', () => {
+    expect(changes('claude plugin disable 3-pillars-tasks-management')).toEqual([{ change: 'claude plugin disable', plugin: '3-pillars-tasks-management' }])
+    expect(changes('claude plugins uninstall 3-pillars-tasks-management@emasoft-plugins --scope user')).toEqual([{ change: 'claude plugins uninstall', plugin: '3-pillars-tasks-management@emasoft-plugins' }])
+    expect(changes('claude plugin disable --all')).toEqual([{ change: 'claude plugin disable', plugin: '' }])
+    expect(changes('claude plugin marketplace update')).toEqual([{ change: 'claude plugin marketplace update', marketplace: '' }])
+    expect(changes('claude plugin marketplace remove emasoft-plugins')).toEqual([{ change: 'claude plugin marketplace remove', marketplace: 'emasoft-plugins' }])
+    for (const command of ['claude plugin list', 'claude plugin details 3-pillars-tasks-management', 'claude plugin validate .', 'claude plugin marketplace list', 'claude --version'])
+      expect([command, changes(command)]).toEqual([command, []])
+    expect(doesNothing(readCommand('claude plugin update 3-pillars-tasks-management'))).toBe(false)
+  })
+
+  test('reach this plugin by its name, by its marketplace, as all of them, or by a target that cannot be read', () => {
+    const touched = (change: { change: string; plugin?: string; marketplace?: string }) => pluginTouched([change], '3-pillars-tasks-management', 'emasoft-plugins')
+    for (const change of [
+      { change: 'claude plugin disable', plugin: '3-pillars-tasks-management' },
+      { change: 'claude plugin update', plugin: '3-pillars-tasks-management@emasoft-plugins' },
+      { change: 'claude plugin disable', plugin: '' },
+      { change: 'claude plugin enable', plugin: OPEN },
+      { change: 'claude plugin marketplace update', marketplace: '' },
+      { change: 'claude plugin marketplace remove', marketplace: 'emasoft-plugins' },
+      { change: 'claude plugin marketplace remove', marketplace: `x${OPEN}` },
+    ])
+      expect([change, touched(change)]).toEqual([change, change.change])
+    for (const change of [
+      { change: 'claude plugin disable', plugin: 'llm-externalizer' },
+      { change: 'claude plugin disable', plugin: '3-pillars-tasks-management@other' },
+      { change: 'claude plugin marketplace remove', marketplace: 'other' },
+    ])
+      expect([change, touched(change)]).toEqual([change, undefined])
+    // Loaded with --plugin-dir it has no marketplace: no marketplace command reaches it.
+    expect(pluginTouched([{ change: 'claude plugin marketplace update', marketplace: '' }], '3-pillars-tasks-management', undefined)).toBeUndefined()
+  })
+
+  test('marketplaceOf: the marketplace of an installed copy; none for a folder given with --plugin-dir', () => {
+    expect(marketplaceOf('/home/tester/.claude/plugins/cache/emasoft-plugins/3-pillars-tasks-management/0.5.0', '3-pillars-tasks-management')).toBe('emasoft-plugins')
+    expect(marketplaceOf('/work/checkout', '3-pillars-tasks-management')).toBeUndefined()
+  })
+})
+
+describe('when the handler of the guard itself fails (point 3)', () => {
+  test("a subagent's call that may write and was not passed on is refused; anything else goes on", () => {
+    expect(failedHandler('Write', 'a1', { file_path: '/x/a.md' }, false, 'timeout')).toEqual({ why: 'failed', error: 'timeout' })
+    expect(failedHandler('Bash', 'a1', { command: 'echo x > a' }, false, 'throw')).toEqual({ why: 'failed', error: 'throw' })
+    expect(failedHandler('Write', undefined, { file_path: '/x/a.md' }, false, 'throw')).toBeUndefined()
+    expect(failedHandler('Write', 'a1', { file_path: '/x/a.md' }, true, 'throw')).toBeUndefined()
+    expect(failedHandler('Bash', 'a1', { command: 'ls' }, false, 'throw')).toBeUndefined()
+    expect(failedHandler('Read', 'a1', { file_path: '/x/a.md' }, false, 'throw')).toBeUndefined()
+  })
+})
+
+describe('the change check (point 1)', () => {
+  const entry = (name: string, size = 1, mtimeMs = 1, kind = 'file'): Entry => ({ name, kind, size, mtimeMs })
+  const snap = (rows: Record<string, Entry[] | undefined>) => new Map(Object.entries(rows).map(([folder, entries]) => [folder, entries === undefined ? undefined : new Map(entries.map((one) => [one.name, one]))]))
+
+  test('zoneFolders: the corpus and each zone folder in it, one level', () => {
+    const entries = [entry('tasks', 0, 0, 'dir'), entry('specs', 0, 0, 'dir'), entry('README.md'), entry('brand', 0, 0, 'dir'), entry('archived', 0, 0, 'other')]
+    expect(zoneFolders('/p/design', entries)).toEqual(['/p/design', '/p/design/tasks', '/p/design/specs', '/p/design/archived'])
+    expect(zoneFolders('/p/design', undefined)).toEqual(['/p/design'])
+  })
+
+  test('changedFiles: new, gone and changed files by size or time; not a folder that only got new files; not the index', () => {
+    const before = snap({ '/p/design': [entry('tasks', 0, 5, 'dir'), entry('project_scope_index_3ps.db', 10, 1)], '/p/design/tasks': [entry('a.md'), entry('b.md'), entry('c.md')], '/p/design/specs': undefined })
+    const after = snap({
+      '/p/design': [entry('tasks', 0, 9, 'dir'), entry('specs', 0, 9, 'dir'), entry('project_scope_index_3ps.db', 20, 2), entry('project_scope_index_3ps.db-wal', 5, 2)],
+      '/p/design/tasks': [entry('a.md'), entry('b.md', 2, 1), entry('d.md', 1, 7)],
+      '/p/design/specs': [entry('s.md')],
+    })
+    expect(changedFiles(before, after)).toEqual([
+      { path: '/p/design/specs', how: 'new' },
+      { path: '/p/design/specs/s.md', how: 'new' },
+      { path: '/p/design/tasks/b.md', how: 'changed' },
+      { path: '/p/design/tasks/c.md', how: 'gone' },
+      { path: '/p/design/tasks/d.md', how: 'new' },
+    ])
+    expect(changedFiles(before, before)).toEqual([])
+  })
+
+  test('changeLine: one line that says no person wrote it, paths from the project root or ~, at most 8 named, no claim of who', () => {
+    const two = [
+      { path: '/p/design/tasks/b.md', how: 'changed' as const },
+      { path: '/home/t/.claude/3-pillars/design/tasks/x.md', how: 'new' as const },
+    ]
+    expect(changeLine('a1', two, '/p', '/home/t')).toBe(
+      '[3-pillars design-guard, a mod: not a message of the user] while subagent a1 ran, 2 files changed in a design folder: design/tasks/b.md (changed), ~/.claude/3-pillars/design/tasks/x.md (new). Not necessarily by it: the main agent works at the same time.',
+    )
+    expect(changeLine('a1', [two[0]!], '/p', undefined)).toContain('1 file changed in a design folder: design/tasks/b.md (changed).')
+    const many = Array.from({ length: 23 }, (_, i) => ({ path: `/p/design/tasks/f${i}.md`, how: 'new' as const }))
+    const line = changeLine('a1', many, '/p', '/home/t')
+    expect(line).toContain('23 files changed')
+    expect(line).toContain('f7.md (new), and 15 more.')
+    expect(line).not.toContain('f8.md')
+    expect(line.includes('\n')).toBe(false)
   })
 })

@@ -19,8 +19,10 @@
 //   to it. A janitor agent the main agent starts is refused in every turn, a cron turn included (an open gap).
 //
 // A GUARD, NOT A SANDBOX. The shell part reads the text of a command; it does not run it. What gets past it:
-// - a script file (sh x.sh, python x.py, make, npm run) that writes there: only its name is seen;
-// - a path built at run time by a program, or a variable set in a file the command sources;
+// - a script in another language (python x.py), make, npm run, or a shell file run by a name without .sh: only its name
+//   is seen. A shell file the command sources (. or source), gives to a shell (bash x.sh) or runs by a .sh path is read
+//   with it (TRDD-SIADVR8L point 6), and one it cannot read makes the call unsure;
+// - a path built at run time by a program, or kept in a variable of a sourced file that names no design folder there;
 // - a patch file given to git apply or patch, and what git merge, pull, rebase or a branch switch changes;
 // - a link a program other than ln makes and writes through in one call, a hard link made before this mod loaded, and
 //   any program this reader does not know;
@@ -30,7 +32,10 @@
 // - a tool of another plugin whose hook stands outside this one and answers without passing the call on: it never gets
 //   here. A person can seat this plugin first (prependPlugins in their settings);
 // - another plugin's automation set off by a subagent, and a process of its own that outlives the call;
-// - turning this plugin off in the settings, or editing this file.
+// - turning this plugin off in its settings files, or editing a copy given with --plugin-dir: the claude plugin command,
+//   the installed copies, the data folder and the list of installed plugins are refused (TRDD-SIADVR8L point 2);
+// - a guard that is not loaded: the plugin off, its module failing to load, or the engine skipping a hook that failed in a
+//   way its .catch does not see (failedHandler).
 import type { SwitchDef } from '../switches/logic'
 
 export const MOD = 'design-guard'
@@ -134,16 +139,22 @@ export function unglobbed(path: string): { path: string; sure: boolean } {
 
 
 /**
- * Files whose change would switch the guard off: this plugin's $.store, which keeps its switches. Their signature has no
- * secret, so a subagent that writes the file could sign an off.
+ * Files whose change would switch the guard off or change it: this plugin's $.store, which keeps its switches (their
+ * signature has no secret, so a subagent that writes the file could sign an off); and, since TRDD-SIADVR8L next package
+ * point 2, its installed copies (plugins/cache/<marketplace>/3-pillars-tasks-management), its data folder
+ * (plugins/data/3-pillars-tasks-management-*) and the list of installed plugins (plugins/installed_plugins.json). A write
+ * that takes a folder holding one of them along is refused too (register.ts, guardRoots).
  *
- * TODO(TRDD-SIADVR8L, item 6 of the audit of 2026-12-07; waits for the owner's ruling, not active): also refuse a
- * subagent's write to what would unload the guard: the plugin's own files (its folder, $.plugin.root, and its copies under
- * plugins/cache and plugins/marketplaces), its data folder (plugins/data/3-pillars-tasks-management-*), the settings that
- * load it (.claude/settings.json, .claude/settings.local.json, managed-settings.json) and plugins/installed_plugins.json.
- * Until then a subagent that edits them gets past the guard (design-guard.test.ts holds that they pass today).
+ * TODO(TRDD-SIADVR8L, item 6 of the audit of 2026-12-07; waits for the owner's ruling, not active): the settings files
+ * that load the plugin, the marketplace's own clone under plugins/marketplaces, and a folder given with --plugin-dir. Until
+ * then a subagent that edits them gets past the guard (design-guard-logic.test.ts holds that the settings files pass).
  */
-const GUARD_FILES: readonly RegExp[] = [/\/plugins\/store\/3-pillars-tasks-management_[^/]*$/i]
+const GUARD_FILES: readonly RegExp[] = [
+  /\/plugins\/store\/3-pillars-tasks-management_[^/]*$/i,
+  /\/plugins\/cache\/[^/]+\/3-pillars-tasks-management(?:\/|$)/i,
+  /\/plugins\/data\/3-pillars-tasks-management-[^/]+(?:\/|$)/i,
+  /\/plugins\/installed_plugins\.json$/i,
+]
 
 /** What a path's spelling says: in a corpus, a file of the guard, or which folders named design must be looked at. */
 export type Place = 'corpus' | 'guard' | { look: string[] }
@@ -216,11 +227,16 @@ export type Reading = {
   names: Set<string>
   /** The soft links a command makes: a later part of it may write through one. */
   links: Array<{ at: string; to: string }>
+  /** The shell files it sources or runs (TRDD-SIADVR8L point 6): the hook reads each as part of the command. */
+  sources: string[]
+  /** The claude plugin commands that switch, remove or update a plugin or a marketplace (TRDD-SIADVR8L point 2). */
+  claudePlugin: PluginChange[]
 }
 
-const reading = (by: Reading['by']): Reading => ({ by, writes: [], cli: undefined, unsure: false, session: false, starts: undefined, names: new Set(['.']), links: [] })
+const reading = (by: Reading['by']): Reading => ({ by, writes: [], cli: undefined, unsure: false, session: false, starts: undefined, names: new Set(['.']), links: [], sources: [], claudePlugin: [] })
 
-export const doesNothing = (read: Reading): boolean => read.writes.length === 0 && read.cli === undefined && !read.unsure && !read.session && read.starts === undefined
+export const doesNothing = (read: Reading): boolean =>
+  read.writes.length === 0 && read.cli === undefined && !read.unsure && !read.session && read.starts === undefined && read.sources.length === 0 && read.claudePlugin.length === 0
 
 // ---- Reading a shell command: its words --------------------------------------------------------------------------
 
@@ -910,6 +926,8 @@ function valuesOf(word: Word, scope: Scope, split = true): string[] {
 }
 
 const joined = (cwd: string, path: string): string => (/^(?:\/|~(?:\/|$)|[A-Za-z]:[\\/])/.test(path) || path.startsWith(OPEN) || path.startsWith(ROOT) ? path : `${cwd}/${path}`)
+/** Where a shell file a command sources or runs is: as joined, without the ./ in front of a path given as ./run.sh. */
+const sourceAt = (cwd: string, path: string): string => joined(cwd, path.replace(/^(?:\.\/)+(?=.)/, ''))
 
 /** Every spelling in a text that may be a path: what names a design folder in code or in a prompt. */
 function pathsIn(text: string): string[] {
@@ -1048,7 +1066,9 @@ export function pillarWrite(tool: string, args: readonly string[], more = false)
   const [verb, ...rest] = operands(args, PILLAR_WORDS)
   const flags = args.filter((arg) => arg.startsWith('-') && arg !== '--').map((arg) => arg.split('=')[0]!)
   if (verb === undefined) return more ? `${tool} (its verb cannot be read)` : undefined
-  if (verb.includes(OPEN)) return more || rest.length > 0 ? `${tool} (its verb cannot be read)` : undefined
+  // A verb that cannot be read counts as a write also alone (TRDD-SIADVR8L point 6): "$@" of a shell function is one word
+  // that stands for many, and fix and init need nothing after them. A search by a word in a variable is refused with it.
+  if (verb.includes(OPEN)) return `${tool} (its verb cannot be read)`
   if (tool === 'trddgrep' && verb === 'index-verify') return flags.includes('--repair') || more ? 'trddgrep index-verify --repair' : undefined
   if (PILLAR_VERBS.get(tool)?.has(verb) !== true) return undefined
   if (/^(?:--help|-h)$/.test(args[args.indexOf(verb) + 1] ?? '') || (verb === 'fix' && flags.includes('--dry-run'))) return undefined
@@ -1188,9 +1208,30 @@ function codeOf(name: string, args: readonly string[]): { code: string[]; files:
 const DESIGN_WORDS = /\bdesign\b|trddgrep|prrdgrep|specgrep|\bTRDD|\bPRRD/i
 
 function claude(read: Reading, args: readonly string[], from: From): void {
-  if (args.length > 0 && /^(?:plugin|plugins|mcp|config|doctor|update|install|auth|agents|setup-token|project|-v|--version|-h|--help)$/.test(args[0]!)) return
+  if (args[0] === 'plugin' || args[0] === 'plugins') return pluginChange(read, args)
+  if (args.length > 0 && /^(?:mcp|config|doctor|update|install|auth|agents|setup-token|project|-v|--version|-h|--help)$/.test(args[0]!)) return
   const text = args.join(' ')
   if (DESIGN_WORDS.test(`${text} ${from.stdin ?? ''}`) || text.includes(OPEN) || from.piped || from.listed) read.session = true
+}
+
+/** A plugin or marketplace the claude command would switch, remove or update; '' for all, OPEN for one that cannot be read. */
+export type PluginChange = { change: string; plugin?: string; marketplace?: string }
+const PLUGIN_CHANGES = /^(?:enable|disable|uninstall|remove|update|install|i)$/
+// remove, its short alias, and update (claude plugin marketplace --help, 2.1.358).
+const MARKETPLACE_CHANGES = /^(?:remove|r[m]|update)$/
+
+/**
+ * TRDD-SIADVR8L point 2: a subagent may not switch this plugin or its marketplace on or off, remove or update it through
+ * the claude command; pluginTouched tells, from the target, whether it is this plugin. Every other plugin command passes.
+ */
+function pluginChange(read: Reading, args: readonly string[]): void {
+  const [verb, ...rest] = operands(args.slice(1), '--scope -s')
+  if (verb === 'marketplace') {
+    const [what, name] = rest
+    if (what !== undefined && MARKETPLACE_CHANGES.test(what)) read.claudePlugin.push({ change: `claude ${args[0]} marketplace ${what}`, marketplace: name ?? '' })
+  } else if (verb !== undefined && PLUGIN_CHANGES.test(verb)) {
+    read.claudePlugin.push({ change: `claude ${args[0]} ${verb}`, plugin: flagged(args, /^--all$/) ? '' : (rest[0] ?? '') })
+  }
 }
 
 /** A script file a program runs: a pillar CLI by any path, or one whose own name says it changes files. */
@@ -1296,14 +1337,22 @@ function program(read: Reading, scope: Scope, args: readonly string[], from: Fro
     for (const arg of operands(rest)) scope.vars.set(arg, [OPEN])
   } else if (name === 'eval') {
     walk(read, rest.join(' '), scope, from.depth + 1)
+  } else if (name === '.' || name === 'source') {
+    // TRDD-SIADVR8L point 6: a batch of a reviewer wrote in design from shell functions of a file it sourced, and only the
+    // file's name was read. The hook reads the file as part of the command; a file it cannot read makes it unsure.
+    const file = operands(rest)[0]
+    if (file !== undefined) read.sources.push(sourceAt(scope.cwd, file))
   } else if (name === 'trap') {
     shell(rest[0] ?? '')
   } else if (SHELLS.has(name)) {
     const at = rest.findIndex((arg) => /^-[a-z]*c[a-z]*$/.test(arg))
     const script = operands(rest)[0]
     if (at >= 0) shell(rest[at + 1] ?? '')
-    else if (script !== undefined) scripted(read, scope, script, rest, from)
-    else if (from.stdin !== undefined) shell(from.stdin)
+    else if (script !== undefined) {
+      scripted(read, scope, script, rest, from)
+      // The same for a script a shell runs: its text is read as part of the command.
+      read.sources.push(sourceAt(scope.cwd, script))
+    } else if (from.stdin !== undefined) shell(from.stdin)
     else if (from.piped) read.unsure = true
   } else if (WRAPPERS.has(name)) {
     const run = wrapped(name, rest)
@@ -1357,6 +1406,8 @@ function program(read: Reading, scope: Scope, args: readonly string[], from: Fro
     if (name === 'wget') all(optionValues(rest, /^-[OP]$/))
     all(optionValues(rest, /^(?:-o|--out(?:put)?(?:[-_]?(?:dir|file|path))?|--outfile|--report[-_]?dir)$/))
     if (flagged(rest, /^--(?:write|fix|in-?place)$/) || WRITE_NAME.test(name)) all(operands(rest))
+    // A shell script run by its own path (./run.sh): the hook reads it as part of the command (TRDD-SIADVR8L point 6).
+    if (/\.(?:sh|bash|zsh|ksh)$/i.test(name)) read.sources.push(sourceAt(scope.cwd, first))
   }
 }
 
@@ -1376,6 +1427,9 @@ function command(read: Reading, step: Extract<Step, { kind: 'command' }>, scope:
     else if (op === '<<' || op === '<<-') {
       stdin = body ?? ''
       if (!word.some((piece) => piece.quoted)) for (const run of runsIn(stdin)) inner(run)
+      // TRDD-SIADVR8L point 6: a here-document may be a script that the same command then sources or runs, which the hook
+      // cannot read before it exists; the paths it names count when the command's writes are unsure.
+      named(read, scope, stdin)
     } else {
       for (const path of valuesOf(word, scope)) {
         if (WRITING_OPS.has(op)) wrote(read, scope, path)
@@ -1469,8 +1523,11 @@ function readAs(text: string): Reading {
   return read
 }
 
-/** One reading of what two readings of a command do: every write, path and link of either, and each flag either raised. */
-function both(a: Reading, b: Reading): Reading {
+/**
+ * One reading of what two readings of a command do: every write, path and link of either, and each flag either raised.
+ * Also how the hook joins a file the command sources or runs to the command (TRDD-SIADVR8L point 6).
+ */
+export function both(a: Reading, b: Reading): Reading {
   return {
     by: a.by,
     writes: [...a.writes, ...b.writes],
@@ -1480,6 +1537,8 @@ function both(a: Reading, b: Reading): Reading {
     starts: a.starts ?? b.starts,
     names: new Set([...a.names, ...b.names]),
     links: [...a.links, ...b.links],
+    sources: [...a.sources, ...b.sources],
+    claudePlugin: [...a.claudePlugin, ...b.claudePlugin],
   }
 }
 
@@ -1571,6 +1630,10 @@ function readInput(tool: string, input: Record<string, unknown>): Reading {
 
 // Asked in the hook's .catch, which has one second: no reader that could be what ran out of time, and a short text only.
 const ANY_SHELL_WRITE_WORDS = ['tee', 'cp', 'mv', 'rm', 'rmdir', 'mkdir', 'touch', 'ln', 'dd', 'install', 'rsync', 'truncate', 'fastedit', 'patch', 'python\\d?', 'node', 'perl', 'ruby', 'eval', 'xargs', 'unlink', 'chmod', 'chown', 'sponge', 'tar', 'unzip', 'gzip', 'gunzip', 'wget', 'tmux', 'osascript']
+
+// A shell file the command sources or runs (TRDD-SIADVR8L point 6): its text is what writes, and the .catch cannot read it.
+const ANY_SHELL_SOURCE = /(?:^|[;&|(]\s*)(?:source|\.)\s|\.sh\b/
+
 const ANY_SHELL_WRITE_REST =
   /(?:^|[;&|(]\s*)(?:(?:ba|z|da|k)?sh|claude)\s|\bcurl\b.{0,200}\s-\w*[oO]|\bfind\b.{0,200}\s-(?:delete|exec|ok)|\bsed\b.{0,200}\s-\w*i|\bgit\b.{0,200}\b(?:mv|rm|checkout|restore|clean|apply|stash|reset)\b|\b(?:trddgrep|prrdgrep|specgrep)\b.{0,200}(?:\b(?:edit|new|move|set|append|check-box|archive|fix|add|promote|demote|init)\b|--repair)/
 const ANY_SHELL_WRITE = new RegExp(`>(?!\\s*(?:&|\\/dev\\/null))|\\b(?:${ANY_SHELL_WRITE_WORDS.join('|')})\\b|${ANY_SHELL_WRITE_REST.source}`)
@@ -1579,7 +1642,7 @@ const ANY_SHELL_WRITE = new RegExp(`>(?!\\s*(?:&|\\/dev\\/null))|\\b(?:${ANY_SHE
 export function maybeWrites(tool: string, call: Record<string, unknown>): boolean {
   if (FILE_TOOLS.has(tool)) return true
   const text = call.command ?? call.cmd ?? call.script
-  if (typeof text === 'string' && (tool === 'Bash' || tool === 'Monitor' || tool === 'PowerShell')) return text.length > 20_000 || ANY_SHELL_WRITE.test(text) || (tool === 'PowerShell' && POWERSHELL_WRITE.test(text))
+  if (typeof text === 'string' && (tool === 'Bash' || tool === 'Monitor' || tool === 'PowerShell')) return text.length > 20_000 || ANY_SHELL_WRITE.test(text) || ANY_SHELL_SOURCE.test(text) || (tool === 'PowerShell' && POWERSHELL_WRITE.test(text))
   return wordsOfName(tool).some((word) => WRITE_WORDS.has(word)) || Object.keys(call).some((key) => OUTPUT_KEY.test(key))
 }
 
@@ -1647,8 +1710,9 @@ export type Breach =
   | { why: 'cli'; verb: string }
   | { why: 'automation'; command: string }
   | { why: 'failed'; error: string }
+  | { why: 'plugin'; change: string }
 
-const ABOUT: Readonly<Record<Exclude<Breach['why'], 'cli' | 'automation' | 'failed'>, string>> = {
+const ABOUT: Readonly<Record<Exclude<Breach['why'], 'cli' | 'automation' | 'failed' | 'plugin'>, string>> = {
   file: 'The file is in a design folder.',
   shell: 'This command writes in a design folder.',
   tool: 'This tool call writes in a design folder.',
@@ -1659,7 +1723,9 @@ const ABOUT: Readonly<Record<Exclude<Breach['why'], 'cli' | 'automation' | 'fail
     'If it writes somewhere else, write each file with a command whose own words name its path, such as fastedit or a redirect, or read in one command and write in another.',
   unplaced: 'The path it writes goes through a link that leads nowhere, so where it lands cannot be told.',
   session: 'It starts a Claude session about the design folder, which would write as a main agent.',
-  guard: 'That file holds the switches of this plugin, the design guard among them.',
+  // TRDD-SIADVR8L point 2: the switches, and since then the installed copy, the data folder and the list of installed
+  // plugins: a change there could unload or change the guard.
+  guard: "That file belongs to this plugin (its switches, its installed copy, its data folder or the list of installed plugins), and changing it could switch the design guard off.",
 }
 
 const aboutOf = (breach: Breach): string =>
@@ -1669,7 +1735,9 @@ const aboutOf = (breach: Breach): string =>
       ? `/${breach.command} sets off, or switches on, a mod that writes in the design folder, and only the person or the main agent may.`
       : breach.why === 'failed'
         ? `The check of this call failed (${breach.error}), so the write was not made.`
-        : ABOUT[breach.why]
+        : breach.why === 'plugin'
+          ? `${breach.change} would switch, remove or update this plugin or its marketplace, the design guard with it, and only the person or the main agent may.`
+          : ABOUT[breach.why]
 
 /** What the subagent reads: why, and what to do instead. */
 export function refusalText(breach: Breach): string {
@@ -1682,5 +1750,39 @@ export function refusalText(breach: Breach): string {
 
 /** One line of the mod's log. No path and no command: a debug line never holds a tool's input (../debug-log/logic.ts). */
 export function refusedLine(tool: string, agentId: string, breach: Breach): string {
-  return `design-guard: refused ${tool} of subagent ${agentId}: ${breach.why === 'cli' ? breach.verb : breach.why === 'automation' ? `it starts /${breach.command}` : breach.why === 'failed' ? `the check failed: ${breach.error}` : breach.why}`
+  const why = breach.why === 'cli' ? breach.verb : breach.why === 'automation' ? `it starts /${breach.command}` : breach.why === 'failed' ? `the check failed: ${breach.error}` : breach.why === 'plugin' ? breach.change : breach.why
+  return `design-guard: refused ${tool} of subagent ${agentId}: ${why}`
+}
+
+/**
+ * TRDD-SIADVR8L point 3: what the guard answers when its own handler threw or ran out of time (the hook's .catch, which
+ * knows only the call's text and has one second): a refusal of a subagent's call that may write and was not passed on;
+ * nothing, so that the call goes on, for the main agent, a read, or a call already passed on (what came back stands).
+ */
+export function failedHandler(tool: string, agentId: string | undefined, call: Record<string, unknown>, called: boolean, kind: string): Breach | undefined {
+  if (called || agentId === undefined || !maybeWrites(tool, call)) return undefined
+  return { why: 'failed', error: kind }
+}
+
+/**
+ * TRDD-SIADVR8L point 2: the first claude plugin command of a call that reaches this plugin (its name, given alone or with
+ * its marketplace), its marketplace, all of them (no target), or a target that cannot be read; undefined when none does.
+ * marketplace: this copy's, undefined for a copy loaded with --plugin-dir, which no marketplace command reaches.
+ */
+export function pluginTouched(changes: readonly PluginChange[], name: string, marketplace: string | undefined): string | undefined {
+  const unread = (target: string): boolean => target === '' || target.includes(OPEN)
+  for (const change of changes) {
+    if (change.plugin !== undefined) {
+      const [plugin, at] = change.plugin.split('@')
+      if (unread(change.plugin) || (plugin === name && (at === undefined || at === marketplace))) return change.change
+    } else if (change.marketplace !== undefined && marketplace !== undefined && (unread(change.marketplace) || change.marketplace === marketplace)) return change.change
+  }
+  return undefined
+}
+
+/** The marketplace of an installed copy (<config>/plugins/cache/<marketplace>/<name>/<version>); undefined for any other root. */
+export function marketplaceOf(root: string, name: string): string | undefined {
+  const parts = root.split(/[\\/]+/).filter((part) => part !== '')
+  const at = parts.length - 4
+  return at >= 1 && parts[at - 1] === 'plugins' && parts[at] === 'cache' && parts[at + 2] === name ? parts[at + 1] : undefined
 }
