@@ -158,6 +158,7 @@ __export(group_folders_exports, {
   groupOf: () => groupOf,
   groupRefusal: () => groupRefusal
 });
+import fs2 from "fs";
 import os from "os";
 import path2 from "path";
 function accountHome() {
@@ -167,11 +168,21 @@ function accountHome() {
     return [];
   }
 }
+function onDisk(target) {
+  const rest = [];
+  for (let at = path2.resolve(target); ; at = path2.dirname(at)) {
+    try {
+      return path2.join(fs2.realpathSync.native(at), ...rest);
+    } catch {
+      if (path2.dirname(at) === at) return path2.resolve(target);
+      rest.unshift(path2.basename(at));
+    }
+  }
+}
 function groupOf(target, home = os.homedir()) {
   for (const groups of [home, ...accountHome()].map((dir) => path2.join(dir, ...FOLDER))) {
-    for (const [base, at] of [[groups, path2.resolve(target)], [corpusIdentity(groups), corpusIdentity(target)]]) {
-      const [group] = path2.relative(base, at).split(path2.sep);
-      if (group !== "" && group !== ".." && !path2.isAbsolute(path2.relative(base, at))) return group;
+    for (const [base, at] of [[path2.resolve(groups), path2.resolve(target)], [onDisk(groups), onDisk(target)]]) {
+      if (at.toLowerCase().startsWith(base.toLowerCase() + path2.sep)) return at.split(path2.sep)[base.split(path2.sep).length];
     }
   }
   return null;
@@ -184,7 +195,6 @@ function groupRefusal(designDir) {
 var FOLDER;
 var init_group_folders = __esm({
   "src/lib/pillar/group-folders.ts"() {
-    init_corpus_identity();
     FOLDER = [".claude", "cross-projects-coordination"];
   }
 });
@@ -3580,7 +3590,7 @@ var require_parse = __commonJS({
 var require_gray_matter = __commonJS({
   "node_modules/gray-matter/index.js"(exports, module) {
     "use strict";
-    var fs14 = __require("fs");
+    var fs15 = __require("fs");
     var sections = require_section_matter();
     var defaults = require_defaults();
     var stringify = require_stringify();
@@ -3664,7 +3674,7 @@ var require_gray_matter = __commonJS({
       return stringify(file, data, options2);
     };
     matter2.read = function(filepath, options2) {
-      const str = fs14.readFileSync(filepath, "utf8");
+      const str = fs15.readFileSync(filepath, "utf8");
       const file = matter2(str, options2);
       file.path = filepath;
       return file;
@@ -4463,7 +4473,7 @@ __export(self_name_exports, {
   shellWord: () => shellWord,
   toolCommand: () => toolCommand
 });
-import fs2 from "fs";
+import fs3 from "fs";
 import path6 from "path";
 function shellWord(s) {
   return /^[A-Za-z0-9_@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
@@ -4478,7 +4488,7 @@ function toolCommand(name, argv1 = process.argv[1]) {
   candidates.push(path6.join(dir, `${name}.mjs`), path6.join(dir, name));
   for (const cand of candidates) {
     try {
-      if (fs2.statSync(cand).isFile()) return shellWord(path6.normalize(cand));
+      if (fs3.statSync(cand).isFile()) return shellWord(path6.normalize(cand));
     } catch {
     }
   }
@@ -4486,10 +4496,10 @@ function toolCommand(name, argv1 = process.argv[1]) {
 }
 function runsThisCopy(hit, name, bundle) {
   const launcher = path6.join(path6.dirname(bundle), "..", name);
-  const real = fs2.realpathSync(hit);
-  if ([bundle, launcher, `${launcher}.mjs`].some((own) => fs2.existsSync(own) && fs2.realpathSync(own) === real)) return true;
-  if (fs2.statSync(real).size > 65536) return false;
-  const text3 = fs2.readFileSync(real, "utf8");
+  const real = fs3.realpathSync(hit);
+  if ([bundle, launcher, `${launcher}.mjs`].some((own) => fs3.existsSync(own) && fs3.realpathSync(own) === real)) return true;
+  if (fs3.statSync(real).size > 65536) return false;
+  const text3 = fs3.readFileSync(real, "utf8");
   return text3.includes(launcher) || text3.includes(shellWord(launcher));
 }
 function runningCopyLines(name, argv1 = process.argv[1], searched = process.env.PATH ?? "") {
@@ -4499,8 +4509,8 @@ function runningCopyLines(name, argv1 = process.argv[1], searched = process.env.
   for (const dir of searched.split(path6.delimiter)) {
     const hit = path6.join(dir || ".", name);
     try {
-      fs2.accessSync(hit, fs2.constants.X_OK);
-      if (!fs2.statSync(hit).isFile()) continue;
+      fs3.accessSync(hit, fs3.constants.X_OK);
+      if (!fs3.statSync(hit).isFile()) continue;
       if (!runsThisCopy(hit, name, bundle)) lines.push(`shadowed-by=${hit}`);
       break;
     } catch {
@@ -4692,12 +4702,12 @@ var init_prrd_meta = __esm({
 });
 
 // src/lib/pillar/store.ts
-import fs3 from "fs";
+import fs4 from "fs";
 import path7 from "path";
 function assertCorpusRoot(root, kind) {
   let st;
   try {
-    st = fs3.statSync(root);
+    st = fs4.statSync(root);
   } catch (err) {
     const code = err?.code;
     throw classedError(
@@ -4710,7 +4720,7 @@ function assertCorpusRoot(root, kind) {
 function listDocuments(root, kind, zone) {
   const dir = zone ? path7.join(root, zone) : root;
   if (kind.subfolders) return readSubfolders(root, kind, zone).files;
-  return entriesOf(dir, kind, () => fs3.readdirSync(dir)).filter((n) => kind.isDocument(n)).sort().map((n) => path7.join(dir, n));
+  return entriesOf(dir, kind, () => fs4.readdirSync(dir)).filter((n) => kind.isDocument(n)).sort().map((n) => path7.join(dir, n));
 }
 function entriesOf(dir, kind, read) {
   try {
@@ -4725,10 +4735,10 @@ function readSubfolders(root, kind, zone) {
   const files = [];
   const linked = [];
   const read = (dir) => {
-    for (const entry2 of entriesOf(dir, kind, () => fs3.readdirSync(dir, { withFileTypes: true }))) {
+    for (const entry2 of entriesOf(dir, kind, () => fs4.readdirSync(dir, { withFileTypes: true }))) {
       const at = path7.join(dir, entry2.name);
       const isLink = entry2.isSymbolicLink();
-      if (entry2.isDirectory() || isLink && fs3.statSync(at, { throwIfNoEntry: false })?.isDirectory()) {
+      if (entry2.isDirectory() || isLink && fs4.statSync(at, { throwIfNoEntry: false })?.isDirectory()) {
         if (kind.zones.includes(path7.relative(root, at))) continue;
         if (isLink) linked.push(at);
         else read(at);
@@ -4743,7 +4753,7 @@ function readSubfolders(root, kind, zone) {
 function readDocument(filePath, kind, zone) {
   let raw;
   try {
-    raw = fs3.readFileSync(filePath, "utf-8");
+    raw = fs4.readFileSync(filePath, "utf-8");
   } catch (err) {
     if (err?.code === "ENOENT") return null;
     throw new Error(`cannot read ${kind.label} ${filePath}: ${err.message}`);
@@ -5615,7 +5625,7 @@ var init_trdd_header_guard = __esm({
 
 // src/lib/trdd-archive-worktree.ts
 import { constants } from "node:fs";
-import fs4 from "node:fs/promises";
+import fs5 from "node:fs/promises";
 import path9 from "node:path";
 async function directory(dir) {
   const entry2 = await stat2(dir);
@@ -5626,7 +5636,7 @@ async function archiveWorktreeOnly(designDir, filePath, render) {
   const relative = path9.relative(designDir, filePath);
   const zone = path9.dirname(relative);
   if (zone !== "tasks" && zone !== "proposals") throw new Error("archive source is not in a writable TRDD zone");
-  const root = await fs4.realpath(designDir);
+  const root = await fs5.realpath(designDir);
   const fromDir = path9.join(root, zone);
   const toDir = path9.join(root, "archived");
   const from = path9.join(fromDir, path9.basename(relative));
@@ -5634,7 +5644,7 @@ async function archiveWorktreeOnly(designDir, filePath, render) {
   const fromParent = await directory(fromDir);
   const original = await stat2(from);
   if (!original.isFile() || original.nlink !== 1n) throw new Error("archive source must be a regular, single-link file");
-  const source = await fs4.open(from, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
+  const source = await fs5.open(from, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0));
   let content;
   try {
     if (!sameSource(original, await source.stat({ bigint: true }))) throw new Error("archive source changed while opening");
@@ -5644,9 +5654,9 @@ async function archiveWorktreeOnly(designDir, filePath, render) {
     await source.close();
   }
   const rendered = render(content);
-  await fs4.mkdir(toDir, { recursive: true });
+  await fs5.mkdir(toDir, { recursive: true });
   const toParent = await directory(toDir);
-  const tempDir = await fs4.mkdtemp(path9.join(toDir, ".trdd-archive-"));
+  const tempDir = await fs5.mkdtemp(path9.join(toDir, ".trdd-archive-"));
   const temp = path9.join(tempDir, "card");
   let ownedDir;
   let ownedFile;
@@ -5655,7 +5665,7 @@ async function archiveWorktreeOnly(designDir, filePath, render) {
   const sourceStillCurrent = async () => sameEntry(fromParent, await directory(fromDir)) && sameEntry(toParent, await directory(toDir)) && sameSource(original, await stat2(from));
   try {
     ownedDir = await directory(tempDir);
-    const staged = await fs4.open(temp, "wx", 384);
+    const staged = await fs5.open(temp, "wx", 384);
     let finished;
     try {
       ownedFile = await staged.stat({ bigint: true });
@@ -5668,7 +5678,7 @@ async function archiveWorktreeOnly(designDir, filePath, render) {
     }
     if (!await sourceStillCurrent()) throw new Error("archive paths changed before publication");
     try {
-      await fs4.link(temp, to);
+      await fs5.link(temp, to);
     } catch (error) {
       if (error.code === "EEXIST") {
         throw new Error(`archive destination already exists: ${to}`, { cause: error });
@@ -5678,13 +5688,13 @@ async function archiveWorktreeOnly(designDir, filePath, render) {
     const pairStillOwned = async () => sameFile(finished, await stat2(to)) && await sourceStillCurrent();
     try {
       if (!await pairStillOwned()) throw new Error("archive paths changed before source removal");
-      await fs4.unlink(from);
+      await fs5.unlink(from);
     } catch (error) {
       let recovered = false;
       let detail = "paths no longer match their snapshots";
       try {
         if (await pairStillOwned()) {
-          await fs4.unlink(to);
+          await fs5.unlink(to);
           recovered = true;
         }
       } catch (rollbackError) {
@@ -5703,9 +5713,9 @@ async function archiveWorktreeOnly(designDir, filePath, render) {
       if (!ownedDir || !sameEntry(ownedDir, await directory(tempDir))) throw new Error("temporary directory changed");
       if (ownedFile) {
         if (!sameEntry(ownedFile, await stat2(temp))) throw new Error("temporary file changed");
-        await fs4.unlink(temp);
+        await fs5.unlink(temp);
       }
-      await fs4.rmdir(tempDir);
+      await fs5.rmdir(tempDir);
     } catch (error) {
       cleanupWarning = `archive temporary directory requires inspection: ${tempDir}: ${message(error)}`;
     }
@@ -5719,7 +5729,7 @@ async function archiveWorktreeOnly(designDir, filePath, render) {
 var stat2, sameEntry, sameFile, sameSource, message;
 var init_trdd_archive_worktree = __esm({
   "src/lib/trdd-archive-worktree.ts"() {
-    stat2 = (file) => fs4.lstat(file, { bigint: true });
+    stat2 = (file) => fs5.lstat(file, { bigint: true });
     sameEntry = (a, b) => a.dev === b.dev && a.ino === b.ino;
     sameFile = (a, b) => b.isFile() && sameEntry(a, b) && a.size === b.size && a.mode === b.mode && a.mtimeNs === b.mtimeNs;
     sameSource = (a, b) => sameFile(a, b) && a.ctimeNs === b.ctimeNs && b.nlink === 1n;
@@ -5738,11 +5748,11 @@ var init_state_dir = __esm({
 });
 
 // src/lib/pillar/index-decision.ts
-import fs5 from "fs";
+import fs6 from "fs";
 function isCorpusRoot(designDir) {
   let names;
   try {
-    names = fs5.readdirSync(designDir, { withFileTypes: true });
+    names = fs6.readdirSync(designDir, { withFileTypes: true });
   } catch {
     return false;
   }
@@ -5769,7 +5779,7 @@ __export(registry_exports, {
   registryPath: () => registryPath,
   registrySummary: () => registrySummary
 });
-import fs6 from "fs";
+import fs7 from "fs";
 import os4 from "os";
 import path10 from "path";
 function registryPath(home = os4.homedir()) {
@@ -5785,7 +5795,7 @@ function underTempRoot(key) {
   return [os4.tmpdir(), "/tmp"].some((t) => {
     let root = path10.resolve(t);
     try {
-      root = fs6.realpathSync(root);
+      root = fs7.realpathSync(root);
     } catch {
     }
     return key === root || key.startsWith(root.endsWith(path10.sep) ? root : root + path10.sep);
@@ -5794,7 +5804,7 @@ function underTempRoot(key) {
 function inScratchDevFolder(key) {
   let devBelow = false;
   for (let dir = key; ; dir = path10.dirname(dir)) {
-    if (devBelow && fs6.existsSync(path10.join(dir, ".git"))) return true;
+    if (devBelow && fs7.existsSync(path10.join(dir, ".git"))) return true;
     if (path10.basename(dir).endsWith("_dev")) devBelow = true;
     if (dir === path10.dirname(dir)) return false;
   }
@@ -5804,7 +5814,7 @@ async function observeCorpus(designDir, mode, env = process.env, home = os4.home
   const cur = await readRegistry(home);
   if (!cur.ok) throw new Error(`${registryPath(home)} does not parse (${cur.error}); not touching it`);
   const append = !(key in cur.corpora) && isCorpusRoot(designDir) && !underTempRoot(key) && !inScratchDevFolder(key);
-  const flips = (corpora) => mode === "verify" ? Object.entries(corpora).filter(([k, e]) => fs6.existsSync(k) === Boolean(e.missing)) : [];
+  const flips = (corpora) => mode === "verify" ? Object.entries(corpora).filter(([k, e]) => fs7.existsSync(k) === Boolean(e.missing)) : [];
   if (!append && flips(cur.corpora).length === 0) return [];
   const scope = scopeOfDesignDir(designDir, env, home);
   const warnings = [];
@@ -5831,8 +5841,8 @@ async function pruneMissingFromRegistry(home = os4.homedir()) {
   const cur = await readRegistry(home);
   if (!cur.ok) throw new Error(`${registryPath(home)} does not parse (${cur.error}); not touching it`);
   const pruned = [];
-  const doomed = (k, e) => underTempRoot(k) || inScratchDevFolder(k) || Boolean(e.missing) && !fs6.existsSync(k);
-  const clearable = (k, e) => Boolean(e.missing) && fs6.existsSync(k);
+  const doomed = (k, e) => underTempRoot(k) || inScratchDevFolder(k) || Boolean(e.missing) && !fs7.existsSync(k);
+  const clearable = (k, e) => Boolean(e.missing) && fs7.existsSync(k);
   if (Object.entries(cur.corpora).every(([k, e]) => !doomed(k, e) && !clearable(k, e))) return [];
   await updateJson(registryPath(home), (data) => {
     pruned.length = 0;
@@ -5881,7 +5891,7 @@ var init_prrd_number_record = __esm({
 });
 
 // src/lib/pillar/prrd-init.ts
-import fs7 from "fs";
+import fs8 from "fs";
 import path11 from "path";
 import { spawnSync } from "child_process";
 function normalizeProjectId(name) {
@@ -5919,14 +5929,14 @@ function ensurePatternIgnored(gitignoreDir, pattern2, probeRel, refusal, steps, 
     steps.push({ action: "gitignore-already-ignored", path: gitignore });
     return;
   }
-  const existed = fs7.existsSync(gitignore);
-  const before = existed ? fs7.readFileSync(gitignore, "utf8") : "";
+  const existed = fs8.existsSync(gitignore);
+  const before = existed ? fs8.readFileSync(gitignore, "utf8") : "";
   const sep = before === "" || before.endsWith("\n") ? "" : "\n";
-  fs7.appendFileSync(gitignore, `${sep}${pattern2}
+  fs8.appendFileSync(gitignore, `${sep}${pattern2}
 `);
   if (!isIgnored(gitignoreDir, probeRel, refusal)) {
-    if (!existed) fs7.rmSync(gitignore, { force: true });
-    else fs7.writeFileSync(gitignore, before);
+    if (!existed) fs8.rmSync(gitignore, { force: true });
+    else fs8.writeFileSync(gitignore, before);
     throw new IgnoreNotAchievedError(`${refusal}: appended ${pattern2} to ${gitignore} but git still does not ignore ${probeRel}`);
   }
   steps.push({ action: "gitignore-appended", path: gitignore });
@@ -5935,7 +5945,7 @@ function ensureLocalCardIgnored(cardFile, dryRun) {
   const dir = path11.dirname(cardFile);
   const root = gitRoot(dir);
   if (root === null) return "no-git";
-  const probe = path11.relative(root, path11.join(fs7.realpathSync(dir), path11.basename(cardFile)));
+  const probe = path11.relative(root, path11.join(fs8.realpathSync(dir), path11.basename(cardFile)));
   if (isIgnored(root, probe, "git ignore check")) return "already-ignored";
   if (dryRun) return "would-append";
   ensurePatternIgnored(root, LOCAL_SCOPE_FILE_IGNORE_PATTERN, probe, "git ignore check", [], [], null);
@@ -6326,13 +6336,13 @@ var init_trdd_graph = __esm({
 });
 
 // src/lib/trdd-project-id.ts
-import fs8 from "fs";
+import fs9 from "fs";
 import path12 from "path";
 function readProjectId(designDir) {
   const prrd = path12.join(designDir, "requirements", "PRRD.md");
   let text3;
   try {
-    text3 = fs8.readFileSync(prrd, "utf8");
+    text3 = fs9.readFileSync(prrd, "utf8");
   } catch {
     return { why: `no project-id: ${prrd} is unreadable or absent` };
   }
@@ -6366,7 +6376,7 @@ __export(trdd_dependency_lookup_exports, {
   columnLookup: () => columnLookup,
   dependencyProblem: () => dependencyProblem
 });
-import fs9 from "fs";
+import fs10 from "fs";
 function projectNamesOf(designDir) {
   const own = readProjectId(designDir);
   return "id" in own ? [own.id] : corpusProjectNames(designDir);
@@ -6374,11 +6384,11 @@ function projectNamesOf(designDir) {
 function designDirsOf(project) {
   let corpora;
   try {
-    corpora = JSON.parse(fs9.readFileSync(registryPath(), "utf8")).corpora ?? {};
+    corpora = JSON.parse(fs10.readFileSync(registryPath(), "utf8")).corpora ?? {};
   } catch {
     return [];
   }
-  return Object.values(corpora).filter((c) => c.scope === "project" && !inScratchDevFolder(c.path) && fs9.existsSync(c.path) && projectNamesOf(c.path).includes(project)).map((c) => c.path);
+  return Object.values(corpora).filter((c) => c.scope === "project" && !inScratchDevFolder(c.path) && fs10.existsSync(c.path) && projectNamesOf(c.path).includes(project)).map((c) => c.path);
 }
 function columnLookup(designDir) {
   const known = /* @__PURE__ */ new Map();
@@ -6470,7 +6480,7 @@ __export(trdd_doctor_exports, {
   referenceNeighbourhood: () => referenceNeighbourhood,
   removeBodyStateClaimLine: () => removeBodyStateClaimLine
 });
-import fs10 from "fs";
+import fs11 from "fs";
 import path13 from "path";
 import { execFileSync as execFileSync2 } from "child_process";
 function countDesignDividers(body) {
@@ -6543,7 +6553,7 @@ function loadCorpus(designDir, onUnreadable) {
         parsed = parseTrddFile(file, zone);
         const fm = parsed?.frontmatter ?? {};
         dated = Object.keys(fm).filter((key) => fm[key] instanceof Date);
-        if (dated.length) header = headerPart(fs10.readFileSync(file, "utf-8"));
+        if (dated.length) header = headerPart(fs11.readFileSync(file, "utf-8"));
       } catch (err) {
         if (!onUnreadable) throw err;
         onUnreadable(file, err);
@@ -6577,7 +6587,7 @@ function loadCorpus(designDir, onUnreadable) {
   return { cards, unparsed, nodes };
 }
 function hidesFinishedColumn(c) {
-  return finishedColumnsIn(fs10.readFileSync(c.filePath, "utf-8"), c.zone).length > 0;
+  return finishedColumnsIn(fs11.readFileSync(c.filePath, "utf-8"), c.zone).length > 0;
 }
 function lintCorpus(designDir) {
   const { cards, unparsed, nodes } = loadCorpus(designDir);
@@ -6671,7 +6681,7 @@ function lintCorpus(designDir) {
   }
   try {
     const refusedDir = path13.join(designDir, "refused");
-    const leftover = fs10.readdirSync(refusedDir).filter((f) => /^TRDD-.*\.md$/i.test(f));
+    const leftover = fs11.readdirSync(refusedDir).filter((f) => /^TRDD-.*\.md$/i.test(f));
     if (leftover.length > 0) {
       add({
         rule: "LEGACY-REFUSED-FOLDER",
@@ -7639,7 +7649,7 @@ function fixCorpus(designDir, opts = {}) {
     };
     let text3;
     try {
-      text3 = fs10.readFileSync(c.filePath, "utf8");
+      text3 = fs11.readFileSync(c.filePath, "utf8");
     } catch (err) {
       if (err?.code === "ENOENT") continue;
       throw err;
@@ -7818,7 +7828,7 @@ derived-kind: ${kind}`);
     }
     if (isTarget && missingSuffixShape(c, corpusScope) && !gitTracks(c.filePath)) {
       const target = localSuffixedPath(c.filePath);
-      if (fs10.existsSync(target)) throw new Error(`the destination ${path13.basename(target)} already exists \u2014 refusing to overwrite it`);
+      if (fs11.existsSync(target)) throw new Error(`the destination ${path13.basename(target)} already exists \u2014 refusing to overwrite it`);
       let ignore = "no-git";
       try {
         ignore = ensureLocalCardIgnored(target, true);
@@ -7858,8 +7868,8 @@ updated: ${stamp}`);
             continue;
           }
         }
-        atomicWriteSync(fs10.realpathSync(c.filePath), text3);
-        if (renameTo) fs10.renameSync(c.filePath, renameTo);
+        atomicWriteSync(fs11.realpathSync(c.filePath), text3);
+        if (renameTo) fs11.renameSync(c.filePath, renameTo);
       }
       results.push({ filePath: renameTo ?? c.filePath, id: c.id, changes, bumped: semantic });
     }
@@ -8033,7 +8043,7 @@ __export(trdd_store_exports, {
   withDependencyLock: () => withDependencyLock,
   withTrddLock: () => withTrddLock
 });
-import fs11 from "fs";
+import fs12 from "fs";
 import path14 from "path";
 import { execFileSync as execFileSync3 } from "child_process";
 function isoLocal(d = /* @__PURE__ */ new Date()) {
@@ -8170,7 +8180,7 @@ function unparsedRepairHint(trdd) {
 function finishedRepairOf(filePath) {
   let text3;
   try {
-    text3 = fs11.readFileSync(filePath, "utf8");
+    text3 = fs12.readFileSync(filePath, "utf8");
   } catch {
     return null;
   }
@@ -8182,7 +8192,7 @@ function finishedRepairOf(filePath) {
 function frozenJudgedColumn(trdd) {
   let text3;
   try {
-    text3 = fs11.readFileSync(trdd.filePath, "utf-8");
+    text3 = fs12.readFileSync(trdd.filePath, "utf-8");
   } catch {
     return trdd.column;
   }
@@ -8399,14 +8409,14 @@ ${logLine}
   return lines.join("\n");
 }
 function gitPlace(filePath) {
-  const dir = fs11.realpathSync(path14.dirname(filePath));
+  const dir = fs12.realpathSync(path14.dirname(filePath));
   const name = path14.basename(filePath);
   return { dir, name, full: path14.join(dir, name) };
 }
 function gitTop(dir) {
   try {
     const top = execFileSync3("git", ["rev-parse", "--show-toplevel"], { cwd: dir, encoding: "utf-8", stdio: "pipe", env: { ...process.env, LC_ALL: "C" } });
-    return fs11.realpathSync(top.replace(/\r?\n$/, ""));
+    return fs12.realpathSync(top.replace(/\r?\n$/, ""));
   } catch (err) {
     if (/not a git repository/.test(String(err.stderr ?? ""))) return null;
     throw err;
@@ -8421,7 +8431,7 @@ function gitTracks2(filePath) {
     if (status === 1 || /not a git repository/.test(String(stderr ?? ""))) return false;
     if (code === "ENOENT" && isLocalScopeName(filePath)) return false;
     let dir = gitPlace(filePath).dir;
-    while (code === "ENOENT" && !fs11.existsSync(path14.join(dir, ".git"))) {
+    while (code === "ENOENT" && !fs12.existsSync(path14.join(dir, ".git"))) {
       if (dir === path14.dirname(dir)) return false;
       dir = path14.dirname(dir);
     }
@@ -8433,7 +8443,7 @@ function gitMove(from, to) {
   try {
     execFileSync3("git", ["mv", source.full, gitPlace(to).full], { cwd: source.dir, stdio: "pipe" });
   } catch (err) {
-    if (!fs11.existsSync(from) && fs11.existsSync(to)) fs11.renameSync(to, from);
+    if (!fs12.existsSync(from) && fs12.existsSync(to)) fs12.renameSync(to, from);
     throw err;
   }
 }
@@ -8446,9 +8456,9 @@ function unstagedWarning(filePath) {
 }
 function moveZone(designDir, from, toZone) {
   const toDir = path14.join(designDir, toZone);
-  fs11.mkdirSync(toDir, { recursive: true });
+  fs12.mkdirSync(toDir, { recursive: true });
   const toPath = path14.join(toDir, path14.basename(from.filePath));
-  if (fs11.existsSync(toPath)) {
+  if (fs12.existsSync(toPath)) {
     throw new Error(`the destination ${path14.basename(toPath)} already exists \u2014 refusing to overwrite it`);
   }
   try {
@@ -8459,7 +8469,7 @@ function moveZone(designDir, from, toZone) {
   } catch (err) {
     return { refusal: `git could not move ${path14.relative(designDir, from.filePath)}, so nothing was moved or changed. ${gitWords(err)}` };
   }
-  fs11.renameSync(from.filePath, toPath);
+  fs12.renameSync(from.filePath, toPath);
   return { toPath, tracked: false };
 }
 function stageMovedFile(filePath) {
@@ -8500,7 +8510,7 @@ function syncBodyH1(content, oldTitle, newTitle) {
   return content.slice(0, end + 4) + lines.join("\n");
 }
 function renameTrddFile(fromPath, toPath) {
-  if (fs11.existsSync(toPath)) {
+  if (fs12.existsSync(toPath)) {
     throw new Error(`the destination ${path14.basename(toPath)} already exists \u2014 refusing to overwrite it`);
   }
   try {
@@ -8511,20 +8521,20 @@ function renameTrddFile(fromPath, toPath) {
   } catch (err) {
     throw new Error(`git could not rename it, so nothing was changed. ${gitWords(err)}`);
   }
-  fs11.renameSync(fromPath, toPath);
+  fs12.renameSync(fromPath, toPath);
   return { tracked: false };
 }
 function undoRenameTrddFile(fromPath, toPath, tracked, originalContent) {
   try {
     if (tracked) gitMove(toPath, fromPath);
-    else fs11.renameSync(toPath, fromPath);
+    else fs12.renameSync(toPath, fromPath);
   } catch {
     try {
-      fs11.renameSync(toPath, fromPath);
+      fs12.renameSync(toPath, fromPath);
     } catch {
     }
   }
-  if (originalContent !== void 0 && fs11.existsSync(fromPath)) {
+  if (originalContent !== void 0 && fs12.existsSync(fromPath)) {
     try {
       atomicWriteSync(fromPath, originalContent);
     } catch {
@@ -8557,7 +8567,7 @@ function renderTrddEdit(source, edits, logLine) {
   return appendApprovalLog(content, logLine);
 }
 function editAt(filePath, edits, logLine) {
-  const source = fs11.readFileSync(filePath, "utf-8");
+  const source = fs12.readFileSync(filePath, "utf-8");
   const next = renderTrddEdit(source, edits, logLine);
   const why = headerWriteRefusal(source, next, filePath, { writes: edits }, "verb");
   if (why) throw classedError("RULE", `refusing the write: ${why}`);
@@ -8566,10 +8576,10 @@ function editAt(filePath, edits, logLine) {
 function undoMoveZone(fromPath, toPath, tracked) {
   try {
     if (tracked) gitMove(toPath, fromPath);
-    else fs11.renameSync(toPath, fromPath);
+    else fs12.renameSync(toPath, fromPath);
   } catch {
     try {
-      fs11.renameSync(toPath, fromPath);
+      fs12.renameSync(toPath, fromPath);
     } catch {
     }
   }
@@ -8645,7 +8655,7 @@ function promoteTrdd(designDir, id, opts) {
         else fields.push([key, value]);
       }
     }
-    const source = fs11.readFileSync(trdd.filePath, "utf-8");
+    const source = fs12.readFileSync(trdd.filePath, "utf-8");
     const refused = headerRefusal(source, renderTrddEdit(source, fields, logLine), trdd.filePath, "move", { writes: fields });
     if (refused) return refused;
     const zoneMove = moveZone(designDir, trdd, "tasks");
@@ -8673,7 +8683,7 @@ function refuseTrdd(designDir, id, opts) {
     const fields = [["column", "refused"], ["updated", opts.iso]];
     if (!trdd.frontmatter?.status) fields.push(["status", statusForZone("proposals")]);
     const logLine = `- ${opts.iso} \u2014 REFUSED by ${opts.approver}${reqStr}.${reasonTail(opts.reason ?? "refused at proposal gate")}`;
-    const source = fs11.readFileSync(trdd.filePath, "utf-8");
+    const source = fs12.readFileSync(trdd.filePath, "utf-8");
     const refused = headerRefusal(source, renderTrddEdit(source, fields, logLine), trdd.filePath, "move", { writes: fields });
     if (refused) return refused;
     editAt(trdd.filePath, fields, logLine);
@@ -8699,7 +8709,7 @@ async function refreshDependents(designDir, id, iso) {
   for (const zone of ["tasks", "proposals"]) {
     for (const file of listTrddFiles(designDir, zone)) {
       try {
-        if (!fs11.existsSync(file) || !fs11.readFileSync(file, "utf-8").toUpperCase().includes(id)) continue;
+        if (!fs12.existsSync(file) || !fs12.readFileSync(file, "utf-8").toUpperCase().includes(id)) continue;
         const change = await refreshDependent(designDir, idFromFilename(path14.basename(file)) ?? "", iso, id);
         if (change) changes.push(change);
       } catch (err) {
@@ -8719,13 +8729,13 @@ function refreshDependent(designDir, id, iso, dependency) {
       return null;
     }
     if (trdd.parseError) {
-      if (/depends-on/.test(fs11.readFileSync(trdd.filePath, "utf-8"))) console.error(`trddgrep: ${trdd.id} names TRDD-${dependency} and was not updated: ${oneLine(trdd.parseError)}`);
+      if (/depends-on/.test(fs12.readFileSync(trdd.filePath, "utf-8"))) console.error(`trddgrep: ${trdd.id} names TRDD-${dependency} and was not updated: ${oneLine(trdd.parseError)}`);
       return null;
     }
     const state = await dependencyState(designDir, trdd.frontmatter ?? {});
     if (!state?.deps.some((d) => d.kind === "trdd" && d.id === dependency)) return null;
     const { edits, moved } = dependencyEdits(dependencyCard(trdd), state.open);
-    const before = fs11.readFileSync(trdd.filePath, "utf-8");
+    const before = fs12.readFileSync(trdd.filePath, "utf-8");
     let content = withFields(before, edits);
     if (content === before) return null;
     content = setFrontmatterField(content, "updated", iso);
@@ -8874,7 +8884,7 @@ function advanceColumnOnly(designDir, id, column, opts) {
       }
       if (trdd.column !== "blocked") setPreBlockColumn = heldColumn || "backburner";
     }
-    const before = fs11.readFileSync(trdd.filePath, "utf-8");
+    const before = fs12.readFileSync(trdd.filePath, "utf-8");
     let content = before;
     content = migrateLegacyApprovalTier(content).content;
     content = setFrontmatterField(content, "column", column);
@@ -8976,7 +8986,7 @@ async function nptGateRefusal(designDir, trdd, column) {
 }
 function notAsked(id) {
   return (file, why) => {
-    if (typeof why !== "string" && !fs11.existsSync(file)) return;
+    if (typeof why !== "string" && !fs12.existsSync(file)) return;
     console.error(`trddgrep: ${path14.basename(file)} cannot be read, so it was not asked whether it lists TRDD-${id}: ${oneLine(typeof why === "string" ? why : why.message)}`);
   };
 }
@@ -8985,7 +8995,7 @@ function openHoldersOf(designDir, id) {
     (zone) => listTrddFiles(designDir, zone).flatMap((file) => {
       let card = null;
       try {
-        const text3 = fs11.readFileSync(file, "utf-8");
+        const text3 = fs12.readFileSync(file, "utf-8");
         if (text3.toUpperCase().includes(id)) card = parseTrddFile(file, zone);
         if (card?.parseError && /derived-trdds/.test(text3)) notAsked(id)(file, card.parseError);
       } catch (err) {
@@ -9033,7 +9043,7 @@ async function derivedLinkGateRefusal(designDir, trdd, column, archiving = false
 async function stateClaimGateRefusal(trdd, column, archiving = false) {
   if (!archiving && !DEFINITIVE_COLUMNS.has(column)) return null;
   const { currentStateClaim: currentStateClaim2, bodyClaimAgreesWithColumn: bodyClaimAgreesWithColumn2 } = await Promise.resolve().then(() => (init_trdd_doctor(), trdd_doctor_exports));
-  const found = currentStateClaim2(fs11.readFileSync(trdd.filePath, "utf-8").split("\n"));
+  const found = currentStateClaim2(fs12.readFileSync(trdd.filePath, "utf-8").split("\n"));
   if (found === void 0 || bodyClaimAgreesWithColumn2(found.claim, column)) return null;
   const shown = found.claim.length > 120 ? `${found.claim.slice(0, 119)}\u2026` : found.claim;
   return `${trdd.id} cannot ${DEFINITIVE_COLUMNS.has(column) ? `move to '${column}'` : "be archived"} \u2014 line ${found.index + 1} of the file says that its state is "${shown}", and the text of a finished or archived card cannot be changed afterwards (lint: BODY-STATE-CLAIM). Reword that line with \`${toolCommand("trddgrep")} edit ${trdd.id} --at-line ${found.index + 1} --expect "<the whole line>" --replace "<the new line>"\`, or empty it with \`--replace "" --allow-empty-replace\`, then move`;
@@ -9062,7 +9072,7 @@ function orderGate(trdd, column, allowSkip, reason) {
 function homePathGateRefusal(trdd, logText) {
   const refuse2 = (where) => `refusing to finish or archive ${trdd.id}: ${where} holds a home folder path, or text a release check reads as one (/Users/<name>/ or /home/<name>/, also inside a longer path); start a relative path at that folder without the leading slash, or write the account segment as <name>, in web links and routes too; a real link cannot be kept as written (reopen a finished card with move first; an archived card can no longer be edited)`;
   if (namesAccount(logText ?? ``)) return refuse2(`the reason`);
-  const at = fs11.readFileSync(trdd.filePath, `utf-8`).split(`
+  const at = fs12.readFileSync(trdd.filePath, `utf-8`).split(`
 `).findIndex(namesAccount);
   return at < 0 ? null : refuse2(`line ${at + 1}`);
 }
@@ -9203,7 +9213,7 @@ function lowerMandate(designDir, id, value, opts) {
     }
     const floor = String(trdd.frontmatter?.["min-approval-requirement"] ?? TIER_TO_REQUIREMENT[String(trdd.frontmatter?.["approval-tier"])] ?? "none").trim().toLowerCase();
     const short = AUTHORITY_RANK[value] < (AUTHORITY_RANK[floor] ?? 0) ? ` This is below min-approval-requirement: ${floor}, so this TRDD still needs that approval and lint reports it.` : "";
-    const before = fs11.readFileSync(trdd.filePath, "utf-8");
+    const before = fs12.readFileSync(trdd.filePath, "utf-8");
     const content = appendApprovalLog(
       setFrontmatterField(before, "mandated-by", value),
       `- ${opts.iso} \u2014 mandated-by lowered from ${was} to ${value} by ${opts.approver}.${reasonTail(opts.reason)}${short}`
@@ -9234,7 +9244,7 @@ function unsetTrddField(designDir, id, field, opts) {
     if (kept) return { ok: false, status: 409, error: kept };
     const finished = frozenRefusal(trdd, `to remove \`${field}:\``);
     if (finished) return { ok: false, status: 409, error: finished };
-    const before = fs11.readFileSync(trdd.filePath, "utf-8");
+    const before = fs12.readFileSync(trdd.filePath, "utf-8");
     const migrated = migrateLegacyApprovalTier(before).content;
     let content = removeFrontmatterField(migrated, field);
     if (removeFrontmatterField(before, field) === before) return { ok: false, status: 409, error: `refusing the set: ${trdd.id} has no \`${field}:\`, so there is nothing to remove` };
@@ -9292,7 +9302,7 @@ function setTrddFieldOnly(designDir, id, field, value, opts) {
     if (named2 && !named2.ok) return { ok: false, status: 409, error: `refusing the set \u2014 ${named2.error}; nothing was changed` };
     const derived = field === "npt" || field === "eht" || field === "derived-trdds" ? derivedEdits(designDir, trdd, field, value) : null;
     if (typeof derived === "string") return { ok: false, status: 409, error: `refusing the set \u2014 ${derived}; nothing was changed` };
-    const before = fs11.readFileSync(trdd.filePath, "utf-8");
+    const before = fs12.readFileSync(trdd.filePath, "utf-8");
     let content = migrateLegacyApprovalTier(before).content;
     content = setFrontmatterField(content, field, value);
     if (derived) content = withFields(content, derived);
@@ -9347,7 +9357,7 @@ ${field}: ${value}
         };
       }
       if (target !== trdd.filePath) {
-        if (fs11.existsSync(target)) {
+        if (fs12.existsSync(target)) {
           return {
             ok: false,
             status: 409,
@@ -9417,7 +9427,7 @@ function appendTrddSection(designDir, id, heading, text3, opts) {
     const addsBlock = /^(#{1,6}(\s|$)|```|~~~|<|[-=]+$|([-*+]|\d+[.)])\s+\[[ xX]\])/.test(text3.trim());
     const finished = isApprovalLog && !addsBlock ? null : frozenRefusal(trdd, isApprovalLog ? "an Approval log line that is a heading, a setext underline, a code fence, an HTML opener or a task box" : "the append");
     if (finished) return { ok: false, status: 409, error: finished };
-    let content = fs11.readFileSync(trdd.filePath, "utf-8");
+    let content = fs12.readFileSync(trdd.filePath, "utf-8");
     const willCreate = findHeadingLine(content.split("\n"), heading) === -1;
     if (willCreate && !opts.create) {
       return {
@@ -9446,7 +9456,7 @@ function checkTrddBox(designDir, id, ordinal, opts) {
     if (archived) return { ok: false, status: 409, error: archived };
     const finished = frozenRefusal(trdd, "to change a checkbox");
     if (finished) return { ok: false, status: 409, error: finished };
-    const content = fs11.readFileSync(trdd.filePath, "utf-8");
+    const content = fs12.readFileSync(trdd.filePath, "utf-8");
     const lines = content.split("\n");
     const mark = opts.check === false ? " " : "x";
     const boxes = acceptanceBoxes(lines);
@@ -9562,7 +9572,7 @@ function archiveTrddOnly(designDir, id, opts) {
       clearNote = opts.clearBlocker ? " Cleared blocked-by (--clear-blocker override)." : " Cleared blocked-by (all blockers terminal).";
     }
     const logLine = opts.state ? `- ${opts.iso} \u2014 ${opts.state.toUpperCase()} by ${opts.approver}.${reasonTail(opts.reason ?? `archived as ${opts.state} (from column ${trdd.column || "none"})`)}${clearNote}${order.log}` : `- ${opts.iso} \u2014 ARCHIVED (column kept: ${finalColumn}) by ${opts.approver}.${reasonTail(opts.reason ?? "archived as-is \u2014 definitive")}`;
-    const source = fs11.readFileSync(trdd.filePath, "utf-8");
+    const source = fs12.readFileSync(trdd.filePath, "utf-8");
     const refused = headerRefusal(source, renderTrddEdit(source, edits, logLine), trdd.filePath, "archive", { writes: edits });
     if (refused) return refused;
     const stagedMove = opts.worktreeOnly ? void 0 : moveZone(designDir, trdd, "archived");
@@ -9630,7 +9640,7 @@ __export(kanban_export_exports, {
   write: () => write,
   writeCounts: () => writeCounts
 });
-import fs12 from "node:fs";
+import fs13 from "node:fs";
 function cardOf(trdd, project, scope) {
   const { filePath: file, zone } = trdd;
   const fm = trdd.frontmatter ?? {};
@@ -9672,8 +9682,8 @@ function readKanban(designDirs, filter2 = {}) {
     }
     let real;
     try {
-      real = fs12.realpathSync(dir);
-      if (!fs12.statSync(real).isDirectory()) throw new Error("not a folder");
+      real = fs13.realpathSync(dir);
+      if (!fs13.statSync(real).isDirectory()) throw new Error("not a folder");
     } catch (err) {
       kanban.unread.push({ path: dir, reason: err.code === "ENOENT" ? "the folder is gone" : err.message });
       continue;
@@ -9797,7 +9807,7 @@ var design_root_exports = {};
 __export(design_root_exports, {
   findDesignRoot: () => findDesignRoot
 });
-import fs13 from "fs";
+import fs14 from "fs";
 import path15 from "path";
 function findDesignRoot(start = process.cwd()) {
   const lexStart = path15.resolve(start);
@@ -9812,7 +9822,7 @@ function findDesignRoot(start = process.cwd()) {
   };
   let realTop;
   try {
-    realTop = fs13.realpathSync(top);
+    realTop = fs14.realpathSync(top);
   } catch {
     return notFound;
   }
@@ -9825,7 +9835,7 @@ function findDesignRoot(start = process.cwd()) {
     }
     let realA;
     try {
-      realA = fs13.realpathSync(a);
+      realA = fs14.realpathSync(a);
     } catch {
       break;
     }
@@ -9833,7 +9843,7 @@ function findDesignRoot(start = process.cwd()) {
   }
   if (localDir === null) {
     try {
-      const segs = path15.relative(realTop, fs13.realpathSync(lexStart)).split(path15.sep);
+      const segs = path15.relative(realTop, fs14.realpathSync(lexStart)).split(path15.sep);
       for (let i = 0; i + 1 < segs.length; i++) {
         if (segs[i] === ".claude" && segs[i + 1] === "local") {
           return { designDir: path15.join(lexStart, DESIGN_DIRNAME), rule: "local-scope", boundary: null };
@@ -9846,14 +9856,14 @@ function findDesignRoot(start = process.cwd()) {
   for (; ; ) {
     let realD;
     try {
-      realD = fs13.realpathSync(d);
+      realD = fs14.realpathSync(d);
     } catch {
       return notFound;
     }
     const rel = path15.relative(realTop, realD);
     if (rel === ".." || rel.startsWith(".." + path15.sep) || path15.isAbsolute(rel)) return notFound;
     const cand = path15.join(d, DESIGN_DIRNAME);
-    if (fs13.existsSync(cand) && fs13.statSync(cand).isDirectory()) {
+    if (fs14.existsSync(cand) && fs14.statSync(cand).isDirectory()) {
       if (d === lexStart) return { designDir: cand, rule: "cwd", boundary: localDir ?? top };
       return { designDir: cand, rule: localDir === null ? "walk-up" : "local-walk-up", boundary: localDir ?? top };
     }

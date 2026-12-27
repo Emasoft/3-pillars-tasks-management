@@ -4,7 +4,7 @@ title: another HOME opens the folder of an agent group
 column: testing
 status: tasked
 created: 2026-12-27T21:00:09+0100
-updated: 2026-12-27T21:00:12+0100
+updated: 2026-12-27T21:12:07+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -31,6 +31,11 @@ The home folder of the account database is asked as well as HOME. What stays: a 
 
 - [x] with another HOME all four tools refuse the folder of a group in the home folder of the account, for reading and writing, held by a test that failed before
 - [ ] it is in a release
+- [x] another letter case of the folder names, which macOS and Windows open all the same, and a link to the groups with a group that is not there yet are refused too, held by a test that failed before
+
+## Notes
+
+2026-12-27, what was tried: with another HOME, and with another letter case, trddgrep opened a made-up group folder and showed its empty board. That the other three tools and writing got past as well follows from the shared groupOf and was not tried on the old code. bin/lib/trddgrep.mjs is not in the commits, because the scanner refuses it; the release copy builds it.
 
 ## Approval log
 

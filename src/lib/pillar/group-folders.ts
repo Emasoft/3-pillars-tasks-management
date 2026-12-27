@@ -10,9 +10,9 @@
  * the owner (TRDD-BKF4CA49). Until a server can vouch, nobody is known to be a member, and the tools refuse every such folder, read and write
  * alike. Nothing here creates one: outside the harness there are no groups.
  */
+import fs from 'fs'
 import os from 'os'
 import path from 'path'
-import { corpusIdentity } from '../corpus-identity'
 
 const FOLDER = ['.claude', 'cross-projects-coordination']
 
@@ -25,12 +25,27 @@ function accountHome(): string[] {
   }
 }
 
-/** The group in whose folder this path lies, or null. A link to it is seen through, and so is a folder that is not there yet. */
+/** The path as the disk spells it, links and letter case, as far as it is there; what is not there yet stays as given. */
+function onDisk(target: string): string {
+  const rest: string[] = []
+  for (let at = path.resolve(target); ; at = path.dirname(at)) {
+    try {
+      return path.join(fs.realpathSync.native(at), ...rest)
+    } catch {
+      if (path.dirname(at) === at) return path.resolve(target)
+      rest.unshift(path.basename(at))
+    }
+  }
+}
+
+/**
+ * The group in whose folder this path lies, or null. A link to it is seen through, and so is a folder that is not there yet. Letter case is
+ * ignored, because macOS and Windows open a folder by any; where it counts, only a folder that nearly has this name is refused with it.
+ */
 export function groupOf(target: string, home: string = os.homedir()): string | null {
   for (const groups of [home, ...accountHome()].map((dir) => path.join(dir, ...FOLDER))) {
-    for (const [base, at] of [[groups, path.resolve(target)], [corpusIdentity(groups), corpusIdentity(target)]]) {
-      const [group] = path.relative(base, at).split(path.sep)
-      if (group !== '' && group !== '..' && !path.isAbsolute(path.relative(base, at))) return group
+    for (const [base, at] of [[path.resolve(groups), path.resolve(target)], [onDisk(groups), onDisk(target)]]) {
+      if (at.toLowerCase().startsWith(base.toLowerCase() + path.sep)) return at.split(path.sep)[base.split(path.sep).length]
     }
   }
   return null

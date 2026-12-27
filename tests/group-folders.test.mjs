@@ -67,6 +67,14 @@ test('no link, no variable and no old entry of the registry leads around it', ()
   for (const dir of [path.join(T, 'innocent', 'design'), path.join(T, 'all-groups', 'clawd', 'design'), path.join(HOME, '.claude', 'x', '..', 'cross-projects-coordination', 'clawd', 'design')]) {
     assert.match(run('trddgrep', ['--design-dir', dir]).all, /belongs to the group "clawd"/, dir)
   }
+  // macOS and Windows open a folder by any letter case; a group that is not there yet is seen through a link as well.
+  for (const dir of [path.join(HOME, '.claude', 'CROSS-Projects-coordination', 'clawd', 'design'), path.join(HOME, '.CLAUDE', 'cross-projects-coordination', 'clawd', 'design'), path.join(T, 'ALL-groups', 'clawd', 'design')]) {
+    if (fs.existsSync(dir)) assert.match(run('trddgrep', ['--design-dir', dir]).all, /belongs to the group "clawd"/, dir)
+  }
+  for (const dir of [path.join(T, 'all-groups', 'later', 'design'), path.join(HOME, '.claude', 'CROSS-Projects-coordination', 'later', 'design')]) {
+    assert.match(run('prrdgrep', ['--design-dir', dir, 'init']).all, /belongs to the group "later"/, dir)
+    assert.equal(fs.existsSync(path.dirname(dir)), false)
+  }
   // Who sets a variable is the caller, so no variable opens it.
   for (const env of [{ AID_AUTH: 'x', AIM_AGENT_ID: 'x', AIM_AGENT_NAME: 'x' }, { PILLARS_USER_DESIGN_DIR: GROUP }]) assert.equal(run('trddgrep', ['--design-dir', GROUP], { env }).code, 2)
   assert.match(run('prrdgrep', ['init', '--scope', 'user'], { env: { PILLARS_USER_DESIGN_DIR: GROUP } }).all, /belongs to the group "clawd"/)

@@ -4,7 +4,7 @@ title: defects of the write guard and of handoffs found before the release after
 column: dev
 status: tasked
 created: 2026-12-27T14:35:14+0100
-updated: 2026-12-27T17:01:08+0100
+updated: 2026-12-27T21:12:08+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -26,6 +26,10 @@ Found by the review of the release candidate on 2026-12-27; each is cross-checke
 ## Acceptance
 
 - [ ] each confirmed case is held by a test, and what the guard cannot see is said in the README
+
+## Notes
+
+2026-12-27, decided by the main agent: a command that sources a long file (over 16 KiB) or one whose writes cannot be placed, and reads design in the same call, stays refused. A first fix followed functions, aliases and the last word of each command through several hundred lines; that is too much for a security check, and the refusal says how to go on (read in one command, write in another).
 
 ## Approval log
 

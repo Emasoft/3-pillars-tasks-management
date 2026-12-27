@@ -56,6 +56,7 @@ var init_corpus_identity = __esm({
 });
 
 // src/lib/pillar/group-folders.ts
+import fs2 from "fs";
 import os from "os";
 import path2 from "path";
 function accountHome() {
@@ -65,11 +66,21 @@ function accountHome() {
     return [];
   }
 }
+function onDisk(target) {
+  const rest = [];
+  for (let at = path2.resolve(target); ; at = path2.dirname(at)) {
+    try {
+      return path2.join(fs2.realpathSync.native(at), ...rest);
+    } catch {
+      if (path2.dirname(at) === at) return path2.resolve(target);
+      rest.unshift(path2.basename(at));
+    }
+  }
+}
 function groupOf(target, home = os.homedir()) {
   for (const groups of [home, ...accountHome()].map((dir) => path2.join(dir, ...FOLDER))) {
-    for (const [base, at] of [[groups, path2.resolve(target)], [corpusIdentity(groups), corpusIdentity(target)]]) {
-      const [group] = path2.relative(base, at).split(path2.sep);
-      if (group !== "" && group !== ".." && !path2.isAbsolute(path2.relative(base, at))) return group;
+    for (const [base, at] of [[path2.resolve(groups), path2.resolve(target)], [onDisk(groups), onDisk(target)]]) {
+      if (at.toLowerCase().startsWith(base.toLowerCase() + path2.sep)) return at.split(path2.sep)[base.split(path2.sep).length];
     }
   }
   return null;
@@ -82,7 +93,6 @@ function groupRefusal(designDir) {
 var FOLDER;
 var init_group_folders = __esm({
   "src/lib/pillar/group-folders.ts"() {
-    init_corpus_identity();
     FOLDER = [".claude", "cross-projects-coordination"];
   }
 });
@@ -311,7 +321,7 @@ var init_freshness = __esm({
 });
 
 // src/lib/pillar/design-root.ts
-import fs2 from "fs";
+import fs3 from "fs";
 import path5 from "path";
 function findDesignRoot(start = process.cwd()) {
   const lexStart = path5.resolve(start);
@@ -326,7 +336,7 @@ function findDesignRoot(start = process.cwd()) {
   };
   let realTop;
   try {
-    realTop = fs2.realpathSync(top);
+    realTop = fs3.realpathSync(top);
   } catch {
     return notFound;
   }
@@ -339,7 +349,7 @@ function findDesignRoot(start = process.cwd()) {
     }
     let realA;
     try {
-      realA = fs2.realpathSync(a);
+      realA = fs3.realpathSync(a);
     } catch {
       break;
     }
@@ -347,7 +357,7 @@ function findDesignRoot(start = process.cwd()) {
   }
   if (localDir === null) {
     try {
-      const segs = path5.relative(realTop, fs2.realpathSync(lexStart)).split(path5.sep);
+      const segs = path5.relative(realTop, fs3.realpathSync(lexStart)).split(path5.sep);
       for (let i = 0; i + 1 < segs.length; i++) {
         if (segs[i] === ".claude" && segs[i + 1] === "local") {
           return { designDir: path5.join(lexStart, DESIGN_DIRNAME), rule: "local-scope", boundary: null };
@@ -360,14 +370,14 @@ function findDesignRoot(start = process.cwd()) {
   for (; ; ) {
     let realD;
     try {
-      realD = fs2.realpathSync(d);
+      realD = fs3.realpathSync(d);
     } catch {
       return notFound;
     }
     const rel = path5.relative(realTop, realD);
     if (rel === ".." || rel.startsWith(".." + path5.sep) || path5.isAbsolute(rel)) return notFound;
     const cand = path5.join(d, DESIGN_DIRNAME);
-    if (fs2.existsSync(cand) && fs2.statSync(cand).isDirectory()) {
+    if (fs3.existsSync(cand) && fs3.statSync(cand).isDirectory()) {
       if (d === lexStart) return { designDir: cand, rule: "cwd", boundary: localDir ?? top };
       return { designDir: cand, rule: localDir === null ? "walk-up" : "local-walk-up", boundary: localDir ?? top };
     }
@@ -1140,7 +1150,7 @@ var init_prrd_number_record = __esm({
 });
 
 // src/lib/pillar/prrd-init.ts
-import fs3 from "fs";
+import fs4 from "fs";
 import path6 from "path";
 import { spawnSync } from "child_process";
 function normalizeProjectId(name) {
@@ -1195,18 +1205,18 @@ function prrdSkeleton(project, canonicalSource, projectId, now = /* @__PURE__ */
 }
 function ensureDir(dir, recursive, steps) {
   try {
-    fs3.mkdirSync(dir, { recursive: false });
+    fs4.mkdirSync(dir, { recursive: false });
     steps.push({ action: "created", path: dir });
     return;
   } catch (err) {
     const code = err.code;
     if (code === "ENOENT" && recursive) {
-      fs3.mkdirSync(path6.dirname(dir), { recursive: true });
+      fs4.mkdirSync(path6.dirname(dir), { recursive: true });
       return ensureDir(dir, false, steps);
     }
     if (code !== "EEXIST") throw err;
   }
-  if (!fs3.statSync(dir).isDirectory()) {
+  if (!fs4.statSync(dir).isDirectory()) {
     throw classedError("RULE", `init refused: ${dir} exists and is not a directory \u2014 nothing there was changed`);
   }
   steps.push({ action: "kept", path: dir });
@@ -1228,14 +1238,14 @@ function ensurePatternIgnored(gitignoreDir, pattern, probeRel, refusal, steps, w
     steps.push({ action: "gitignore-already-ignored", path: gitignore });
     return;
   }
-  const existed = fs3.existsSync(gitignore);
-  const before = existed ? fs3.readFileSync(gitignore, "utf8") : "";
+  const existed = fs4.existsSync(gitignore);
+  const before = existed ? fs4.readFileSync(gitignore, "utf8") : "";
   const sep = before === "" || before.endsWith("\n") ? "" : "\n";
-  fs3.appendFileSync(gitignore, `${sep}${pattern}
+  fs4.appendFileSync(gitignore, `${sep}${pattern}
 `);
   if (!isIgnored(gitignoreDir, probeRel, refusal)) {
-    if (!existed) fs3.rmSync(gitignore, { force: true });
-    else fs3.writeFileSync(gitignore, before);
+    if (!existed) fs4.rmSync(gitignore, { force: true });
+    else fs4.writeFileSync(gitignore, before);
     throw new IgnoreNotAchievedError(`${refusal}: appended ${pattern} to ${gitignore} but git still does not ignore ${probeRel}`);
   }
   steps.push({ action: "gitignore-appended", path: gitignore });
@@ -1269,7 +1279,7 @@ function initPrrdScope(scope, designDir, home, now = /* @__PURE__ */ new Date())
   if (scope === "user") {
     const isDir = (p) => {
       try {
-        return fs3.statSync(p).isDirectory();
+        return fs4.statSync(p).isDirectory();
       } catch {
         return false;
       }
@@ -1311,7 +1321,7 @@ function initPrrdScope(scope, designDir, home, now = /* @__PURE__ */ new Date())
   const project = scope === "user" ? "user" : path6.basename(path6.resolve(ownerRoot));
   const projectId = scope === "user" ? null : normalizeProjectId(path6.basename(mainCheckoutRoot(ownerRoot) ?? path6.resolve(ownerRoot)));
   try {
-    fs3.writeFileSync(prrdPath, prrdSkeleton(project, canonicalSource, projectId, now), { flag: "wx" });
+    fs4.writeFileSync(prrdPath, prrdSkeleton(project, canonicalSource, projectId, now), { flag: "wx" });
     steps.push({ action: "created", path: prrdPath });
     if (projectId !== null) steps.push({ action: "project-id", path: projectId });
     if (scope !== "user" && projectId === null) {
@@ -1593,7 +1603,7 @@ var init_trdd_body = __esm({
 });
 
 // src/lib/pillar/self-name.ts
-import fs4 from "fs";
+import fs5 from "fs";
 import path7 from "path";
 function shellWord(s) {
   return /^[A-Za-z0-9_@%+=:,./-]+$/.test(s) ? s : `'${s.replace(/'/g, `'\\''`)}'`;
@@ -1608,7 +1618,7 @@ function toolCommand(name, argv1 = process.argv[1]) {
   candidates.push(path7.join(dir, `${name}.mjs`), path7.join(dir, name));
   for (const cand of candidates) {
     try {
-      if (fs4.statSync(cand).isFile()) return shellWord(path7.normalize(cand));
+      if (fs5.statSync(cand).isFile()) return shellWord(path7.normalize(cand));
     } catch {
     }
   }
@@ -1616,10 +1626,10 @@ function toolCommand(name, argv1 = process.argv[1]) {
 }
 function runsThisCopy(hit, name, bundle) {
   const launcher = path7.join(path7.dirname(bundle), "..", name);
-  const real = fs4.realpathSync(hit);
-  if ([bundle, launcher, `${launcher}.mjs`].some((own) => fs4.existsSync(own) && fs4.realpathSync(own) === real)) return true;
-  if (fs4.statSync(real).size > 65536) return false;
-  const text = fs4.readFileSync(real, "utf8");
+  const real = fs5.realpathSync(hit);
+  if ([bundle, launcher, `${launcher}.mjs`].some((own) => fs5.existsSync(own) && fs5.realpathSync(own) === real)) return true;
+  if (fs5.statSync(real).size > 65536) return false;
+  const text = fs5.readFileSync(real, "utf8");
   return text.includes(launcher) || text.includes(shellWord(launcher));
 }
 function runningCopyLines(name, argv1 = process.argv[1], searched = process.env.PATH ?? "") {
@@ -1629,8 +1639,8 @@ function runningCopyLines(name, argv1 = process.argv[1], searched = process.env.
   for (const dir of searched.split(path7.delimiter)) {
     const hit = path7.join(dir || ".", name);
     try {
-      fs4.accessSync(hit, fs4.constants.X_OK);
-      if (!fs4.statSync(hit).isFile()) continue;
+      fs5.accessSync(hit, fs5.constants.X_OK);
+      if (!fs5.statSync(hit).isFile()) continue;
       if (!runsThisCopy(hit, name, bundle)) lines.push(`shadowed-by=${hit}`);
       break;
     } catch {
@@ -5342,7 +5352,7 @@ var require_parse = __commonJS({
 var require_gray_matter = __commonJS({
   "node_modules/gray-matter/index.js"(exports, module) {
     "use strict";
-    var fs10 = __require("fs");
+    var fs11 = __require("fs");
     var sections = require_section_matter();
     var defaults = require_defaults();
     var stringify = require_stringify();
@@ -5426,7 +5436,7 @@ var require_gray_matter = __commonJS({
       return stringify(file, data, options);
     };
     matter2.read = function(filepath, options) {
-      const str = fs10.readFileSync(filepath, "utf8");
+      const str = fs11.readFileSync(filepath, "utf8");
       const file = matter2(str, options);
       file.path = filepath;
       return file;
@@ -5639,12 +5649,12 @@ var init_fence_mask = __esm({
 });
 
 // src/lib/pillar/store.ts
-import fs5 from "fs";
+import fs6 from "fs";
 import path9 from "path";
 function assertCorpusRoot(root, kind) {
   let st;
   try {
-    st = fs5.statSync(root);
+    st = fs6.statSync(root);
   } catch (err) {
     const code = err?.code;
     throw classedError(
@@ -5657,7 +5667,7 @@ function assertCorpusRoot(root, kind) {
 function listDocuments(root, kind, zone) {
   const dir = zone ? path9.join(root, zone) : root;
   if (kind.subfolders) return readSubfolders(root, kind, zone).files;
-  return entriesOf(dir, kind, () => fs5.readdirSync(dir)).filter((n) => kind.isDocument(n)).sort().map((n) => path9.join(dir, n));
+  return entriesOf(dir, kind, () => fs6.readdirSync(dir)).filter((n) => kind.isDocument(n)).sort().map((n) => path9.join(dir, n));
 }
 function entriesOf(dir, kind, read) {
   try {
@@ -5672,10 +5682,10 @@ function readSubfolders(root, kind, zone) {
   const files = [];
   const linked = [];
   const read = (dir) => {
-    for (const entry2 of entriesOf(dir, kind, () => fs5.readdirSync(dir, { withFileTypes: true }))) {
+    for (const entry2 of entriesOf(dir, kind, () => fs6.readdirSync(dir, { withFileTypes: true }))) {
       const at = path9.join(dir, entry2.name);
       const isLink = entry2.isSymbolicLink();
-      if (entry2.isDirectory() || isLink && fs5.statSync(at, { throwIfNoEntry: false })?.isDirectory()) {
+      if (entry2.isDirectory() || isLink && fs6.statSync(at, { throwIfNoEntry: false })?.isDirectory()) {
         if (kind.zones.includes(path9.relative(root, at))) continue;
         if (isLink) linked.push(at);
         else read(at);
@@ -5693,7 +5703,7 @@ function linkedFolders(root, kind) {
 function readDocument(filePath, kind, zone) {
   let raw;
   try {
-    raw = fs5.readFileSync(filePath, "utf-8");
+    raw = fs6.readFileSync(filePath, "utf-8");
   } catch (err) {
     if (err?.code === "ENOENT") return null;
     throw new Error(`cannot read ${kind.label} ${filePath}: ${err.message}`);
@@ -6175,7 +6185,7 @@ var init_trdd_header_guard = __esm({
 });
 
 // src/lib/pillar/edit-guard.ts
-import fs6 from "fs";
+import fs7 from "fs";
 import path11 from "path";
 function prrdParts(id) {
   const m = /^([GS])(\d+)\.(\d+)$/.exec(id);
@@ -6675,7 +6685,7 @@ function lintPillarCorpus(root, kind) {
     if (doc.parseError) {
       findings.push({ filePath: doc.filePath, line: 1, message: `frontmatter does not parse: ${doc.parseError}` });
     }
-    const raw = fs6.readFileSync(doc.filePath, "utf-8");
+    const raw = fs7.readFileSync(doc.filePath, "utf-8");
     const lines = raw.split("\n");
     findings.push(...lintPillarLines(kind, lines, { filePath: doc.filePath, corpusRecords }), ...lintPrrdUpkeep(kind, lines, doc.filePath));
   }
@@ -7151,11 +7161,11 @@ var init_trdd_validation_evidence = __esm({
 });
 
 // src/lib/trdd-validation-read.ts
-import fs7 from "node:fs";
+import fs8 from "node:fs";
 import path13 from "node:path";
 function entry(file) {
   try {
-    return fs7.lstatSync(file, { bigint: true });
+    return fs8.lstatSync(file, { bigint: true });
   } catch (error) {
     if (error.code === "ENOENT") return null;
     throw error;
@@ -7174,33 +7184,33 @@ function readValidationFile(root, dir, name) {
   if (!prrd && !card) return unavailable;
   try {
     const rootEntry = entry(root);
-    if (!rootEntry?.isDirectory() || fs7.realpathSync.native(root) !== root) return unavailable;
-    const rootStillSelected = () => sameEntry2(rootEntry, entry(root)) && fs7.realpathSync.native(root) === root;
+    if (!rootEntry?.isDirectory() || fs8.realpathSync.native(root) !== root) return unavailable;
+    const rootStillSelected = () => sameEntry2(rootEntry, entry(root)) && fs8.realpathSync.native(root) === root;
     const folder = path13.join(root, dir);
     const folderEntry = entry(folder);
     if (!folderEntry) return rootStillSelected() && !entry(folder) ? missing : unavailable;
-    if (!folderEntry.isDirectory() || fs7.realpathSync.native(folder) !== folder) return unavailable;
-    const folderStillSelected = () => rootStillSelected() && sameEntry2(folderEntry, entry(folder)) && fs7.realpathSync.native(folder) === folder;
+    if (!folderEntry.isDirectory() || fs8.realpathSync.native(folder) !== folder) return unavailable;
+    const folderStillSelected = () => rootStillSelected() && sameEntry2(folderEntry, entry(folder)) && fs8.realpathSync.native(folder) === folder;
     const file = path13.join(folder, name);
     const observed = entry(file);
     if (!observed) return folderStillSelected() && !entry(file) ? missing : unavailable;
-    if (!observed.isFile() || observed.nlink !== 1n || fs7.realpathSync.native(file) !== file) return unavailable;
+    if (!observed.isFile() || observed.nlink !== 1n || fs8.realpathSync.native(file) !== file) return unavailable;
     if (observed.size > BigInt(MAX_VALIDATION_SNAPSHOT_BYTES)) return oversize;
-    const flags = fs7.constants.O_RDONLY | (fs7.constants.O_NOFOLLOW ?? 0) | (fs7.constants.O_NONBLOCK ?? 0);
-    const fd = fs7.openSync(file, flags);
+    const flags = fs8.constants.O_RDONLY | (fs8.constants.O_NOFOLLOW ?? 0) | (fs8.constants.O_NONBLOCK ?? 0);
+    const fd = fs8.openSync(file, flags);
     try {
-      if (!sameFile2(observed, fs7.fstatSync(fd, { bigint: true })) || !folderStillSelected()) return unavailable;
+      if (!sameFile2(observed, fs8.fstatSync(fd, { bigint: true })) || !folderStillSelected()) return unavailable;
       const buffer = Buffer.alloc(Number(observed.size) + 1);
       let size = 0;
       while (size < buffer.length) {
-        const count = fs7.readSync(fd, buffer, size, buffer.length - size, null);
+        const count = fs8.readSync(fd, buffer, size, buffer.length - size, null);
         if (count === 0) break;
         size += count;
       }
-      if (size !== Number(observed.size) || !sameFile2(observed, fs7.fstatSync(fd, { bigint: true })) || !folderStillSelected() || !sameFile2(observed, entry(file))) return unavailable;
+      if (size !== Number(observed.size) || !sameFile2(observed, fs8.fstatSync(fd, { bigint: true })) || !folderStillSelected() || !sameFile2(observed, entry(file))) return unavailable;
       return { kind: "read", bytes: buffer.subarray(0, size) };
     } finally {
-      fs7.closeSync(fd);
+      fs8.closeSync(fd);
     }
   } catch {
     return unavailable;
@@ -7218,11 +7228,11 @@ var init_trdd_validation_read = __esm({
 });
 
 // src/lib/trdd-validation-target.ts
-import fs8 from "node:fs";
+import fs9 from "node:fs";
 import path14 from "node:path";
 function statEntry(filePath) {
   try {
-    return fs8.lstatSync(filePath);
+    return fs9.lstatSync(filePath);
   } catch (error) {
     if (error.code === "ENOENT") return null;
     throw error;
@@ -7232,14 +7242,14 @@ function selectedFile(designDir, zone, name, id) {
   const cardPath = path14.join(designDir, zone, name);
   const entry2 = statEntry(cardPath);
   if (!entry2) return { kind: "not-found" };
-  if (!entry2.isFile() || fs8.realpathSync(cardPath) !== cardPath) return { kind: "outside-corpus" };
+  if (!entry2.isFile() || fs9.realpathSync(cardPath) !== cardPath) return { kind: "outside-corpus" };
   return { kind: "found", designDir, cardPath, zone, id };
 }
 function zoneDirectory(designDir, zone) {
   const dirPath = path14.join(designDir, zone);
   const entry2 = statEntry(dirPath);
   if (!entry2) return null;
-  if (!entry2.isDirectory() || fs8.realpathSync(dirPath) !== dirPath) throw new Error("Unsafe TRDD zone");
+  if (!entry2.isDirectory() || fs9.realpathSync(dirPath) !== dirPath) throw new Error("Unsafe TRDD zone");
   return dirPath;
 }
 function resolveTrddValidationTarget(designDir, target, cwd = process.cwd()) {
@@ -7247,7 +7257,7 @@ function resolveTrddValidationTarget(designDir, target, cwd = process.cwd()) {
   try {
     const selected = path14.resolve(cwd, designDir);
     if (!statEntry(selected)?.isDirectory()) return { kind: "unavailable" };
-    const canonical = fs8.realpathSync.native(selected);
+    const canonical = fs9.realpathSync.native(selected);
     let id = /^(?:TRDD-)?([A-Z0-9]{8})$/i.exec(target.trim())?.[1].toUpperCase();
     let requestedFile;
     if (!id) {
@@ -7271,7 +7281,7 @@ function resolveTrddValidationTarget(designDir, target, cwd = process.cwd()) {
     for (const zone of TRDD_ZONES) {
       const folder = zoneDirectory(canonical, zone);
       if (!folder) continue;
-      const directory = fs8.opendirSync(folder);
+      const directory = fs9.opendirSync(folder);
       try {
         for (let entry2 = directory.readSync(); entry2; entry2 = directory.readSync()) {
           if (!TRDD_KIND.isDocument(entry2.name) || trddIdFromFilename(entry2.name) !== id) continue;
@@ -7496,7 +7506,7 @@ __export(cli_exports, {
   runPillarEdit: () => runPillarEdit,
   runPillarTierFlip: () => runPillarTierFlip
 });
-import fs9 from "fs";
+import fs10 from "fs";
 import os4 from "os";
 import path15 from "path";
 function palette(useColour) {
@@ -7866,7 +7876,7 @@ async function runPillarCli(kind, argv) {
       }
       return finish(exitCode, exitCode !== 2 ? "ANSWER" : inputError === "stale-inputs" ? "STALE" : id === null ? "NOT-FOUND" : "FAILED");
     }
-    if (found.rule === "not-found" && !fs9.existsSync(root)) {
+    if (found.rule === "not-found" && !fs10.existsSync(root)) {
       console.error(`${tool}: no design/ found from ${process.cwd()} up to git toplevel ${found.boundary}`);
     }
     if (found.rule === "local-scope") {
@@ -7875,7 +7885,7 @@ async function runPillarCli(kind, argv) {
     if (found.rule === "local-scope" && found.boundary === null && (cmd === "edit" || cmd === "add" || cmd === "set" || cmd === "promote" || cmd === "demote")) {
       finish(2, "NOT-FOUND");
     }
-    if (kind.name === "prrd" && !fs9.existsSync(root)) return die(noPrrdHint(root, found.rule), 2, "NOT-FOUND");
+    if (kind.name === "prrd" && !fs10.existsSync(root)) return die(noPrrdHint(root, found.rule), 2, "NOT-FOUND");
     assertCorpusRoot(root, kind);
     if (specSourcePath !== void 0) {
       if (porcelain || limitVal !== void 0 || userAuthority || json) {
@@ -7957,7 +7967,7 @@ async function runPillarCli(kind, argv) {
           );
         }
         const docPath = path15.join(root, PRRD_DOCUMENT_NAME);
-        if (!fs9.existsSync(docPath)) return die(noPrrdHint(docPath, found.rule), 2, "NOT-FOUND");
+        if (!fs10.existsSync(docPath)) return die(noPrrdHint(docPath, found.rule), 2, "NOT-FOUND");
         if (kind.source.mode !== "per-line") return die(`${kind.label} is not a per-line pillar`, 2, "USAGE");
         const { declarationRe, idFromMatch } = kind.source;
         let newId = "";
@@ -8287,13 +8297,13 @@ async function runPillarTierFlip(kind, root, verb, number, C, tool, opts) {
 }
 function fenceGated(filePath, check) {
   return (ctx, doc) => {
-    let onDisk = "";
+    let onDisk2 = "";
     try {
-      onDisk = fs9.readFileSync(filePath, "utf8");
+      onDisk2 = fs10.readFileSync(filePath, "utf8");
     } catch (err) {
       if (err?.code !== "ENOENT") throw err;
     }
-    for (const first of [onDisk, ctx.prevLines[0], ctx.nextLines[0]]) {
+    for (const first of [onDisk2, ctx.prevLines[0], ctx.nextLines[0]]) {
       try {
         refuseLanguageFence(first ?? "", filePath);
       } catch (err) {
@@ -8305,15 +8315,15 @@ function fenceGated(filePath, check) {
 }
 function documentAtPath(root, kind, given) {
   const abs = path15.resolve(given);
-  if (!fs9.existsSync(abs)) throw new UsageError(`--path ${given} does not exist`);
-  const real = fs9.realpathSync(abs);
-  const rel = path15.relative(fs9.realpathSync(root), real);
+  if (!fs10.existsSync(abs)) throw new UsageError(`--path ${given} does not exist`);
+  const real = fs10.realpathSync(abs);
+  const rel = path15.relative(fs10.realpathSync(root), real);
   const inside = rel !== ".." && !rel.startsWith(`..${path15.sep}`) && !path15.isAbsolute(rel);
   let alias;
   for (const doc of walkDocuments(root, kind)) {
     try {
-      if (fs9.realpathSync(doc.filePath) !== real) continue;
-      if (inside && fs9.lstatSync(doc.filePath).isFile()) return doc.filePath;
+      if (fs10.realpathSync(doc.filePath) !== real) continue;
+      if (inside && fs10.lstatSync(doc.filePath).isFile()) return doc.filePath;
       alias ??= doc.filePath;
     } catch (err) {
       if (err.code === "ENOENT") continue;

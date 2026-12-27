@@ -51,6 +51,7 @@ var init_corpus_identity = __esm({
 });
 
 // src/lib/pillar/group-folders.ts
+import fs2 from "fs";
 import os from "os";
 import path2 from "path";
 function accountHome() {
@@ -60,11 +61,21 @@ function accountHome() {
     return [];
   }
 }
+function onDisk(target) {
+  const rest = [];
+  for (let at = path2.resolve(target); ; at = path2.dirname(at)) {
+    try {
+      return path2.join(fs2.realpathSync.native(at), ...rest);
+    } catch {
+      if (path2.dirname(at) === at) return path2.resolve(target);
+      rest.unshift(path2.basename(at));
+    }
+  }
+}
 function groupOf(target, home = os.homedir()) {
   for (const groups of [home, ...accountHome()].map((dir) => path2.join(dir, ...FOLDER))) {
-    for (const [base, at] of [[groups, path2.resolve(target)], [corpusIdentity(groups), corpusIdentity(target)]]) {
-      const [group] = path2.relative(base, at).split(path2.sep);
-      if (group !== "" && group !== ".." && !path2.isAbsolute(path2.relative(base, at))) return group;
+    for (const [base, at] of [[path2.resolve(groups), path2.resolve(target)], [onDisk(groups), onDisk(target)]]) {
+      if (at.toLowerCase().startsWith(base.toLowerCase() + path2.sep)) return at.split(path2.sep)[base.split(path2.sep).length];
     }
   }
   return null;
@@ -72,7 +83,6 @@ function groupOf(target, home = os.homedir()) {
 var FOLDER;
 var init_group_folders = __esm({
   "src/lib/pillar/group-folders.ts"() {
-    init_corpus_identity();
     FOLDER = [".claude", "cross-projects-coordination"];
   }
 });
@@ -3451,7 +3461,7 @@ var require_parse = __commonJS({
 var require_gray_matter = __commonJS({
   "node_modules/gray-matter/index.js"(exports, module) {
     "use strict";
-    var fs3 = __require("fs");
+    var fs4 = __require("fs");
     var sections = require_section_matter();
     var defaults = require_defaults();
     var stringify = require_stringify();
@@ -3535,7 +3545,7 @@ var require_gray_matter = __commonJS({
       return stringify(file, data, options);
     };
     matter2.read = function(filepath, options) {
-      const str = fs3.readFileSync(filepath, "utf8");
+      const str = fs4.readFileSync(filepath, "utf8");
       const file = matter2(str, options);
       file.path = filepath;
       return file;
@@ -3968,12 +3978,12 @@ var init_prrd_meta = __esm({
 });
 
 // src/lib/pillar/store.ts
-import fs2 from "fs";
+import fs3 from "fs";
 import path6 from "path";
 function listDocuments(root, kind, zone) {
   const dir = zone ? path6.join(root, zone) : root;
   if (kind.subfolders) return readSubfolders(root, kind, zone).files;
-  return entriesOf(dir, kind, () => fs2.readdirSync(dir)).filter((n) => kind.isDocument(n)).sort().map((n) => path6.join(dir, n));
+  return entriesOf(dir, kind, () => fs3.readdirSync(dir)).filter((n) => kind.isDocument(n)).sort().map((n) => path6.join(dir, n));
 }
 function entriesOf(dir, kind, read) {
   try {
@@ -3988,10 +3998,10 @@ function readSubfolders(root, kind, zone) {
   const files = [];
   const linked = [];
   const read = (dir) => {
-    for (const entry of entriesOf(dir, kind, () => fs2.readdirSync(dir, { withFileTypes: true }))) {
+    for (const entry of entriesOf(dir, kind, () => fs3.readdirSync(dir, { withFileTypes: true }))) {
       const at = path6.join(dir, entry.name);
       const isLink = entry.isSymbolicLink();
-      if (entry.isDirectory() || isLink && fs2.statSync(at, { throwIfNoEntry: false })?.isDirectory()) {
+      if (entry.isDirectory() || isLink && fs3.statSync(at, { throwIfNoEntry: false })?.isDirectory()) {
         if (kind.zones.includes(path6.relative(root, at))) continue;
         if (isLink) linked.push(at);
         else read(at);
@@ -4006,7 +4016,7 @@ function readSubfolders(root, kind, zone) {
 function readDocument(filePath, kind, zone) {
   let raw;
   try {
-    raw = fs2.readFileSync(filePath, "utf-8");
+    raw = fs3.readFileSync(filePath, "utf-8");
   } catch (err) {
     if (err?.code === "ENOENT") return null;
     throw new Error(`cannot read ${kind.label} ${filePath}: ${err.message}`);
