@@ -2902,7 +2902,7 @@ ${C.b('trddgrep')} — query, CREATE, MOVE AND validate the TRDD corpus (offline
   ${C.d('  Filling and raising min-approval-requirement is free. Lowering it takes an order of the user:')}
   ${C.d('  --approver user --reason "<what the user said>". That is a claim the tool cannot check; it goes into the Approval log.')}
   ${C.d('  A false mandated-by is lowered, never raised, with: set <id> mandated-by <lower title> --approver <who> --reason <why>.')}
-  ${C.d('  It writes that field and one Approval log line, also on an archived card. Who and why are claims the tool cannot check.')}
+  ${C.d('  It writes that field and one Approval log line; an archived card is refused. Who and why are claims the tool cannot check.')}
   ${C.d("  In a git repo, a tracked card's title change renames the file with git mv, which")}
   ${C.d('  stages the rename; commit it by naming both paths, or unstage it with git restore')}
   ${C.d('  --staged. An untracked card is renamed without staging.')}

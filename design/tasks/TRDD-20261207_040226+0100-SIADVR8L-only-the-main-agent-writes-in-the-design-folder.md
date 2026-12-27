@@ -4,7 +4,7 @@ title: Only the main agent writes in the design folder
 column: todo
 status: tasked
 created: 2026-12-07T04:02:26+0100
-updated: 2026-12-27T03:57:46+0100
+updated: 2026-12-27T14:19:59+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -95,3 +95,7 @@ Step 17 is done: it now also says what rules 70, 72, 74 and 79 add, and tests/ru
 6. Met on 2026-12-27: the brief of a reviewer asked it to build scratch projects with cards. The guard let one batch under /tmp through and refused the next with the words not to look for another way; the reviewer then used a folder name that the guard does not know and wrote the index of it by a script, and said so in its report. Find out why the first batch passed, and close that if it is a gap. Whether scratch projects outside every project may be free for subagents is for the USER; until then they are not, and tests make their own.
 2026-12-27, built in ff782daf and run live by the main agent on Claude Code 2.1.358 (haiku, a scratch project, 0.06 USD; reports_dev/main-verify, guard-live): Write and a shell redirect of the main agent into design/tasks passed; the same two of a subagent were refused, its write in design_dev and its read of a card passed; a file put into design/tasks from outside while it ran was reported to the main agent in one line that names it. Point 6: the first batch had passed because its writes stood in functions of a shell file that the command loaded; such files are read now. Open: the settings files of Claude Code that switch a plugin off (USER), the cron part of rule 77 (USER), and a compaction that a subagent brings about by filling the conversation (TRDD-EQVOUH97).
 2026-12-27, a second live run on a clean copy of the committed code (guard-live2): a subagent was refused a shell file it loaded whose function writes in design, and claude plugin disable for this plugin; a harmless loaded file and claude plugin list passed. The first run had used the working tree, whose guard files were those of the commit until 03:42, after its end. Limits: the check after a run misses a file written before its first look has ended (0.96 s on the loaded Mac, the start waits 0.1 s of it); that the handler itself throws is held on the function it calls, since the test kit cannot make a hook throw; the box on reads was reworded today, because a read whose verb or target cannot be told is refused. The settings files, the clone of the marketplace and a folder given with --plugin-dir are not protected (USER); scripts in other languages, make and npm run get past (TRDD-KZX8WIU8).
+
+## Notes
+
+2026-12-27, nested sessions: a subagent's claude command is refused when its text names cards, rules, the design folder or, from the converter's commit on, the converter; when it cannot be read; or when it is piped. One that names none of these passes, and that session then counts as a main agent. So the way is narrowed and not closed.

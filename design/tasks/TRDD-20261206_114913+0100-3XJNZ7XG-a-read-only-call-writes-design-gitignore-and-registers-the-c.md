@@ -4,7 +4,7 @@ title: A read-only call writes design gitignore and registers the corpus
 column: backburner
 status: tasked
 created: 2026-12-06T11:49:13+0100
-updated: 2026-12-07T04:46:12+0100
+updated: 2026-12-27T14:18:15+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -36,3 +36,4 @@ Measured 2026-12-06 on a scratch copy of this corpus by a worker run with the pl
 
 - 2026-12-07, main agent: correction. The source, src/lib/pillar/registry.ts, adds a corpus to the registry only when it is new, is a corpus root and lies outside the temporary folders. The when of the gitignore write is owned by TRDD-BSEHIYW7.
 - 2026-12-07, main agent: --no-index is a read that writes nothing into the project tree. On a scratch corpus, with the 0.2.4 release and the working branch, the board, show, next, validate and a search left no file with --no-index; the board and show without it left design/.gitignore, and the working branch also the index file. The registry write is separate and stays.
+2026-12-27: TRDD-BSEHIYW7, which owned the question when the ignore line is written, is cancelled. The line is written always; README.md, section on scopes, says so and tests/index-location-gaps.test.mjs holds it. That is the main agent's reading of an option that the USER accepted on 2026-10-24. The USER did not speak of a repository whose own tracked .gitignore covers the index already; there the line is not needed, and a wish to skip it would be a new TRDD.
