@@ -27,6 +27,8 @@ export type SetupHost = {
   logs: string[]
   /** The frame lines, in order. */
   frame: string[]
+  /** The lines of kanban-live's timer, apart from `said` and `logs`: how many fire depends on how far a run moved the clock. */
+  ticks: string[]
 }
 
 /** The last line of every setup run (hooks/plugin-setup/start.ts), written out here. */
@@ -40,6 +42,13 @@ export const DONE_LINE = 'plugin-setup: done'
 export function answerSetupHost(on: any, w: SetupHost, frame: readonly string[]): void {
   on('ui.log', ($: any, e: any) => {
     const text = String(e.text)
+    // WHY apart: kanban-live's timer ticks every 3 s of the mock clock, and untilDone moves that clock a second per round
+    // while a run has not ended, so how many ticks fire depends on the load of the machine (one such line failed "stops
+    // before the lock" once). These files test the setup, not that timer: its lines are in `ticks` alone.
+    if (text.startsWith('kanban-live:')) {
+      w.ticks.push(text)
+      return { value: undefined }
+    }
     w.said.push({ text, to: String(e.to) })
     if (frame.includes(text)) w.frame.push(text)
     else w.logs.push(text)

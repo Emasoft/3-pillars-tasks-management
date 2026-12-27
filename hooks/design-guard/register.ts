@@ -42,7 +42,7 @@ import {
   userRootsOf,
   within,
 } from './logic'
-import { HINT_DEF, HINT_SWITCH, ZONES_HINTED, type Zone, binOf, hintText, spotted, zoneOf } from './hint'
+import { HINT_DEF, HINT_SWITCH, ZONES_HINTED, binOf, hintText, spotted, touchedZones, zoneOf } from './hint'
 import { CHANGE_DEF, CHANGE_SWITCH, type Entry, type Snapshot, changeLine, changedFiles, zoneFolders } from './watch'
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
@@ -271,24 +271,14 @@ async function hintFor($: EngineInterface, tool: string, call: Record<string, un
   const who = `${await $.session.id()} ${agentId ?? 'main'}`
   if (ZONES_HINTED.every((zone) => told.has(`${who} ${zone}`))) return undefined
   const facts = await factsOf($)
-  const corpora = new Map<Zone, Set<string>>()
-  for (const path of paths) {
-    const found = zoneOf(folded(absolute(path, facts)), facts.roots)
-    if (found === undefined) continue
-    for (const zone of found.zone === 'all' ? ZONES_HINTED : [found.zone]) {
-      if (!told.has(`${who} ${zone}`)) corpora.set(zone, (corpora.get(zone) ?? new Set<string>()).add(found.corpus))
-    }
-  }
+  const placed = (list: readonly string[]) => list.map((path) => zoneOf(folded(absolute(path, facts)), facts.roots)).filter((found) => found !== undefined)
+  const [named, hits] = [placed(paths.named), placed(paths.hits)]
   // WHY a look at the corpus: a project without a design folder has nothing for the tools to find, and a Glob there
-  // answers without an error.
-  const zones = new Set<Zone>()
-  for (const [zone, folders] of corpora) {
-    for (const folder of folders) {
-      if (!(await $.fs.exists(folder))) continue
-      zones.add(zone)
-      break
-    }
-  }
+  // answers without an error. Each corpus is looked at once.
+  const there = new Map<string, boolean>()
+  for (const corpus of new Set([...named, ...hits].map((found) => found.corpus))) there.set(corpus, await $.fs.exists(corpus))
+  const kept = (list: typeof named) => list.filter((found) => there.get(found.corpus) === true).map((found) => found.zone)
+  const zones = new Set([...touchedZones(kept(named), kept(hits))].filter((zone) => !told.has(`${who} ${zone}`)))
   if (zones.size === 0) return undefined
   // A folder that cannot be found leaves the bare names, which the shim folder on PATH answers (hintText).
   binDir ??= configFolder($)

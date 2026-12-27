@@ -47,12 +47,19 @@ function designPart(path: string): string | undefined {
 
 const parted = (paths: readonly string[]): string[] => [...new Set(paths.map(designPart).filter((part): part is string => part !== undefined))]
 
+/** Whether a design part stands for the whole folder: the folder itself, or a glob or an unreadable part after it. */
+const wholeFolder = (part: string): boolean => {
+  const last = part.replace(/\/+$/, '').split('/').pop() ?? ''
+  return last.toLowerCase() === 'design' || ANY_ZONE.test(last)
+}
+
 /**
- * The design paths a call names, as written, or those its result has hits in when it names none (a search of the project
- * root); undefined for a call this hint never answers: another tool, a command that runs one of the four tools or may
- * write, or one with no design path. readOnly: the engine held the call read-only (ToolCallResult.isReadOnly). Text only.
+ * The design paths a call names, as written (named), and those its result has hits in (hits), read where it names none
+ * (a search of the project root) or names the whole folder (TRDD-5XMB0D22: then the zone of its hits is named). Undefined
+ * for a call this hint never answers: another tool, a command that runs one of the four tools or may write, or one with
+ * no design path. readOnly: the engine held the call read-only (ToolCallResult.isReadOnly). Text only.
  */
-export function spotted(tool: string, input: Record<string, unknown>, output: string, readOnly: boolean): string[] | undefined {
+export function spotted(tool: string, input: Record<string, unknown>, output: string, readOnly: boolean): { named: string[]; hits: string[] } | undefined {
   const text = (key: string): string | undefined => (typeof input[key] === 'string' ? (input[key] as string) : undefined)
   let names: string[] = []
   if (tool === 'Read') names = [text('file_path') ?? '']
@@ -70,11 +77,22 @@ export function spotted(tool: string, input: Record<string, unknown>, output: st
     }
   } else return undefined
   const named = parted(names)
-  if (named.length > 0) return named
-  if (tool === 'Read' || !DESIGN.test(output)) return undefined
   const hits = new Set<string>()
-  for (const match of output.matchAll(HIT)) hits.add(match[1]!)
-  return hits.size > 0 ? [...hits] : undefined
+  if (tool !== 'Read' && (named.length === 0 || named.some(wholeFolder)) && DESIGN.test(output)) for (const match of output.matchAll(HIT)) hits.add(match[1]!)
+  return named.length > 0 || hits.size > 0 ? { named, hits: [...hits] } : undefined
+}
+
+/**
+ * The zones a call touches: those of the paths it names, and for a name of the whole folder (or a glob over it) the zone
+ * of its hits when they are all in one, else every zone: in the live check the line that named every tool was mostly
+ * ignored (TRDD-5XMB0D22). With no path named, the zones of its hits.
+ */
+export function touchedZones(named: ReadonlyArray<Zone | 'all'>, hits: ReadonlyArray<Zone | 'all'>): Set<Zone> {
+  const each = (zone: Zone | 'all'): readonly Zone[] => (zone === 'all' ? ZONES_HINTED : [zone])
+  const hit = new Set(hits.flatMap(each))
+  const out = new Set<Zone>()
+  for (const zone of named.length > 0 ? named : hits) for (const one of zone === 'all' && named.length > 0 && hit.size === 1 ? hit : each(zone)) out.add(one)
+  return out
 }
 
 /**

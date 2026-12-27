@@ -219,6 +219,7 @@ function world(on: any): World {
     logs: [],
     said: [],
     frame: [],
+    ticks: [],
     // WHY the bundles and deps off: this file tests the shims and the rules; plugin-setup-io.test.ts tests those two. WHY
     // path off: it would change PATH after every run here; the rows of the path function (TRDD-20HF9816) switch it on.
     off: new Set(['plugin-setup.bundles', 'plugin-setup.deps', 'plugin-setup.path']),
@@ -891,6 +892,22 @@ test('stops before the lock: a plugin.json that cannot be read, no home folder, 
   await fire($, w)
   expect(w.logs).toEqual(seen(w, said(`${PLUGIN} setup: the lock ${LOCK} could not be taken (take: EACCES: permission denied)${tail}`)))
   expect(kinds(w)).toEqual(['probe', 'take'])
+})
+
+// The test above failed once under a load of about 280 by one line of the kanban-live timer: untilDone moves the mock
+// clock a second per round while a run has not ended, so how many ticks of that timer (every 3 s) fire depends on the
+// load. Its lines are kept apart (plugin-setup-world.ts, ticks), so no assertion of these files depends on it.
+test('a line of the kanban-live timer is kept apart from the lines the tests assert, however far the clock moved', SLOW, async ($, on) => {
+  const w = world(on)
+  delete w.env.HOME
+  await fire($, w)
+  const logs = [...w.logs]
+  const said = [...w.said]
+  for (let tick = 0; tick < 4; tick++) await w.clock.advance(3000)
+  await w.clock.settle()
+  expect(w.logs).toEqual(logs)
+  expect(w.said).toEqual(said)
+  expect(w.ticks.some((line) => line.startsWith('kanban-live: no report reached the kanban helper'))).toBe(true)
 })
 
 test('a lock that cannot be freed is said in the detail of the last function, and the changes stand', SLOW, async ($, on) => {

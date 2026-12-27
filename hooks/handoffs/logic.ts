@@ -316,6 +316,34 @@ export function tasksToRead(names: readonly string[]): { names: string[]; left: 
 }
 
 /**
+ * The git call that finds the files of the tasks folder with a line that puts them in a work column (TRDD-E5UTGA3X,
+ * decided 2026-12-26): no index, so it reads the files as they are, tracked or not; names only; run in the base folder
+ * with a pathspec relative to it, since an absolute one outside it gives 128 (probe of TRDD-XHHL29MP). Its hits are a
+ * superset of the files in work: a column line in a body is a hit too, which the head read then leaves out.
+ */
+export function gitGrepArgs(): string[] {
+  return ['grep', '--no-index', '-l', '-E', `^column:[[:space:]]*(${[...IN_WORK_COLUMNS].join('|')})[[:space:]]*$`, '--', TASKS_FOLDER]
+}
+
+/**
+ * The files whose head is read after the git grep filter: its hits that are regular TRDD files of the listing, newest
+ * name first, with no cap of files, since only cards in work are hits (this finds one past the cap of TRDD-VLYRJJ78).
+ * Exit 1 is no hit: the folder was seen to exist first, so it is not the 1 of a missing folder. Undefined for an answer
+ * it cannot take (another exit, an answer cut short, or a line it does not know), so the bounded reading of every head
+ * runs instead: a filter that misses a card in work would make the handoff wrong without saying so.
+ */
+export function grepHits(run: { exitCode: number; stdout: string; isStdoutTruncated: boolean }, files: readonly string[]): string[] | undefined {
+  if (run.isStdoutTruncated || (run.exitCode !== 0 && run.exitCode !== 1)) return undefined
+  if (run.exitCode === 1) return []
+  const prefix = `${TASKS_FOLDER}/`
+  const lines = run.stdout.split(/\r?\n/).filter((line) => line !== '')
+  if (lines.some((line) => !line.startsWith(prefix))) return undefined
+  const listed = new Set(files)
+  const hits = lines.map((line) => line.slice(prefix.length)).filter((name) => listed.has(name) && TRDD_FILE.test(name))
+  return [...new Set(hits)].sort().reverse()
+}
+
+/**
  * True when `head` opens a frontmatter that does not close within it. For a file longer than the head that was read,
  * its column was then not seen, so the caller counts the file as not read and never as "not in work".
  */

@@ -30,7 +30,7 @@ import {
   userRootsOf,
   within,
 } from '../design-guard/logic'
-import { binOf, hintText, spotted, zoneOf } from '../design-guard/hint'
+import { type Zone, binOf, hintText, spotted, touchedZones, zoneOf } from '../design-guard/hint'
 import { type Entry, changeLine, changedFiles, zoneFolders } from '../design-guard/watch'
 import { SLOW } from './slow'
 
@@ -636,19 +636,24 @@ describe('tool hint', () => {
       expect([path, zoneOf(path, HINT_ROOTS)]).toEqual([path, undefined])
   })
 
-  test('spotted: a read or a search that names a design path, or a search whose hits are in one; text only', () => {
-    expect(spotted('Read', { file_path: '/work/proj/design/requirements/PRRD.md' }, '1\tx', true)).toEqual(['/work/proj/design/requirements'])
+  test('spotted: the design paths a call names, and the hits of its result where it names none or the whole folder', () => {
+    const only = (named: string[], hits: string[] = []) => ({ named, hits })
+    expect(spotted('Read', { file_path: '/work/proj/design/requirements/PRRD.md' }, '1\tx', true)).toEqual(only(['/work/proj/design/requirements']))
     expect(spotted('Read', { file_path: '/work/proj/src/a.ts' }, '1\tdesign/tasks/x.md', true)).toBeUndefined()
-    expect(spotted('Grep', { pattern: 'password', path: 'design/requirements' }, 'Found 1 file', true)).toEqual(['design/requirements'])
-    expect(spotted('Glob', { pattern: 'design/specs/*.md' }, '', true)).toEqual(['design/specs'])
-    expect(spotted('Glob', { pattern: '*.md', path: '/work/proj/design' }, '', true)).toEqual(['/work/proj/design/*.md'])
+    expect(spotted('Grep', { pattern: 'password', path: 'design/requirements' }, 'Found 1 file', true)).toEqual(only(['design/requirements']))
+    expect(spotted('Glob', { pattern: 'design/specs/*.md' }, '', true)).toEqual(only(['design/specs']))
+    expect(spotted('Glob', { pattern: '*.md', path: '/work/proj/design' }, '', true)).toEqual(only(['/work/proj/design/*.md']))
     // A search of the root: the hits it returns name the zone.
     const hits = '/work/proj/design/requirements/PRRD.md:12:- **G3.1** never log a password\n/work/proj/src/a.ts:4:password'
-    expect(spotted('Grep', { pattern: 'password' }, hits, true)).toEqual(['/work/proj/design/requirements'])
-    expect(spotted('Bash', { command: 'grep -rn password .' }, './design/specs/auth.md:3:password\n./src/a.ts:1:password', true)).toEqual(['design/specs'])
-    expect(spotted('Glob', { pattern: '**/*.md' }, '/work/proj/design/tasks/TRDD-1.md\n/work/proj/README.md', true)).toEqual(['/work/proj/design/tasks'])
-    // A command that names design/: its own paths count, and the lines it prints do not.
-    expect(spotted('Bash', { command: 'grep -rn password design/requirements' }, 'design/specs/a.md:1:password', true)).toEqual(['./design/requirements'])
+    expect(spotted('Grep', { pattern: 'password' }, hits, true)).toEqual(only([], ['/work/proj/design/requirements']))
+    expect(spotted('Bash', { command: 'grep -rn password .' }, './design/specs/auth.md:3:password\n./src/a.ts:1:password', true)).toEqual(only([], ['design/specs']))
+    expect(spotted('Glob', { pattern: '**/*.md' }, '/work/proj/design/tasks/TRDD-1.md\n/work/proj/README.md', true)).toEqual(only([], ['/work/proj/design/tasks']))
+    // A command that names one zone: its own paths count, and the lines it prints are not read.
+    expect(spotted('Bash', { command: 'grep -rn password design/requirements' }, 'design/specs/a.md:1:password', true)).toEqual(only(['./design/requirements']))
+    // One that names the whole folder, or a glob over it: its hits are read too, to name their zone (TRDD-5XMB0D22).
+    expect(spotted('Bash', { command: 'grep -rn password design/' }, 'design/requirements/PRRD.md:22:password', true)).toEqual(only(['./design/'], ['design/requirements']))
+    expect(spotted('Bash', { command: 'ls -la design' }, 'total 8\ntasks\nspecs', true)).toEqual(only(['./design']))
+    expect(spotted('Grep', { pattern: 'x', path: '/work/proj/design' }, '/work/proj/design/specs/a.md:1:x', true)).toEqual(only(['/work/proj/design'], ['/work/proj/design/specs']))
     // Lines that do not start with a path are no hits: what git status prints.
     expect(spotted('Bash', { command: 'git status' }, 'On branch main\n\tmodified:   design/tasks/TRDD-1.md\n M design/specs/a.md', true)).toBeUndefined()
     // Never for a call that runs one of the four tools, nor for a command that may write.
@@ -660,6 +665,19 @@ describe('tool hint', () => {
     // Other tools, and calls with no design path anywhere.
     expect(spotted('Write', { file_path: '/work/proj/design/tasks/a.md' }, '', true)).toBeUndefined()
     expect(spotted('Grep', { pattern: 'x', path: '/work/proj/src' }, '/work/proj/src/a.ts:1:x', true)).toBeUndefined()
+  })
+
+  test('touchedZones: the whole folder names the zone of its hits when they are all in one, else every zone', () => {
+    const zones = (named: Array<Zone | 'all'>, hits: Array<Zone | 'all'>) => [...touchedZones(named, hits)].sort()
+    expect(zones(['rules'], [])).toEqual(['rules'])
+    expect(zones(['all'], ['rules', 'rules'])).toEqual(['rules'])
+    expect(zones(['all'], ['rules', 'specs'])).toEqual(['rules', 'specs', 'tasks'])
+    expect(zones(['all'], [])).toEqual(['rules', 'specs', 'tasks'])
+    expect(zones(['all'], ['all'])).toEqual(['rules', 'specs', 'tasks'])
+    expect(zones(['all', 'tasks'], ['rules'])).toEqual(['rules', 'tasks'])
+    // With no path named, the zones of the hits.
+    expect(zones([], ['specs'])).toEqual(['specs'])
+    expect(zones([], ['specs', 'tasks'])).toEqual(['specs', 'tasks'])
   })
 
   test('hintText: one line under 200 characters that names the tool by the path the rules give', () => {

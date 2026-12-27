@@ -972,6 +972,16 @@ describe('the tool hint', () => {
     expect((await fire($, { tool: 'Glob', pattern: 'design/requirements/*.md' })).context).toEqual([RULES])
   })
 
+  // TRDD-5XMB0D22: the line that names every tool was mostly ignored in the live check; a call that names the whole folder
+  // now gets the zone of its hits when they are all in one.
+  test('a search of the whole folder names the zone of its hits when they are all in one, else every tool', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    answer(w, (e) => (e.command === 'grep -rn password design/' ? 'design/requirements/PRRD.md:3:password' : 'design/requirements/PRRD.md:3:password\ndesign/tasks/TRDD-1.md:9:password'))
+    await start($)
+    expect((await fire($, bash('grep -rn password design/'))).context).toEqual([RULES])
+    expect((await byMain($, bash('grep -rni password design/'))).context).toEqual([ALL])
+  })
+
   test('no line for a call that runs one of the four tools, may write, fails, is refused, or reads outside a design folder', SLOW, async ($, on) => {
     const w = guardWorld(on)
     answer(w, (e) => (String(e.command ?? '').startsWith('trddgrep') ? 'design/tasks/TRDD-1.md:1:password' : 'out'))
