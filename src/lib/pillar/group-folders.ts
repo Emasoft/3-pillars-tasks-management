@@ -48,12 +48,26 @@ function identity(folder: string): string | undefined {
   }
 }
 
-/** The name right below the folder `base` on the way to `target`, or null. macOS shows each file below /System/Volumes/Data too, and no real path undoes that. */
+/**
+ * The name right below the folder `base` on the way to `target`, or null. macOS shows each file below /System/Volumes/Data too, and no real
+ * path undoes that. A part of `base` that is not there yet is compared by name, below the first folder above it that is.
+ */
 function belowSame(base: string, target: string): string | null {
-  const wanted = identity(base)
+  const missing: string[] = []
+  let there = path.resolve(base)
+  let wanted = identity(there)
+  while (wanted === undefined && path.dirname(there) !== there) {
+    missing.unshift(path.basename(there).toLowerCase())
+    there = path.dirname(there)
+    wanted = identity(there)
+  }
   if (wanted === undefined) return null
   for (const spelled of [path.resolve(target), onDisk(target)]) {
-    for (let at = spelled; path.dirname(at) !== at; at = path.dirname(at)) if (identity(path.dirname(at)) === wanted) return path.basename(at)
+    const below: string[] = []
+    for (let at = spelled; path.dirname(at) !== at; at = path.dirname(at)) {
+      below.unshift(path.basename(at))
+      if (below.length > missing.length && identity(path.dirname(at)) === wanted && missing.every((name, each) => below[each].toLowerCase() === name)) return below[missing.length]
+    }
   }
   return null
 }

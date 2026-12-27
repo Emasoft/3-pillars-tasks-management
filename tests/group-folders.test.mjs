@@ -87,6 +87,17 @@ test('no link, no variable and no old entry of the registry leads around it', ()
     }
   }
   if (process.platform === 'darwin') assert.ok(tried > 0, 'no further path of this Mac was tried')
+  // The first group on a machine: neither the folder of all groups nor .claude is there yet, and nothing makes them.
+  for (const gone of [path.join('.claude', 'cross-projects-coordination'), '.claude']) {
+    fs.renameSync(path.join(HOME, gone), path.join(T, `was-${path.basename(gone)}`))
+    for (const root of [...further, '/']) {
+      if (!fs.existsSync(path.join(root, HOME))) continue
+      const dir = path.join(root, HOME, '.claude', 'cross-projects-coordination', 'first', 'design')
+      assert.match(run('prrdgrep', ['--design-dir', dir, 'init']).all, /belongs to the group "first"/, `${dir} without ${gone}`)
+      assert.equal(fs.existsSync(path.join(HOME, '.claude', 'cross-projects-coordination')), false)
+    }
+  }
+  corpus(GROUP, ID, 'a secret of the group')
   // Who sets a variable is the caller, so no variable opens it.
   for (const env of [{ AID_AUTH: 'x', AIM_AGENT_ID: 'x', AIM_AGENT_NAME: 'x' }, { PILLARS_USER_DESIGN_DIR: GROUP }]) assert.equal(run('trddgrep', ['--design-dir', GROUP], { env }).code, 2)
   assert.match(run('prrdgrep', ['init', '--scope', 'user'], { env: { PILLARS_USER_DESIGN_DIR: GROUP } }).all, /belongs to the group "clawd"/)

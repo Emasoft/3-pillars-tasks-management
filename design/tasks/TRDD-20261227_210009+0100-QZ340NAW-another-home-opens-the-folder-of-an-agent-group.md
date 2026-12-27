@@ -4,7 +4,7 @@ title: another HOME opens the folder of an agent group
 column: testing
 status: tasked
 created: 2026-12-27T21:00:09+0100
-updated: 2026-12-27T22:37:17+0100
+updated: 2026-12-27T22:56:15+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -38,6 +38,7 @@ The home folder of the account database is asked as well as HOME. What stays: a 
 
 2026-12-27, what was tried: with another HOME, and with another letter case, trddgrep opened a made-up group folder and showed its empty board. That the other three tools and writing got past as well follows from the shared groupOf and was not tried on the old code. bin/lib/trddgrep.mjs is not in the commits, because the scanner refuses it; the release copy builds it.
 2026-12-27: found by the audit of the guarantor contract (its blocker B2). Not covered: the folder of a group in the home folder of another account of the machine (audit, W4).
+2026-12-27: with no group on the machine yet, the first folder could still be made by the further path of macOS; a part that is not there is compared by name now, below the first folder above it that is there. The home folder of another account has a card of its own.
 
 ## Approval log
 

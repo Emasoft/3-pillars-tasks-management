@@ -188,10 +188,21 @@ function identity(folder) {
   }
 }
 function belowSame(base, target) {
-  const wanted2 = identity(base);
+  const missing = [];
+  let there = path2.resolve(base);
+  let wanted2 = identity(there);
+  while (wanted2 === void 0 && path2.dirname(there) !== there) {
+    missing.unshift(path2.basename(there).toLowerCase());
+    there = path2.dirname(there);
+    wanted2 = identity(there);
+  }
   if (wanted2 === void 0) return null;
   for (const spelled of [path2.resolve(target), onDisk(target)]) {
-    for (let at = spelled; path2.dirname(at) !== at; at = path2.dirname(at)) if (identity(path2.dirname(at)) === wanted2) return path2.basename(at);
+    const below = [];
+    for (let at = spelled; path2.dirname(at) !== at; at = path2.dirname(at)) {
+      below.unshift(path2.basename(at));
+      if (below.length > missing.length && identity(path2.dirname(at)) === wanted2 && missing.every((name, each) => below[each].toLowerCase() === name)) return below[missing.length];
+    }
   }
   return null;
 }
