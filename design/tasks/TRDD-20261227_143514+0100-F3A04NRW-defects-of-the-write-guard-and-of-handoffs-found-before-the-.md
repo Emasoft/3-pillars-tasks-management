@@ -4,7 +4,7 @@ title: defects of the write guard and of handoffs found before the release after
 column: testing
 status: tasked
 created: 2026-12-27T14:35:14+0100
-updated: 2026-12-27T23:03:38+0100
+updated: 2026-12-28T01:17:39+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -32,6 +32,7 @@ Found by the review of the release candidate on 2026-12-27; each is cross-checke
 2026-12-27, decided by the main agent: a command that sources a long file (over 16 KiB) or one whose writes cannot be placed, and reads design in the same call, stays refused. A first fix followed functions, aliases and the last word of each command through several hundred lines; that is too much for a security check, and the refusal says how to go on (read in one command, write in another).
 2026-12-27: release 0.5.0 passed that command (source of a long file and a read of design in one call), so its refusal is a step back in convenience, taken on purpose. The points 1, 2, 3 and 10 are regressions too and have to be fixed before the release.
 2026-12-27: eleven of the twelve faults are fixed (one of them by its words alone), by the mods expert, each with a test that was red first but for two (the right cut of dots, and mkdir in front of a report at the level of the hook). Whether Claude Code on Windows gives a path with backslashes was not seen. Nothing was tried in a live session yet.
+2026-12-28, decided by the main agent after the simulations of TRDD-PA2DC9T1: of 1,200 real commands of subagents, 19 that 0.5.0 passed are refused now. 11 of them only because the simulated disk lacks the script they run, which the guard then takes as unreadable. The rest write a script by a here-document and run it in the same call, or feed one to node, and the script names design and writes to places that its text does not show. That stays refused: 0.5.0 did not look into such a script, and in a live session a subagent wrote a file into design/tasks through one. A report whose path stands in a variable that the command itself set is no such case and has to pass again; that is being fixed before the release.
 
 ## Approval log
 

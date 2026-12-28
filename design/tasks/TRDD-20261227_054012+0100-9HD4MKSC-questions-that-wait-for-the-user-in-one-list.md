@@ -4,7 +4,7 @@ title: questions that wait for the USER, in one list
 column: backburner
 status: tasked
 created: 2026-12-27T05:40:12+0100
-updated: 2026-12-27T22:56:12+0100
+updated: 2026-12-28T02:01:35+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: docs
@@ -51,6 +51,10 @@ The questions of the main agent that only the USER can answer, in one place, so 
 - [ ] guarantor contract (TRDD-BKF4CA49, GitHub issue 21), ruled by the main agent on 2026-12-27 and open to change: a proposal may be put into archived/ without an approval, as long as a check reports it; and agents that share one OS user get no folder of a group, which shuts out agents of AI Maestro that run that way
 - [ ] GitHub issue 21: must the folder of a group be hidden from a non-member, or only refused? The directive of the USER of 2026-09-12 says "The folderss of other groups must be invisible and inaccessible to him"; the header of src/lib/pillar/group-folders.ts says that the folder need not be hidden, and names TRDD-VHTTXPUE of AI Maestro as the record of the owner, which was not read here. The contract, revision 4, only refuses
 - [ ] guarantor contract, revision 5 (TRDD-BKF4CA49), ruled by the main agent on 2026-12-27 and open to change: a project that lies inside another git repository can be protected only when that outer repository is the one that is bound (S4 of the fourth audit)
+- [ ] guarantor contract, O-16 of revision 7: on a machine with one account every agent and the USER share an OS user, so in a guaranteed project no approval of the USER passes the notary, and there is no judge and no group. Keep that, or let the claim of a shared OS user hold only the groups that all its agents are in, or do not judge the isolation of the USER, whose acts need presence anyway
+- [ ] guarantor contract, O-18 and O-19: the groups folder is also known by its name on every disk; and a project in a home whose .claude the caller may not look at is refused
+- [ ] guarantor contract, O-20: harmless projects that are refused all the same (a project inside a covered one, a link below an outer repository, a .git entry that is no repository)
+- [ ] guarantor contract, O-21: a groups folder that is itself a link. By default its target does not count, which is the less strict choice: a groups folder moved behind a link lies open at its real place. The other choice locks out every project below the target. The tools of today do the second
 
 ## Answers
 
