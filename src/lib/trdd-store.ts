@@ -36,7 +36,7 @@ import { OBSOLETE_BOX_FORM, acceptanceBoxes, countAcceptanceBoxes, hasAcceptance
 import { DEPENDENCY_FORMS, blockedByWriteRefusal, declaresDependencies, dependencyEdits, dependencyList, idList, dependencyValue, dependenciesFromBlockedBy, openDependencies, type Dependency } from './trdd-dependencies'
 import { keyPhraseRefusal, keyPhrasesValue } from './trdd-key-phrases'
 import { holdsJsonLock, withJsonLock } from './json-io'
-import { documentLockKey, atomicWriteSync, type LineEdit } from './pillar/edit'
+import { documentLockKey, linkRefusal, writeDocumentSync, type LineEdit } from './pillar/edit'
 import { NoFrontmatterError, fieldDiffers, headerBodyStart, headerFields, headerWriteRefusal, type HeaderAllow } from './pillar/trdd-header-guard'
 import { archiveWorktreeOnly } from './trdd-archive-worktree'
 import { toolCommand } from './pillar/self-name'
@@ -254,9 +254,9 @@ export function nameFaults(designDir: string): { misnamed: string[]; twice: stri
   return { misnamed, twice: [...twice] }
 }
 
-/** What keeps every write verb off a card: two files under its id, or a header that does not parse. */
+/** What keeps every write verb off a card: two files under its id, a link in the place of its file, or a header that does not parse. */
 function writeRefusal(designDir: string, trdd: ParsedTrdd, verb: string): string | null {
-  return duplicateIdRefusal(designDir, trdd.id, verb) ?? unparsedCardRefusal(trdd, verb)
+  return duplicateIdRefusal(designDir, trdd.id, verb) ?? linkRefusal(trdd.filePath) ?? unparsedCardRefusal(trdd, verb)
 }
 
 /**
@@ -1104,7 +1104,7 @@ function undoRenameTrddFile(
   // PATH while carrying its new TITLE is still a half-applied card.
   if (originalContent !== undefined && fs.existsSync(fromPath)) {
     try {
-      atomicWriteSync(fromPath, originalContent)
+      writeDocumentSync(fromPath, originalContent)
     } catch {
       /* the path is restored; the caller's error is the real failure */
     }
@@ -1225,7 +1225,7 @@ function editAt(filePath: string, edits: Array<[string, string | null]>, logLine
   // THE THROWING BACKSTOP of the header guard (TRDD-BIARK6KN): every verb that reaches here has already judged and returned a 409.
   const why = headerWriteRefusal(source, next, filePath, { writes: edits }, 'verb')
   if (why) throw classedError('RULE', `refusing the write: ${why}`)
-  atomicWriteSync(filePath, next)
+  writeDocumentSync(filePath, next)
 }
 
 /**
@@ -1561,7 +1561,7 @@ function refreshDependent(designDir: string, id: string, iso: string, dependency
       console.error(`trddgrep: ${trdd.id} depends on TRDD-${dependency} and was not updated: ${refused.error}`)
       return null
     }
-    atomicWriteSync(trdd.filePath, content)
+    writeDocumentSync(trdd.filePath, content)
     return { id: trdd.id, filePath: trdd.filePath, moved }
   })
 }
@@ -1915,7 +1915,7 @@ function advanceColumnOnly(
   if (dropPreFailColumn) writes.push(['pre-fail-column', null])
   const refused = headerRefusal(before, content, trdd.filePath, 'move', { writes })
   if (refused) return refused
-  atomicWriteSync(trdd.filePath, content)
+  writeDocumentSync(trdd.filePath, content)
   return { ok: true, id: trdd.id, column, filePath: trdd.filePath }
   })
 }
@@ -2426,7 +2426,7 @@ export function lowerMandate(
     )
     const refused = headerRefusal(before, content, trdd.filePath, 'set', { writes: [['mandated-by', value]] })
     if (refused) return refused
-    atomicWriteSync(trdd.filePath, content)
+    writeDocumentSync(trdd.filePath, content)
     return { ok: true, id: trdd.id, value, column: trdd.column, filePath: trdd.filePath, ...(short ? { cleanupWarning: short.trim() } : {}) }
   })
 }
@@ -2469,7 +2469,7 @@ export function unsetTrddField(designDir: string, id: string, field: string, opt
     if (violations.length) return { ok: false, status: 409, error: `refusing the set — it would introduce: ${violations.join('; ')}` }
     const refused = headerRefusal(before, content, trdd.filePath, 'set')
     if (refused) return refused
-    atomicWriteSync(trdd.filePath, content)
+    writeDocumentSync(trdd.filePath, content)
     return { ok: true, id: trdd.id, column: trdd.column, filePath: trdd.filePath }
   })
   // A parent-trdd that goes is read by the writes of other TRDDs, as one that changes is.
@@ -2687,7 +2687,7 @@ function setTrddFieldOnly(designDir: string, id: string, field: string, value: s
     }
 
     try {
-      atomicWriteSync(renamedTo ?? trdd.filePath, content)
+      writeDocumentSync(renamedTo ?? trdd.filePath, content)
       // The `git mv` renamed the INDEX ENTRY: it carries over the blob already staged
       // for the old path and never re-reads the working tree. The content write above
       // landed in the WORKING TREE only, so without this the index would record a
@@ -2823,7 +2823,7 @@ export function appendTrddSection(
     if (opts.bump !== false) content = setFrontmatterField(content, 'updated', opts.iso)
     const refused = headerRefusal(before, content, trdd.filePath, 'append')
     if (refused) return refused
-    atomicWriteSync(trdd.filePath, content)
+    writeDocumentSync(trdd.filePath, content)
     return { ok: true, id: trdd.id, column: trdd.column ?? '', filePath: trdd.filePath, created: willCreate }
   })
 }
@@ -2878,7 +2878,7 @@ export function checkTrddBox(
     if (opts.bump !== false) next = setFrontmatterField(next, 'updated', opts.iso)
     const refused = headerRefusal(content, next, trdd.filePath, 'check-box')
     if (refused) return refused
-    atomicWriteSync(trdd.filePath, next)
+    writeDocumentSync(trdd.filePath, next)
     return { ok: true, id: trdd.id, column: trdd.column ?? '', filePath: trdd.filePath }
   })
 }

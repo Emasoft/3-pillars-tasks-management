@@ -1,10 +1,10 @@
 ---
 trdd-id: TJJO30DT
 title: a write to a TRDD that is a link replaces the link by a copy
-column: backburner
+column: dev
 status: tasked
 created: 2026-12-28T02:01:37+0100
-updated: 2026-12-28T02:01:37+0100
+updated: 2026-12-28T02:35:56+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -25,8 +25,13 @@ Found on 2026-12-28 by the simulations of TRDD-PA2DC9T1, in 0.5.0 and not tried 
 
 ## Acceptance
 
-- [ ] it is tried on the code of today, and either the file behind the link is written or the write is refused with the reason, held by a test
+- [x] it is tried on the code of today, and either the file behind the link is written or the write is refused with the reason, held by a test
+
+## Notes
+
+2026-12-28: the code of today does it too, with set, append, check-box, edit and move. Decided: a document that is a link is refused by every writing command of trddgrep, prrdgrep and specgrep, with the file it leads to. It is not followed, because the link can lead out of the corpus, where no lock and no check holds. fix, which alone wrote the file behind the link, refuses it now too. A card in a linked folder is a file of its own and is written as before.
 
 ## Approval log
 
 - 2026-12-28T02:01:37+0100 — MANDATE issued by main-agent@3-pillars-tasks-management (min-approval-requirement: none). Pre-approved: issuer authority >= required approver. No approval request was sent.
+- 2026-12-28T02:35:53+0100 — column → dev. small and tried; work for the release after the next. Skipped design, design_ai_review, todo, verify_assumptions, plan, dispatch (--allow-skip).

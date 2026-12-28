@@ -228,7 +228,7 @@ import { headerTitle, withoutFile } from './gray-matter-nocache'
 import { finishedColumnsIn, restorableColumn } from './pillar/trdd-candidate'
 import { LOCAL_SCOPE_SUFFIX, isLocalScopeName, scopeOfDesignDir, type CorpusScope } from './pillar/kinds'
 import { IgnoreNotAchievedError, ensureLocalCardIgnored } from './pillar/prrd-init'
-import { atomicWriteSync } from './pillar/edit'
+import { linkRefusal, writeDocumentSync } from './pillar/edit'
 import { headerWriteRefusal } from './pillar/trdd-header-guard'
 import { corpusIdentity } from './corpus-identity'
 
@@ -2900,16 +2900,15 @@ export function fixCorpus(
           : inHeader(text, /^(created:.*)$/m, `$1\nupdated: ${stamp}`)
       }
       // WHY (TRDD-YTMZIMXM box 14): a plain writeFileSync truncates the card before it writes, so a crash mid-write leaves
-      // a truncated governance card. atomicWriteSync writes a temp file and renames it over the card.
-      // WHY the realpath (TRDD-YTMZIMXM box 14): rename() over a symlink replaces the link with a regular file, while
-      // writeFileSync followed it into the target. Resolving first keeps a symlinked card a symlink.
-      // TRDD-HTWXJ3HD: the content is written at the card's CURRENT path first, then the file is renamed (atomicWriteSync
+      // a truncated governance card. writeDocumentSync writes a temp file and renames it over the card.
+      // A card that is a link is refused (TRDD-TJJO30DT), as by every other verb. fix alone used to write the file behind it.
+      // TRDD-HTWXJ3HD: the content is written at the card's CURRENT path first, then the file is renamed (writeDocumentSync
       // swaps a temp file over the card, so a crash between the two steps leaves a whole card under its old name, never a
       // half-written or doubled one). The destination check is before ANY write, at the `renameTo` assignment above.
       // THE HEADER GUARD (TRDD-BIARK6KN), card by card: a refused card is skipped with its reason (no write, no rename) and the run goes on.
       // Judged on a dry run too, so it never promises a repair the real run refuses. fix fills a missing column or created, and re-spells
       // the two dated record fields to the same second; no other guarded field may differ.
-      const refused = headerWriteRefusal(original, text, c.filePath, { writes: dependencyWrites, fill: ['column', 'created'], sameInstant: ['created', 'approval-datetime'] }, 'verb')
+      const refused = linkRefusal(c.filePath) ?? headerWriteRefusal(original, text, c.filePath, { writes: dependencyWrites, fill: ['column', 'created'], sameInstant: ['created', 'approval-datetime'] }, 'verb')
       if (refused) {
         if (opts.onRefused) opts.onRefused(c.id, refused)
         else {
@@ -2931,7 +2930,7 @@ export function fixCorpus(
             continue
           }
         }
-        atomicWriteSync(fs.realpathSync(c.filePath), text)
+        writeDocumentSync(c.filePath, text)
         if (renameTo) fs.renameSync(c.filePath, renameTo)
       }
       results.push({ filePath: renameTo ?? c.filePath, id: c.id, changes, bumped: semantic })

@@ -34,7 +34,7 @@
 import fsSync from 'fs'
 import cryptoSync from 'crypto'
 import { readFile, rename, unlink, stat, open } from 'fs/promises'
-import { basename, join } from 'path'
+import { basename, dirname, join, resolve } from 'path'
 import { withJsonLock, type JsonLockOpts } from '../json-io'
 import type { PillarKind, PillarName } from './kinds'
 import { classedError } from './finish'
@@ -674,6 +674,21 @@ export async function insertLines(
 }
 
 /**
+ * Why a document that is a link is not written, or null for any other. The writers below put a new file in the place of the document, so the link
+ * became a copy and the file behind it kept the old text: two documents with one id (TRDD-TJJO30DT). The link is not followed, because it can
+ * lead out of the corpus, where no lock and no check of this tool holds. A document in a linked FOLDER is a file of its own and is written.
+ */
+export function linkRefusal(filePath: string): string | null {
+  try {
+    if (!fsSync.lstatSync(filePath).isSymbolicLink()) return null
+  } catch {
+    return null // not there yet: a new document
+  }
+  const target = resolve(dirname(filePath), fsSync.readlinkSync(filePath))
+  return `could not run — ${filePath} is a link to ${target}, and no command writes through a link, nothing written. Work on the document where it lies, or put the file itself in the place of the link`
+}
+
+/**
  * Write via temp + rename, so a PROCESS crash mid-write can never leave a
  * half-written document. `rename(2)` is atomic within a filesystem, and the temp
  * file is a sibling precisely so it lands on the same one.
@@ -689,6 +704,8 @@ export async function insertLines(
  * name would let one writer silently truncate the other's in-flight temp.
  */
 export async function atomicWrite(filePath: string, content: string): Promise<void> {
+  const linked = linkRefusal(filePath)
+  if (linked !== null) throw classedError('RULE', linked)
   // PRESERVE THE ORIGINAL'S MODE. A temp created at the default `0666 & ~umask`
   // and renamed onto the document would silently REPLACE the permissions of the
   // file it rewrites. Measured: a 0444 (write-protected) governance document came
@@ -819,4 +836,11 @@ export function atomicWriteSync(filePath: string, content: string): void {
     }
     throw err
   }
+}
+
+/** {@link atomicWriteSync} for a document of a corpus: a link is refused, as its asynchronous twin does. */
+export function writeDocumentSync(filePath: string, content: string): void {
+  const linked = linkRefusal(filePath)
+  if (linked !== null) throw classedError('RULE', linked)
+  atomicWriteSync(filePath, content)
 }
