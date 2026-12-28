@@ -237,6 +237,13 @@ function groupOf(target, home = os.homedir()) {
   }
   return null;
 }
+function isLink(at) {
+  try {
+    return fs2.lstatSync(at).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
 function* linksIn(designDir) {
   const entriesOf2 = (dir) => {
     try {
@@ -253,7 +260,7 @@ function* linksIn(designDir) {
   };
   for (const part of PARTS) {
     const at = path2.join(designDir, part);
-    if (fs2.lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink()) yield at;
+    if (isLink(at)) yield at;
     yield* within(at, part === "specs");
   }
 }
@@ -4813,10 +4820,10 @@ function readSubfolders(root, kind, zone) {
   const read = (dir) => {
     for (const entry2 of entriesOf(dir, kind, () => fs4.readdirSync(dir, { withFileTypes: true }))) {
       const at = path7.join(dir, entry2.name);
-      const isLink = entry2.isSymbolicLink();
-      if (entry2.isDirectory() || isLink && fs4.statSync(at, { throwIfNoEntry: false })?.isDirectory()) {
+      const isLink2 = entry2.isSymbolicLink();
+      if (entry2.isDirectory() || isLink2 && fs4.statSync(at, { throwIfNoEntry: false })?.isDirectory()) {
         if (kind.zones.includes(path7.relative(root, at))) continue;
-        if (isLink) linked.push(at);
+        if (isLink2) linked.push(at);
         else read(at);
       } else if (kind.isDocument(entry2.name)) {
         files.push(at);

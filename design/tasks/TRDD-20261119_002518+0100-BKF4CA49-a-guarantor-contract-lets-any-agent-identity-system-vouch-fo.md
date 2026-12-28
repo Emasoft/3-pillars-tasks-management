@@ -4,7 +4,7 @@ title: a guarantor contract lets any agent identity system vouch for agent ident
 column: design
 status: tasked
 created: 2026-11-19T00:25:18+0100
-updated: 2026-12-27T22:56:52+0100
+updated: 2026-12-28T01:11:02+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -65,3 +65,4 @@ USER, 2026-12-07, verbatim: "i approve the draft only if it passes the audit of 
 2026-12-26, more exactly: the message that stopped the author was not found. At 22:56:28 a line speaks of the turn being interrupted, and from 22:56:58 to 22:57:37 the worker that runs the mods was lost and replaced, so a fault of the harness is possible as well as a stop by the USER. The check of the first trial script was: no commit in any ref or reflog, and no other changed file found by time of change (without .git, node_modules, reports_dev and build); it cannot show a deletion. Left behind and to be removed: scratch/git-ylU5fv in the folder of the contract, /private/tmp/3p-gittry-LDs6yP, perhaps /private/tmp/3p-linkout.
 2026-12-27: the USER chose "Go on with the contract": revision 4 is written and goes to the Fable auditor again; no code before it passes. It is not part of the next release.
 2026-12-27, fourth audit (Fable, revision 4, sha256 6dd6107328367d4e...): FAIL with three blockers, all in the text: B1 a branch brings a card in under a folder name that the disk takes for design, and git then calls it untracked (confirmed by a trial of the main agent in a scratch repository); B2 a group folder is known by its path, and macOS has further paths to it (the same fault in groupOf is fixed, TRDD-QZ340NAW); B3 a member who was taken out can still sign in the group. The 14 findings of the third audit are answered. All three blockers and S1 to S12 are accepted as the audit words them; revision 5 is being written. Report: reports_dev/fable-advisor, 20261227_222542.
+2026-12-28, fifth audit (Fable, revision 5, sha256 384cab50ebc2c734...): FAIL with one blocker, new in revision 5 and reasoned, not run: since the home folder of any account counts, another account could link its groups folder to the root of the disk and lock everybody out of ordinary projects. Ruled by the main agent: only the homes of the caller and of the accounts that own a folder on the path count, and beside them the name .claude/cross-projects-coordination counts on every disk. Revision 6 (sha256 f50710246b2d72a8..., 1045 lines, design_dev/guarantor-contract) carries that and is with the auditor. Two ways into a group that the simulations of TRDD-PA2DC9T1 found in the plugin itself are in it as conformance tests too (TRDD-3ZKNXMK3). Report: reports_dev/fable-advisor, 20261227_235719.

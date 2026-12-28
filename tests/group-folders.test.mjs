@@ -174,6 +174,24 @@ test('the folder of a group by its number, which shows no name of a folder above
   assert.deepEqual(everything(GROUP), was)
 })
 
+test('a design folder that may not be looked into is named, and the other projects are still listed', { skip: process.getuid?.() === 0 && 'root may look into every folder' }, () => {
+  const closed = path.join(T, 'closed', 'design')
+  corpus(closed, 'CLOS1111', 'of a closed project')
+  fs.mkdirSync(path.join(HOME, '.claude', '3-pillars'), { recursive: true })
+  const corpora = Object.fromEntries([closed, OWN].map((dir) => [dir, { path: dir, scope: 'project', firstSeen: '2026-12-25T12:00:00Z' }]))
+  fs.writeFileSync(path.join(HOME, '.claude', '3-pillars', 'corpora.json'), JSON.stringify({ version: 1, corpora }))
+  fs.chmodSync(closed, 0o000)
+  try {
+    const { code, all } = run('kanbangrep', ['--all'])
+    assert.equal(code, 3, all)
+    assert.match(all, /OWNN1111/)
+    assert.match(all, /not read: .*closed/)
+    assert.doesNotMatch(run('trddgrep', ['--design-dir', closed]).all, /^\s+at /m)
+  } finally {
+    fs.chmodSync(closed, 0o755)
+  }
+})
+
 // Who sets HOME is the caller too. The folder named here does not exist: refused or not, nothing of the real home is read or written.
 test('another HOME does not open the folder of a group in the home folder of the account', () => {
   const real = path.join(os.userInfo().homedir, '.claude', 'cross-projects-coordination', `no-such-group-${process.pid}`, 'design')

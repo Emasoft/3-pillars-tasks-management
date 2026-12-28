@@ -116,6 +116,14 @@ export function groupOf(target: string, home: string = os.homedir()): string | n
 /** What the tools open in a design folder. A folder inside `specs` is read as well, one inside the others is not. */
 const PARTS = ['tasks', 'proposals', 'archived', 'requirements', 'specs']
 
+function isLink(at: string): boolean {
+  try {
+    return fs.lstatSync(at).isSymbolicLink()
+  } catch {
+    return false // not there, or not to be looked at: then the tool that reads it says so
+  }
+}
+
 /** The links in this design folder that a tool would follow: a part of it, or a file in one. A linked folder inside a part is never read. */
 function* linksIn(designDir: string): Generator<string> {
   const entriesOf = (dir: string): fs.Dirent[] => {
@@ -134,7 +142,7 @@ function* linksIn(designDir: string): Generator<string> {
   for (const part of PARTS) {
     const at = path.join(designDir, part)
     // The disk is asked, not the list of names: macOS and Windows open a link named Tasks as tasks.
-    if (fs.lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink()) yield at
+    if (isLink(at)) yield at
     yield* within(at, part === 'specs')
   }
 }
