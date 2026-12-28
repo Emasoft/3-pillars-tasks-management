@@ -34,7 +34,7 @@ import fs from 'fs'
 import path from 'path'
 import { execFileSync } from 'child_process'
 import { OBSOLETE_BOX_FORM, bodyStartIndex, bodyStateClaimLines, countAcceptanceBoxes } from './trdd-body'
-import { TRDD_ZONES, type TrddZone, type ParsedTrdd, findTrddInSibling, listTrddFiles, misnamedTrddFiles, parseTrddFile, appendApprovalLog, isoLocal, removeFrontmatterField, setFrontmatterField } from './trdd-store'
+import { TRDD_ZONES, type TrddZone, type ParsedTrdd, findTrddInSibling, listTrddFiles, nameFaults, parseTrddFile, appendApprovalLog, isoLocal, removeFrontmatterField, setFrontmatterField } from './trdd-store'
 import { DEPENDENCY_FORMS, declaresDependencies, dependenciesFromBlockedBy, dependencyEdits, dependencyList, dependencyValue, idList, openDependencies, type ColumnOf, type Dependency } from './trdd-dependencies'
 import { unknownFields } from './trdd-fields'
 import { keyPhraseRefusal } from './trdd-key-phrases'
@@ -652,7 +652,7 @@ export function lintCorpus(designDir: string): DoctorReport {
   }
 
   // TRDD-73XF7B5U: a name that is not a card's is never listed, so it never reached `unparsed` above and nothing said it was there.
-  for (const file of misnamedTrddFiles(designDir)) {
+  for (const file of nameFaults(designDir).misnamed) {
     add({
       rule: 'FILENAME-MALFORMED',
       severity: 'error',

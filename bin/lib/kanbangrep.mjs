@@ -4947,12 +4947,12 @@ function orderBreach(from, to, fields) {
     return { why: last, instead: `Move it to '${start}' first, and go on from there`, log: `Went past '${start}': ${last}` };
   }
   const via = text(fields["release-via"]) || "none";
-  const path17 = [...column_transitions_default.order, ...entry(column_transitions_default.after_complete, via) ?? []];
-  if (!path17.includes(target)) {
+  const path18 = [...column_transitions_default.order, ...entry(column_transitions_default.after_complete, via) ?? []];
+  if (!path18.includes(target)) {
     const off = `'${to}' is not on its way, because release-via is ${via}`;
     return { why: off, instead: "Set release-via first if it is wrong", log: `Left its way: ${off}` };
   }
-  const skipped = path17.filter((column) => {
+  const skipped = path18.filter((column) => {
     const place = EVERY_COLUMN.indexOf(column);
     return place > at && place < goal && !isOptional(column, fields);
   });
@@ -5065,11 +5065,11 @@ import { readFile, rename, mkdir, rm, open, readdir, unlink, stat, utimes } from
 import { AsyncLocalStorage } from "async_hooks";
 import { randomBytes } from "crypto";
 import { join, basename, dirname } from "path";
-async function readJson(path17) {
-  if (!existsSync(path17)) return { ok: false, reason: "missing" };
+async function readJson(path18) {
+  if (!existsSync(path18)) return { ok: false, reason: "missing" };
   let parsed;
   try {
-    parsed = JSON.parse(await readFile(path17, "utf-8"));
+    parsed = JSON.parse(await readFile(path18, "utf-8"));
   } catch (err) {
     return { ok: false, reason: "unreadable", error: err instanceof Error ? err.message : String(err) };
   }
@@ -5178,24 +5178,24 @@ async function writeTemp(target, raw) {
     return tmp;
   }
 }
-function parseOrRefuse(path17, raw) {
+function parseOrRefuse(path18, raw) {
   let parsed;
   try {
     parsed = JSON.parse(raw);
   } catch (err) {
-    throw new UnreadableTargetError(path17, err instanceof Error ? err.message : String(err));
+    throw new UnreadableTargetError(path18, err instanceof Error ? err.message : String(err));
   }
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new UnreadableTargetError(
-      path17,
+      path18,
       `parses as ${Array.isArray(parsed) ? "an array" : parsed === null ? "null" : typeof parsed}, not a JSON object`
     );
   }
   return parsed;
 }
-async function keepBackup(path17, raw) {
+async function keepBackup(path18, raw) {
   const stamp = (/* @__PURE__ */ new Date()).toISOString().replace(/[:.]/g, "").replace("T", "_").slice(0, 17);
-  const backup = `${path17}.aim-bak-${stamp}-${process.pid}-${String(++_atomicWriteCounter).padStart(6, "0")}`;
+  const backup = `${path18}.aim-bak-${stamp}-${process.pid}-${String(++_atomicWriteCounter).padStart(6, "0")}`;
   try {
     const tmp = await writeTemp(backup, raw);
     await rename(tmp, backup).catch(async (err) => {
@@ -5203,7 +5203,7 @@ async function keepBackup(path17, raw) {
       });
       throw err;
     });
-    const dir = dirname(path17), prefix = `${basename(path17)}.aim-bak-`;
+    const dir = dirname(path18), prefix = `${basename(path18)}.aim-bak-`;
     const aged = [];
     for (const file of (await readdir(dir)).filter((f) => f.startsWith(prefix))) {
       try {
@@ -5223,26 +5223,26 @@ async function keepBackup(path17, raw) {
     return null;
   }
 }
-async function updateJson(path17, mutator, opts = {}) {
+async function updateJson(path18, mutator, opts = {}) {
   const maxRetries = Math.max(0, opts.retries ?? 3);
   let readFailures = 0;
   let staleFailures = 0;
   let attempt = 0;
-  return withJsonLock(path17, async () => {
+  return withJsonLock(path18, async () => {
     for (; ; ) {
       attempt++;
       let rawBefore = null;
       try {
-        rawBefore = await readFile(path17, "utf-8");
+        rawBefore = await readFile(path18, "utf-8");
       } catch (err) {
         if (err?.code !== "ENOENT") throw err;
         if (!opts.createIfMissing) {
-          throw new Error(`${path17} does not exist (pass { createIfMissing: true } to allow creation)`);
+          throw new Error(`${path18} does not exist (pass { createIfMissing: true } to allow creation)`);
         }
       }
       let baseData;
       try {
-        baseData = rawBefore === null ? {} : parseOrRefuse(path17, rawBefore);
+        baseData = rawBefore === null ? {} : parseOrRefuse(path18, rawBefore);
       } catch (err) {
         if (!(err instanceof UnreadableTargetError)) throw err;
         readFailures++;
@@ -5254,7 +5254,7 @@ async function updateJson(path17, mutator, opts = {}) {
       const ret = await mutator(data);
       if (ret !== void 0) {
         throw new TypeError(
-          `updateJson(${path17}): the mutator RETURNED a value. It must MUTATE the object it is given and return nothing \u2014 a returned object is silently discarded, and rebuilding one is the minimal-object shape that wipes configs.`
+          `updateJson(${path18}): the mutator RETURNED a value. It must MUTATE the object it is given and return nothing \u2014 a returned object is silently discarded, and rebuilding one is the minimal-object shape that wipes configs.`
         );
       }
       const serialized = JSON.stringify(data, null, 2) + "\n";
@@ -5263,31 +5263,31 @@ async function updateJson(path17, mutator, opts = {}) {
       }
       if (!opts.allowKeyLoss && rawBefore !== null) {
         const lost = Object.keys(baseData).filter((k) => !(k in data));
-        if (lost.length > 0) throw new KeyLossRefused(path17, lost);
+        if (lost.length > 0) throw new KeyLossRefused(path18, lost);
       }
-      const backupPath = rawBefore !== null ? await keepBackup(path17, rawBefore) : null;
+      const backupPath = rawBefore !== null ? await keepBackup(path18, rawBefore) : null;
       let tmp = null;
       try {
-        tmp = await writeTemp(path17, serialized);
-        const rawNow = await readFile(path17, "utf-8").catch(() => null);
+        tmp = await writeTemp(path18, serialized);
+        const rawNow = await readFile(path18, "utf-8").catch(() => null);
         if (rawNow !== rawBefore) {
           await rm(tmp, { force: true });
           staleFailures++;
-          if (staleFailures > maxRetries) throw new ConcurrentModificationError(path17, staleFailures);
+          if (staleFailures > maxRetries) throw new ConcurrentModificationError(path18, staleFailures);
           await new Promise((r) => setTimeout(r, 200 * staleFailures));
           continue;
         }
-        await rename(tmp, path17);
+        await rename(tmp, path18);
       } catch (err) {
         if (tmp !== null) await rm(tmp, { force: true }).catch(() => {
         });
         throw err;
       }
-      const after = await readJson(path17);
+      const after = await readJson(path18);
       const auditOk = after.ok && JSON.stringify(after.data) === JSON.stringify(data);
       if (!auditOk) {
         console.warn(
-          `[json-io] POST-COMMIT AUDIT MISMATCH on ${path17} \u2014 the file does not match what we just wrote. NOT rolling back: the most likely cause is a non-participating writer (the claude CLI takes no lock of ours) whose change would be destroyed by a restore. Backup: ${backupPath ?? "(none)"}`
+          `[json-io] POST-COMMIT AUDIT MISMATCH on ${path18} \u2014 the file does not match what we just wrote. NOT rolling back: the most likely cause is a non-participating writer (the claude CLI takes no lock of ours) whose change would be destroyed by a restore. Backup: ${backupPath ?? "(none)"}`
         );
       }
       return { changed: true, backupPath, attempts: attempt, auditOk };
@@ -5298,9 +5298,9 @@ var UnreadableTargetError, _atomicWriteCounter, STALE_LOCK_MS, LOCK_MAX_WAIT_MS,
 var init_json_io = __esm({
   "src/lib/json-io.ts"() {
     UnreadableTargetError = class extends Error {
-      constructor(path17, cause) {
-        super(`${path17} exists but does not parse (${cause}); refusing to overwrite it \u2014 the state is UNKNOWN, not absent`);
-        this.path = path17;
+      constructor(path18, cause) {
+        super(`${path18} exists but does not parse (${cause}); refusing to overwrite it \u2014 the state is UNKNOWN, not absent`);
+        this.path = path18;
         this.cause = cause;
         this.name = "UnreadableTargetError";
       }
@@ -5313,17 +5313,17 @@ var init_json_io = __esm({
     inProcessQueue = /* @__PURE__ */ new Map();
     heldLocks = new AsyncLocalStorage();
     ConcurrentModificationError = class extends Error {
-      constructor(path17, attempts) {
-        super(`${path17} kept changing underneath us across ${attempts} attempts \u2014 giving up rather than clobbering a writer we do not control`);
-        this.path = path17;
+      constructor(path18, attempts) {
+        super(`${path18} kept changing underneath us across ${attempts} attempts \u2014 giving up rather than clobbering a writer we do not control`);
+        this.path = path18;
         this.attempts = attempts;
         this.name = "ConcurrentModificationError";
       }
     };
     KeyLossRefused = class extends Error {
-      constructor(path17, lost) {
-        super(`refusing to write ${path17}: the mutation drops top-level keys ${JSON.stringify(lost)} \u2014 pass { allowKeyLoss: true } if that is genuinely intended`);
-        this.path = path17;
+      constructor(path18, lost) {
+        super(`refusing to write ${path18}: the mutation drops top-level keys ${JSON.stringify(lost)} \u2014 pass { allowKeyLoss: true } if that is genuinely intended`);
+        this.path = path18;
         this.lost = lost;
         this.name = "KeyLossRefused";
       }
@@ -6335,24 +6335,24 @@ function findOrderCycles(nodes) {
   const out = [];
   for (const start of nodes) {
     if (state.get(start.id)) continue;
-    const path17 = [];
+    const path18 = [];
     const stack = [{ id: start.id, next: 0 }];
     state.set(start.id, "open");
-    path17.push(start.id);
+    path18.push(start.id);
     while (stack.length) {
       const top = stack[stack.length - 1];
       const edges = waitsOn(top.id);
       if (top.next >= edges.length) {
         state.set(top.id, "done");
         stack.pop();
-        path17.pop();
+        path18.pop();
         continue;
       }
       const nxt = edges[top.next++];
       const s = state.get(nxt);
       if (s === "done") continue;
       if (s === "open") {
-        const ring = path17.slice(path17.indexOf(nxt));
+        const ring = path18.slice(path18.indexOf(nxt));
         const min = ring.indexOf([...ring].sort()[0]);
         const rot = [...ring.slice(min), ...ring.slice(0, min)];
         const key = rot.join(">");
@@ -6368,7 +6368,7 @@ function findOrderCycles(nodes) {
         continue;
       }
       state.set(nxt, "open");
-      path17.push(nxt);
+      path18.push(nxt);
       stack.push({ id: nxt, next: 0 });
     }
   }
@@ -6686,7 +6686,7 @@ function lintCorpus(designDir) {
       autofixable: false
     });
   }
-  for (const file of misnamedTrddFiles(designDir)) {
+  for (const file of nameFaults(designDir).misnamed) {
     add({
       rule: "FILENAME-MALFORMED",
       severity: "error",
@@ -8094,7 +8094,6 @@ __export(trdd_store_exports, {
   checkTrddBox: () => checkTrddBox,
   columnChanged: () => columnChanged,
   duplicateIdRefusal: () => duplicateIdRefusal,
-  duplicatedIds: () => duplicatedIds,
   existingSectionHeadings: () => existingSectionHeadings,
   findTrdd: () => findTrdd,
   findTrddAcrossRoots: () => findTrddAcrossRoots,
@@ -8104,7 +8103,7 @@ __export(trdd_store_exports, {
   listTrddFiles: () => listTrddFiles,
   lowerMandate: () => lowerMandate,
   migrateLegacyApprovalTier: () => migrateLegacyApprovalTier,
-  misnamedTrddFiles: () => misnamedTrddFiles,
+  nameFaults: () => nameFaults,
   parseTrddFile: () => parseTrddFile,
   promoteTrdd: () => promoteTrdd,
   reasonTail: () => reasonTail,
@@ -8179,19 +8178,18 @@ function duplicateIdRefusal(designDir, id, verb) {
   if (files.length < 2) return null;
   return `${verb} refused, nothing written: more than one file carries id ${want} (${files.map((file) => path14.relative(designDir, file)).join(", ")}), so it is not clear which one is meant. Keep one of them under this id: delete the other, or give it a new id by hand (in its file name and in its trdd-id line). Then run the command again`;
 }
-function misnamedTrddFiles(designDir) {
-  const misnamed = { ...TRDD_KIND, isDocument: (name) => /^TRDD-.*\.md$/.test(name) && !TRDD_KIND.isDocument(name) };
-  return TRDD_ZONES.flatMap((zone) => listDocuments(designDir, misnamed, zone));
-}
-function duplicatedIds(designDir) {
-  const files = /* @__PURE__ */ new Map();
-  for (const zone of TRDD_ZONES) {
-    for (const file of listTrddFiles(designDir, zone)) {
-      const id = idFromFilename(path14.basename(file));
-      if (id) files.set(id, (files.get(id) ?? 0) + 1);
-    }
+function nameFaults(designDir) {
+  const named2 = { ...TRDD_KIND, isDocument: (name) => name.endsWith(".md") && (name.startsWith("TRDD-") || idFromFilename(name) !== null) };
+  const misnamed = [];
+  const twice = /* @__PURE__ */ new Set();
+  const seen = /* @__PURE__ */ new Set();
+  for (const file of TRDD_ZONES.flatMap((zone) => listDocuments(designDir, named2, zone))) {
+    const id = idFromFilename(path14.basename(file));
+    if (id === null) misnamed.push(file);
+    else if (seen.has(id)) twice.add(id);
+    else seen.add(id);
   }
-  return [...files].filter(([, count]) => count > 1).map(([id]) => id);
+  return { misnamed, twice: [...twice] };
 }
 function writeRefusal(designDir, trdd, verb) {
   return duplicateIdRefusal(designDir, trdd.id, verb) ?? unparsedCardRefusal(trdd, verb);
@@ -9718,6 +9716,7 @@ __export(kanban_export_exports, {
   writeCounts: () => writeCounts
 });
 import fs13 from "node:fs";
+import path15 from "node:path";
 function cardOf(trdd, project, scope) {
   const { filePath: file, zone } = trdd;
   const fm = trdd.frontmatter ?? {};
@@ -9725,7 +9724,7 @@ function cardOf(trdd, project, scope) {
   const parent = refsOf(refValues(fm["parent-trdd"]), true)[0];
   return {
     project,
-    scope: scope === "project" && scopeOfDesignDir(file) === "local" ? "local" : scope,
+    scope,
     zone,
     column: String(trdd.column ?? "").trim() || "(none)",
     id: normalizeTrddRef(trdd.id),
@@ -9774,13 +9773,15 @@ function readKanban(designDirs, filter2 = {}) {
     try {
       for (const zone of TRDD_ZONES) {
         if (filter2.zones && !filter2.zones.includes(zone)) continue;
+        const folderScope = scopeOfDesignDir(path15.join(dir, zone));
         for (const file of listTrddFiles(dir, zone)) {
           const trdd = parseTrddFile(file, zone);
           if (!trdd) {
             kanban.unread.push({ path: file, reason: "moved or removed while the folder was read" });
             continue;
           }
-          const card = cardOf(trdd, project, scope);
+          const local = scope === "project" && (isLocalScopeName(file) || folderScope === "local" || fs13.lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() && scopeOfDesignDir(file) === "local");
+          const card = cardOf(trdd, project, local ? "local" : scope);
           if (wanted(trdd, card, filter2)) kanban.cards.push(card);
         }
       }
@@ -9885,15 +9886,15 @@ __export(design_root_exports, {
   findDesignRoot: () => findDesignRoot
 });
 import fs14 from "fs";
-import path15 from "path";
+import path16 from "path";
 function findDesignRoot(start = process.cwd()) {
-  const lexStart = path15.resolve(start);
+  const lexStart = path16.resolve(start);
   const top = gitRoot(lexStart);
   if (top === null) {
-    return { designDir: path15.join(lexStart, DESIGN_DIRNAME), rule: "no-git", boundary: null };
+    return { designDir: path16.join(lexStart, DESIGN_DIRNAME), rule: "no-git", boundary: null };
   }
   const notFound = {
-    designDir: path15.join(lexStart, DESIGN_DIRNAME),
+    designDir: path16.join(lexStart, DESIGN_DIRNAME),
     rule: "not-found",
     boundary: top
   };
@@ -9903,9 +9904,9 @@ function findDesignRoot(start = process.cwd()) {
   } catch {
     return notFound;
   }
-  const localSuffix = path15.sep + path15.join(".claude", "local");
+  const localSuffix = path16.sep + path16.join(".claude", "local");
   let localDir = null;
-  for (let a = lexStart; ; a = path15.dirname(a)) {
+  for (let a = lexStart; ; a = path16.dirname(a)) {
     if (a.endsWith(localSuffix)) {
       localDir = a;
       break;
@@ -9916,14 +9917,14 @@ function findDesignRoot(start = process.cwd()) {
     } catch {
       break;
     }
-    if (realA === realTop || path15.dirname(a) === a) break;
+    if (realA === realTop || path16.dirname(a) === a) break;
   }
   if (localDir === null) {
     try {
-      const segs = path15.relative(realTop, fs14.realpathSync(lexStart)).split(path15.sep);
+      const segs = path16.relative(realTop, fs14.realpathSync(lexStart)).split(path16.sep);
       for (let i = 0; i + 1 < segs.length; i++) {
         if (segs[i] === ".claude" && segs[i + 1] === "local") {
-          return { designDir: path15.join(lexStart, DESIGN_DIRNAME), rule: "local-scope", boundary: null };
+          return { designDir: path16.join(lexStart, DESIGN_DIRNAME), rule: "local-scope", boundary: null };
         }
       }
     } catch {
@@ -9937,18 +9938,18 @@ function findDesignRoot(start = process.cwd()) {
     } catch {
       return notFound;
     }
-    const rel = path15.relative(realTop, realD);
-    if (rel === ".." || rel.startsWith(".." + path15.sep) || path15.isAbsolute(rel)) return notFound;
-    const cand = path15.join(d, DESIGN_DIRNAME);
+    const rel = path16.relative(realTop, realD);
+    if (rel === ".." || rel.startsWith(".." + path16.sep) || path16.isAbsolute(rel)) return notFound;
+    const cand = path16.join(d, DESIGN_DIRNAME);
     if (fs14.existsSync(cand) && fs14.statSync(cand).isDirectory()) {
       if (d === lexStart) return { designDir: cand, rule: "cwd", boundary: localDir ?? top };
       return { designDir: cand, rule: localDir === null ? "walk-up" : "local-walk-up", boundary: localDir ?? top };
     }
     if (localDir !== null && d === localDir) {
-      return { designDir: path15.join(localDir, DESIGN_DIRNAME), rule: "local-scope", boundary: localDir };
+      return { designDir: path16.join(localDir, DESIGN_DIRNAME), rule: "local-scope", boundary: localDir };
     }
     if (realD === realTop) return notFound;
-    const parent = path15.dirname(d);
+    const parent = path16.dirname(d);
     if (parent === d) return notFound;
     d = parent;
   }
@@ -10034,7 +10035,7 @@ var init_plugin_version = __esm({
 });
 
 // src/scripts/kanbangrep.mjs
-import path16 from "node:path";
+import path17 from "node:path";
 import process4 from "node:process";
 import { parseArgs } from "node:util";
 var { makeStdioPipeSafe: makeStdioPipeSafe2 } = await Promise.resolve().then(() => (init_stdio(), stdio_exports));
@@ -10159,7 +10160,7 @@ try {
     folders = listed.filter((dir) => !inScratchDevFolder2(dir));
     if (folders.length < listed.length) console.error(`kanbangrep: ${listed.length - folders.length} scratch copies in a *_dev folder left out; trddgrep index-verify --prune drops them from the list`);
   } else {
-    folders = (given["design-dir"] ?? [findDesignRoot2().designDir]).map((dir) => path16.resolve(dir));
+    folders = (given["design-dir"] ?? [findDesignRoot2().designDir]).map((dir) => path17.resolve(dir));
     for (const dir of folders) {
       const ofGroup = groupRefusal2(dir);
       if (ofGroup !== null) throw classedError2("RULE", ofGroup);

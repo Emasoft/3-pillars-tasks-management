@@ -235,24 +235,23 @@ export function duplicateIdRefusal(designDir: string, id: string, verb: string):
 }
 
 /**
- * The files of the zones that begin with TRDD- and end in .md and that no reader takes for a card, because of their name (TRDD-73XF7B5U): a
- * card written there is on no board. A note with another name is nobody's card and is left alone.
+ * What the names of the files keep from every list. `misnamed`: the files of the zones that begin with TRDD- and end in .md and that no reader
+ * takes for a card, because of their name (TRDD-73XF7B5U): a card written there is on no board. A note with another name is nobody's card and
+ * is left alone. `twice`: the ids that two files or more of this corpus carry (TRDD-G2RJZ9T5): a list shows one of each.
+ * Both from one look at the folders, because every list asks for them.
  */
-export function misnamedTrddFiles(designDir: string): string[] {
-  const misnamed = { ...TRDD_KIND, isDocument: (name: string) => /^TRDD-.*\.md$/.test(name) && !TRDD_KIND.isDocument(name) }
-  return TRDD_ZONES.flatMap((zone) => listDocuments(designDir, misnamed, zone))
-}
-
-/** The ids that two files or more of this corpus carry (TRDD-G2RJZ9T5): a list shows one of each. */
-export function duplicatedIds(designDir: string): string[] {
-  const files = new Map<string, number>()
-  for (const zone of TRDD_ZONES) {
-    for (const file of listTrddFiles(designDir, zone)) {
-      const id = idFromFilename(path.basename(file))
-      if (id) files.set(id, (files.get(id) ?? 0) + 1)
-    }
+export function nameFaults(designDir: string): { misnamed: string[]; twice: string[] } {
+  const named = { ...TRDD_KIND, isDocument: (name: string) => name.endsWith('.md') && (name.startsWith('TRDD-') || idFromFilename(name) !== null) }
+  const misnamed: string[] = []
+  const twice = new Set<string>()
+  const seen = new Set<string>()
+  for (const file of TRDD_ZONES.flatMap((zone) => listDocuments(designDir, named, zone))) {
+    const id = idFromFilename(path.basename(file))
+    if (id === null) misnamed.push(file)
+    else if (seen.has(id)) twice.add(id)
+    else seen.add(id)
   }
-  return [...files].filter(([, count]) => count > 1).map(([id]) => id)
+  return { misnamed, twice: [...twice] }
 }
 
 /** What keeps every write verb off a card: two files under its id, or a header that does not parse. */

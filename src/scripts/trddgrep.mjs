@@ -1068,11 +1068,10 @@ const fmt = (c) =>
  * carry (TRDD-G2RJZ9T5).
  */
 const sayNameFaults = async () => {
-  const { misnamedTrddFiles, duplicatedIds } = await import('../lib/trdd-store.ts')
-  const odd = misnamedTrddFiles(designDir).length
-  if (odd) console.error(`trddgrep: ${odd} file(s) named TRDD-*.md are not read, because the name is not that of a card: see \`${run} lint\``)
-  const twice = duplicatedIds(designDir).length
-  if (twice) console.error(`trddgrep: ${twice} id(s) have two files or more, of which one is shown: see \`${run} lint\``)
+  const { nameFaults } = await import('../lib/trdd-store.ts')
+  const { misnamed, twice } = nameFaults(designDir)
+  if (misnamed.length) console.error(`trddgrep: ${misnamed.length} file(s) named TRDD-*.md are not read, because the name is not that of a card: see \`${run} lint\``)
+  if (twice.length) console.error(`trddgrep: ${twice.length} id(s) have two files or more, of which one is shown: see \`${run} lint\``)
 }
 
 /** @param {string | undefined} id */
