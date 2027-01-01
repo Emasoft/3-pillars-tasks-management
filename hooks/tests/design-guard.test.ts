@@ -1292,6 +1292,10 @@ describe('a report whose path is in a variable the command set (TRDD-F3A04NRW)',
       `M="$(git worktree list --porcelain; sed -n '1s/^worktree //p')"; cat > "$M/x.md" ${CARD}`,
       `${HID}G="$(cat /tmp/p)"; F="$(dirname "$G/zz")/x.md"; cat > "$F" ${X}`,
       `${HID}read -r "$(echo F)" < /tmp/p; cat > "$F" ${X}`,
+      // A git that a function or an alias of the same command may stand for.
+      `git() { :; }; M="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"; cat > "$M/x.md" ${CARD}`,
+      `function git { :; }; M="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"; cat > "$M/x.md" ${CARD}`,
+      `alias git=true; M="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"; cat > "$M/x.md" ${CARD}`,
       // A here-document then run or sourced.
       `F="$SIM_OUT/x.sh"; cat > "$F" <<'EOF'\ntouch design/tasks/a.md\nEOF\nbash "$F"`,
       `F="$SIM_OUT/x.sh"; cat > "$F" <<'EOF'\ntouch design/tasks/a.md\nEOF\n. "$F"`,

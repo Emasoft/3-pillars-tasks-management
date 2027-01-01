@@ -919,7 +919,7 @@ function stepsOf(text: string): Step[] {
 /**
  * Where a command stands: its working folder ('.' is the session's), the variables the command itself has set, and those
  * of them it set from what is not its own text (ownPiece). ANY among them: a name that could not be read was set
- * (export "$(cat f)", read "$N"), which may be any variable.
+ * (export with a name read from a file by a substitution, read "$N"), which may be any variable.
  */
 type Scope = { cwd: string; vars: Map<string, readonly string[]>; foreign: Set<string> }
 const copyOf = (scope: Scope): Scope => ({ cwd: scope.cwd, vars: new Map(scope.vars), foreign: new Set(scope.foreign) })
@@ -1090,7 +1090,7 @@ const set = (names: string): ReadonlySet<string> => new Set(names.split(' '))
 const table = <T>(rows: Record<string, T>): ReadonlyMap<string, T> => new Map(Object.entries(rows))
 
 const RESERVED = set('if then elif else while until do ! { } time coproc fi done esac')
-/** TRDD-F3A04NRW: the special builtins of POSIX, after which sh and bash --posix keep the assignments in front of them (F="$(cat f)" :). */
+/** TRDD-F3A04NRW: the special builtins of POSIX, after which sh and bash --posix keep the assignments in front of them (F set to a value read from a file by a substitution, then :). */
 const SPECIAL = set(': . eval exec export readonly set shift times trap unset return break continue exit')
 // TRDD-X4DZSZ2E: zsh's &>! &>| >&! >&| &>>! &>>| >>& >>&! >>&| write too (zsh -n reads each).
 const WRITING_OPS = set('> >> >| >! >>| >>! &> &>> >& <> &>! &>| >&! >&| &>>! &>>| >>& >>&! >>&|')
@@ -1621,7 +1621,7 @@ const LAST_WORD = /\$\{?(?:_|BASH_COMMAND|BASH_ARGV)(?![A-Za-z0-9_])/
  * TRDD-F3A04NRW point 1: whether a step only copies its here-documents into a file: cat with its output in a file, or tee;
  * its output not piped on; its words and the names of its files the command's own text (ownWords), and nothing run in an
  * unquoted here-document. A variable the command set from what is not its own text does not count (read R, a for loop,
- * R=$(cat <<EOF ...): such a value may come from a here-document's text). WHY: a subagent's report that only mentioned a
+ * R set by a substitution that reads a here-document: such a value may come from a here-document's text). WHY: a subagent's report that only mentioned a
  * card was refused when the report's own path started with a variable (cat > "$R/x.md" <<EOF), which 0.5.0 passed.
  */
 function copiesDoc(step: Extract<Step, { kind: 'command' }>, scope: Scope, clean: boolean): boolean {
@@ -1798,7 +1798,7 @@ function commandStep(read: Reading, step: Extract<Step, { kind: 'command' }>, sc
   }
   const words = [...step.words]
   // TRDD-F3A04NRW: the assignments in front of a command, each read with those before it on the line, as the shell reads
-  // them (A="$(cat f)" B="$A" sets B from the file). They hold for that command alone: in front of a command, what they
+  // them (A set to a value read from a file by a substitution, then B="$A" sets B from the file). They hold for that command alone: in front of a command, what they
   // changed is put back before its words are read. WHY not a copy of the scope: a copy for every step made a command of
   // thousands of assignments take seconds to read, where it took a tenth of a second.
   const before: Array<[string, readonly string[] | undefined, boolean]> = []
