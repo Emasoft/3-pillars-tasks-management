@@ -90,10 +90,9 @@ else
 	fi
 fi
 
-if [ "$status" -eq 0 ]; then
-	rm -f "$report"
-	exit 0
-fi
+# WHY a line on a clean scan (TRDD-JF0UYCVU): a silent commit did not tell "scanned, nothing critical" from "nothing was
+# scanned". The count is of the staged files, not of the files the scanner could analyse.
+staged=$(git diff --cached --name-only | grep -c '')
 
 # Refuse ONLY on a real critical finding, taken from the summary UBS prints. The exit code
 # alone cannot express this: 1 also covers a warning-only run under some profiles.
@@ -107,8 +106,11 @@ if [ "$status" -eq 1 ] && grep -qE "^Critical: [1-9]" "$report"; then
 	exit 1
 fi
 
+# WHY a clean scan is a case here and does not end the hook (TRDD-1WZMAA99): it used to exit 0 above, so the secrets shield below
+# never saw a commit in which UBS found nothing.
 case "$status" in
-1) printf "%s\n" "pre-commit: UBS exited 1 with no CRITICAL finding - committing." >&2 ;;
+0) printf "pre-commit: UBS found no critical issue (staged files: %s).\n" "$staged" >&2 ;;
+1) printf "pre-commit: UBS exited 1 with no CRITICAL finding (staged files: %s) - committing.\n" "$staged" >&2 ;;
 3) : ;;
 124) printf "%s\n" "pre-commit: UBS did not finish within ${BOUND}s, so the staged files were NOT fully scanned." >&2 ;;
 *) printf "%s\n" "pre-commit: UBS exited $status (environment or usage error), so the staged files were NOT scanned." >&2 ;;
