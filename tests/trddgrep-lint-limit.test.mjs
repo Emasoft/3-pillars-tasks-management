@@ -120,8 +120,8 @@ test('--porcelain ignores --limit: --limit 2 still prints all 8 rows', () => {
   assert.equal(r.stdout.split('\n').filter((l) => l !== '').length, 8, r.stdout)
 })
 
-test('the usage line of a bad lint call names --limit and --porcelain', () => {
+test('the usage line of a bad lint call names every option of lint', () => {
   const r = cli(['lint', 'AAAAAAAA', 'BBBBBBBB'])
   assert.equal(r.status, 2, `${r.stdout}${r.stderr}`)
-  assert.ok(r.stderr.includes('usage: ' + DIST + ' lint [<id>] [--strict] [--limit N] [--porcelain]'), r.stderr)
+  assert.ok(r.stderr.includes('usage: ' + DIST + ' lint [<id>] [--strict] [--min-severity warn|error] [--rule CODE[,CODE]] [--limit N] [--porcelain]'), r.stderr)
 })

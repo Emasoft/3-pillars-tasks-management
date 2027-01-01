@@ -4,7 +4,7 @@ title: The recursive grep of this shell leaves out what a gitignore file at or b
 column: backburner
 status: tasked
 created: 2026-11-18T12:09:29+0100
-updated: 2026-11-18T12:26:46+0100
+updated: 2026-12-27T14:11:35+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -37,9 +37,13 @@ WORDING of the redo for box 4 of TRDD-4CMN5E0B: the spelling list of the redo is
 
 ## Acceptance
 
-- [ ] The switch or the binary is named, with the two counts on the folder above.
-- [ ] The rule is in the common rules for workers.
+- [x] The switch or the binary is named, with the two counts on the folder above.
+- [x] The rule is in the common rules for workers.
 - [ ] The earlier "no hit" claims over ignored trees are redone or listed as not affected.
+
+## Notes
+
+2026-12-27, box 1: on tests_dev/compact-probe-plugin/.claude-plugin/types the plain binary /usr/bin/grep -rn -a -i compact finds 101 lines and the grep of the shell 0. Box 2: rule 16 of docs/worker-common-rules.md. Box 3 is still to do: the claims of 2026-11-17 and 2026-11-18.
 
 ## Approval log
 

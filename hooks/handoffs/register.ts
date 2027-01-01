@@ -38,9 +38,11 @@ import {
   compactionRefused,
   createdOf,
   frontmatterIsOpen,
+  gitGrepArgs,
   gitBranchArgs,
   gitHeadArgs,
   gitLogArgs,
+  grepHits,
   handoffLogLine,
   handoffName,
   handoffTarget,
@@ -112,20 +114,40 @@ function personLine($: EngineInterface, outcome: HandoffOutcome, home: string | 
 type InWork = { pointers: TrddPointer[]; unread: number; oldestRead?: string }
 
 /**
+ * The files of the tasks folder that hold a column line of a work column, by one git grep in that folder (TRDD-E5UTGA3X,
+ * decided 2026-12-26: in the probe of TRDD-XHHL29MP it took 22 to 39 ms against 247 to 296 ms for the reading of every
+ * head, and it is the only way that finds a card in work past the cap of files). Undefined when git cannot start, still
+ * runs at TASKS_MAX_MS, or gives an answer grepHits cannot take: the bounded reading of every head then runs as before,
+ * with its line that the list is partial when a bound cut it. WHY TASKS_MAX_MS as the timeout: the person's /compact
+ * waits for this hook, so a git that hangs costs at most one bound more than before.
+ */
+async function grepped($: EngineInterface, tasks: string, files: readonly string[]): Promise<string[] | undefined> {
+  try {
+    return grepHits(await $.process.run(['git', ...gitGrepArgs()], { cwd: tasks, timeoutMs: TASKS_MAX_MS }), files)
+  } catch {
+    return undefined
+  }
+}
+
+/**
  * The TRDDs in work, read from the tasks folder next to `handoffsDir`, and how many TRDD files were not read. The
  * step is bounded, because it runs before every compaction and a board holds hundreds of files: only the head of a
- * file is read (TASKS_HEAD_BYTES), at most TASKS_MAX_FILES files (tasksToRead), and no new read starts once
- * TASKS_MAX_MS have passed. What a bound leaves out is counted, and the handoff then says its list is partial.
- * A project with no tasks folder has no TRDD in work: that is no failure of the save.
+ * file is read (TASKS_HEAD_BYTES), only the files the git grep filter finds (grepped), or with no answer of it at most
+ * TASKS_MAX_FILES files (tasksToRead), and no new read starts once TASKS_MAX_MS have passed. What a bound leaves out is
+ * counted, and the handoff then says its list is partial. A project with no tasks folder has no TRDD in work: that is no
+ * failure of the save.
  */
 async function inWorkOf($: EngineInterface, handoffsDir: string): Promise<InWork> {
   // The tasks folder lies beside the handoffs folder, under the same base and behind the same separator.
-  const dir = `${handoffsDir.slice(0, handoffsDir.length - HANDOFFS_FOLDER.length)}${TASKS_FOLDER}`
+  const base = handoffsDir.slice(0, handoffsDir.length - HANDOFFS_FOLDER.length)
+  const dir = `${base}${TASKS_FOLDER}`
   if (!(await $.fs.exists(dir))) return { pointers: [], unread: 0 }
   // Only a regular file is read: a link is listed as `other` (types, FsEntry), and it can lead out of the project.
   const sizes = new Map<string, number>()
   for (const entry of await $.fs.list(dir)) if (entry.kind === 'file') sizes.set(entry.name, entry.size)
-  const plan = tasksToRead([...sizes.keys()])
+  // TRDD-F3A04NRW point 10: in the tasks folder itself, so that a design folder that is a link is followed.
+  const hits = await grepped($, dir, [...sizes.keys()])
+  const plan = hits === undefined ? tasksToRead([...sizes.keys()]) : { names: hits, left: 0 }
   const pointers: TrddPointer[] = []
   let unread = plan.left
   let reached = 0

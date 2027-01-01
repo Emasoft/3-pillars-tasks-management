@@ -831,6 +831,18 @@ test('a blocked-by computed from depends-on names TRDDs, TRDDs of other projects
   assert.deepEqual(blockersOf('[]'), [])
 })
 
+test('TRDD-PSSTIBEL: a project of eight letters is shown as it is written; in a header older than depends-on it is read as an id', async () => {
+  const h = await start()
+  h.write('AAAAAAAA', 'blocked', { head: ['depends-on: [overseer, TRDD-bbbb0002, CCCC0003]', 'blocked-by: [overseer, TRDD-bbbb0002, CCCC0003]'] })
+  h.write('DDDDDDDD', 'blocked', { head: ['blocked-by: [bbbb0002, "#cccc0003"]'] })
+  const p = await h.page()
+  await p.next('hello')
+  await h.report()
+  await p.next('instances')
+  const shown = Object.fromEntries((await p.next('cards')).upsert.map((card) => [card.id, card.blockers]))
+  assert.deepEqual(shown, { AAAAAAAA: ['overseer', 'BBBB0002', 'CCCC0003'], DDDDDDDD: ['BBBB0002', 'CCCC0003'] })
+})
+
 // ---- TRDD-3YR4FPV5: one helper and one page on the whole machine ----
 
 /** The environment in which the system names this folder as the home of the account. The override for tests is off, so the real lookup runs. */

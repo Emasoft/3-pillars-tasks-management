@@ -771,3 +771,27 @@ test('quotes and a trailing CR are kept: "1.41" becomes "1.42" and a quoted upda
   assert.notEqual(u[1], FILE_OLD)
   assert.doesNotMatch(text, BARE_LF)
 })
+
+// TRDD-YTMZIMXM: `add silver -h` wrote a rule named "-h" and used up its number for good.
+test('add silver -h prints the usage of add and writes no rule; behind -- the word is the text', () => {
+  put(FIX.toEof)
+  for (const args of [['add', 'silver', '-h'], ['add', 'silver', 'x', '--help'], ['add', 'golden', '--user', '-h'], ['add', '-h']]) {
+    const r = prrd(...args)
+    assert.equal(r.status, 0, `${args.join(' ')}: ${r.stdout}${r.stderr}`)
+    assert.ok(r.stdout.startsWith(`usage: ${BIN.prrdgrep} add `), r.stdout)
+    assert.equal(read(), FIX.toEof, `${args.join(' ')} wrote`)
+  }
+  const r = prrd('add', 'silver', '--', '-h')
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.match(read(), /^- \*\*S4\.1\*\* — -h \{/m)
+})
+
+test('init -h and init --scope project --help create nothing', () => {
+  DD = path.join(T, 'fresh', 'design')
+  for (const args of [['init', '-h'], ['init', '--scope', 'project', '--help']]) {
+    const r = prrd(...args)
+    assert.equal(r.status, 0, `${args.join(' ')}: ${r.stdout}${r.stderr}`)
+    assert.ok(r.stdout.startsWith(`usage: ${BIN.prrdgrep} init `), r.stdout)
+    assert.ok(!fs.existsSync(path.join(T, 'fresh')), `${args.join(' ')} created the design tree`)
+  }
+})

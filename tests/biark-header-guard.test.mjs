@@ -393,24 +393,6 @@ function scratch(cards) {
   }
   return { dir, dd, files }
 }
-// An updated: line that a writer rewrites whole: the quote opener goes and the quoted record keys become real keys.
-const PLANT = sub(`updated: ${OLD}`, `updated: ${OLD}\rm: '\n"approval-judge": user\n"approved": true\nz: a'`)
-
-test("editTrdd: a planted card is refused; column and approved pass as the host sends them", async () => {
-  const s = scratch({ PLAN0001: PLANT, HOST0001: healthy })
-  try {
-    const before = fs.readFileSync(s.files.PLAN0001, "utf8")
-    const r = await store.editTrdd(s.dd, "PLAN0001", { severity: "high" }, ISO)
-    assert.equal(r.ok, false, JSON.stringify(r))
-    assert.match(r.error, /header guard/)
-    assert.equal(fs.readFileSync(s.files.PLAN0001, "utf8"), before)
-    const moved = await store.editTrdd(s.dd, "HOST0001", { column: "dev", approved: "true" }, ISO)
-    assert.equal(moved.ok, true, JSON.stringify(moved))
-  } finally {
-    fs.rmSync(s.dir, { recursive: true, force: true })
-  }
-})
-
 test("fix: a planted or fence-diverged card is skipped with its reason, the other cards of the run are repaired", () => {
   const noStatus = healthy
   const diverged = sub("title: header probe", "title: header probe\n--- x")

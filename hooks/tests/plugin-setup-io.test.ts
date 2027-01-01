@@ -187,6 +187,7 @@ function world(on: any): World {
     logs: [],
     said: [],
     frame: [],
+    ticks: [],
     // WHY the shims, the rules and path off: this file tests the bundles and deps; plugin-setup-rules-io.test.ts tests those
     // three (path, TRDD-20HF9816, puts the folder of the shims on PATH).
     off: new Set(['plugin-setup.shims', 'plugin-setup.rules', 'plugin-setup.path']),

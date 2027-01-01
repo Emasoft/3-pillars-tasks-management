@@ -750,7 +750,7 @@ export async function atomicWrite(filePath: string, content: string): Promise<vo
 /**
  * The SYNCHRONOUS twin of {@link atomicWrite} — same recipe, same guarantees.
  *
- * It exists because `lib/trdd-store.ts`'s three write sites (`editTrdd`, `editAt`,
+ * It exists because `lib/trdd-store.ts`'s write sites (`editAt`,
  * `advanceColumn`) are synchronous functions, and making them async would change their
  * signature for every caller — the restructuring TRDD-7S27HJCS deliberately did not want
  * bolted onto a write-atomicity fix. Two thin entry points over ONE documented recipe is

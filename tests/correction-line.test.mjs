@@ -114,3 +114,40 @@ test('a verb that has no use for a column refuses it, and so does each verb for 
   card('CCCC3333', 'nowhere')
   for (const args of [[], ['needle']]) assert.equal(ids(run('trddgrep', ...args, '--column', 'nowhere').out), 'CCCC3333')
 })
+
+// TRDD-S9OG7ZNH: the correction was taken from one list for every verb, so it offered an option that the verb refuses.
+test('a try: line offers no option that the verb refuses, and does offer the ones it has, in all three tools', () => {
+  for (const [tool, args] of [
+    ['trddgrep', ['validate', '--limt', '5']], ['trddgrep', ['why', 'AAAA1111', '--porcelan']], ['trddgrep', ['board', '--strct']],
+    ['prrdgrep', ['lint', '--porcelan']], ['specgrep', ['env', '--porcelan']], ['prrdgrep', ['show', 'G1.1', '--limt', '5']],
+  ]) {
+    const { code, err } = run(tool, ...args)
+    assert.equal(code, 2, err)
+    assert.deepEqual(tried(err), [], `${tool} ${args}`)
+  }
+  for (const [tool, args, meant] of [
+    ['trddgrep', ['board', '--porcelan'], 'try: trddgrep board --porcelain'], ['prrdgrep', ['list', '--limt', '5'], 'try: prrdgrep list --limit 5'],
+    ['specgrep', ['words', '--porcelan'], 'try: specgrep words --porcelain'], ['trddgrep', ['needle', '--colum', 'dev'], 'try: trddgrep needle --column dev'],
+  ]) assert.deepEqual(tried(run(tool, ...args).err), [meant], `${tool} ${args}`)
+})
+
+test('a search by key phrase refuses what narrows the text, prrdgrep validate <TRDD> what it does not read, and help none', () => {
+  for (const option of ['--design-body', '--no-design-body']) {
+    const { code, err } = run('trddgrep', '--key-phrase', 'some-words', option)
+    assert.equal(code, 2, err)
+    assert.match(err, /no meaning on `--key-phrase`/)
+  }
+  for (const extra of [['--scope', 'user'], ['--path', 'x'], ['--meta', 'a:b'], ['--upgrade'], ['--no-bump'], ['--limit', '5'], ['--porcelain'], ['--user']]) {
+    const { code, err } = run('prrdgrep', 'validate', 'AAAA1111', ...extra, '--error-class')
+    assert.equal(code, 2, err)
+    assert.match(err, /accepts --design-dir and --json only/, extra.join(' '))
+    assert.match(err, /error-class: USAGE\n$/)
+  }
+  for (const tool of ['prrdgrep', 'specgrep']) {
+    for (const args of [['help', '--json'], ['help', '--at-line', '3'], ['--help', '--expect', 'x'], ['help', '--replace', 'x'], ['help', '--limit', '5']]) {
+      const { code, out, err } = run(tool, ...args)
+      assert.equal(code, 0, `${tool} ${args}: ${err}`)
+      assert.match(out, /show/)
+    }
+  }
+})

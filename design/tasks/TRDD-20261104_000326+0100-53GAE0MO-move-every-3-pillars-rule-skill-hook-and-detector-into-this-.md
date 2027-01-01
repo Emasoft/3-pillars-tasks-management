@@ -4,7 +4,7 @@ title: Move every 3-pillars rule skill hook and detector into this plugin
 column: todo
 status: tasked
 created: 2026-11-04T00:03:26+0100
-updated: 2026-11-18T01:35:26+0100
+updated: 2026-12-26T23:01:31+0100
 current-owner: user
 created-by: user
 task-type: refactor
@@ -105,7 +105,7 @@ pre-block-column:
 - [ ] the other plugins drop their copies only after this plugin is published and installed at user scope
 - [ ] no 3-pillars rule, skill, hook or agent is left in another plugin
 - [ ] the tools reach agents from this plugin (PATH design and the ai-maestro hand-over per the migration plan section 4 and phase P3), and trddgrep --version names this plugin
-- [ ] a test pins the trddgrep --porcelain format (TAB: path, id, column, zone, title), which the janitor depends on
+- [x] a test pins the trddgrep --porcelain format (TAB: path, id, column, zone, title), which the janitor depends on
 
 ## Session decisions 2026-11-04 (the USER may veto)
 
@@ -120,3 +120,8 @@ pre-block-column:
 - Superseded by the migration plan design/specs/proposals/20261104_001734+0100-3pillars-migration-plan.md (2026-11-04): the 4th tool is OPEN (decision D1: the earlier trddkanban answer conflicts with the relayed ruling that all the other tools migrate, and ai-maestro calls memgrep the 4th pillar tool); the PATH line above is PROVISIONAL (a stable shim in this plugin DATA dir, linked from ~/.local/bin only after the ai-maestro hand-over P3, a backup of the ai-maestro launchers and the USER word, decision D5).
 - The migration plan is the authoritative design of this card; on any disagreement the plan wins over the lines above.
 - Also superseded by the plan: the trdd_common line above. The janitor importers call trddgrep --porcelain only where path, id, column, zone and title suffice; the richer ones (STATE blocks, blocked-by, npt, eht, implementation-commits) call a new trddgrep show --json (plan phase P1).
+
+## Notes
+
+2026-12-26, measured with 0.5.0: the rules and references are installed with their marker at install and at update (tried from 0.4.0 to 0.5.0 in a scratch configuration); on this machine the three rules are refused, because the janitor 3.13.5 still ships files of the same names (TRDD-8A0PDOEK). The porcelain row is pinned by tests/janitor-contracts.test.mjs. The hand-over of the ai-maestro launcher is open as pull request 193 of that repository and waits for the USER, so the box about the tools stays open, and so do those about the other plugins.
+2026-12-26, correction: the box about the rules was ticked and is open again. It holds in a scratch configuration and not on the machine of the USER, where the three rules are refused until TRDD-8A0PDOEK is solved.

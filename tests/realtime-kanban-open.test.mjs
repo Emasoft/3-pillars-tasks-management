@@ -363,6 +363,13 @@ test('after --stop the next call gets its page at once, and hears of no loss', a
   assert.doesNotMatch(next.stdout, /last helper/)
 })
 
+test('--json says "coming" to a second caller while the page of the first is on its way, and gives it no address', async () => {
+  const mine = await asked([])
+  assert.equal(mine.state, 'yours')
+  assert.deepEqual(await asked([], { THREEP_KANBAN_DEADLINE_MS: '4000' }), { v: 1, state: 'coming' })
+  assert.equal(running().length, 1)
+})
+
 test('--stop leaves the page of another caller that is on its way alone, and gives up its own', async () => {
   const mine = await asked([])
   assert.deepEqual(await asked(['--stop']), { v: 1, state: 'coming' })

@@ -411,3 +411,200 @@ test('every finding whose message names another card carries that card in relate
   assert.ok(named.status === 0 || named.status === 1, `${named.stdout}${named.stderr}`)
   for (const rule of DECISION_TEXT_RULES) assert.ok(!named.stdout.includes(rule), `lint ${DECISION_NAMED} shows ${rule}: ${named.stdout}`)
 })
+
+// TRDD-4KCOFB8H: an offset with a colon made the day that of UTC, one day early, and the finding called it a `Z` instant.
+test('a time with a colon in its offset counts for the same day as one without, and the finding says what is wrong', () => {
+  const card = (id, column, stamp) => fs.writeFileSync(path.join(DD, 'tasks', `TRDD-20260731_120000+0200-${id}-a.md`), [
+    '---', `trdd-id: ${id}`, 'title: a card', `column: ${column}`, 'status: tasked', `created: ${stamp}`, `updated: ${stamp}`, 'current-owner: user',
+    'created-by: user', 'assignee: user', 'task-type: feature', 'min-approval-requirement: none', 'release-via: publish', '---', '', '# a card', '',
+  ].join('\n'))
+  const found = (id) => cli(['lint', id]).stdout
+  const rules = (text) => [...new Set(text.match(/\b[A-Z]{2,}(?:-[A-Z]+)+\b/g) ?? [])].filter((r) => r !== 'DATE-NOT-LOCAL-OFFSET').sort()
+  for (const column of ['complete', 'dev']) {
+    card('PLAIN001', column, '2026-07-31T00:30:00+0200')
+    card('COLON001', column, '2026-07-31T00:30:00+02:00')
+    assert.deepEqual(rules(found('COLON001')), rules(found('PLAIN001')), column)
+  }
+  card('PLAIN001', 'complete', '2026-07-31T00:30:00+0200')
+  assert.match(found('PLAIN001'), /TERMINAL-WITHOUT-CHECKLIST/)
+  card('COLON001', 'dev', '2026-07-31T00:30:00+02:00')
+  card('ZULU0001', 'dev', '2026-07-31T00:30:00Z')
+  card('BARE0001', 'dev', '2026-07-31T00:30:00')
+  assert.match(found('COLON001'), /offset with a colon/)
+  assert.doesNotMatch(found('COLON001'), /UTC/)
+  assert.match(found('ZULU0001'), /UTC-`Z`/)
+  assert.match(found('BARE0001'), /no offset/)
+})
+
+// TRDD-14GVNSRV: a long run of blanks after a claim was split in quadratic time, and the finding printed it whole.
+test('a long run of blanks in a Status line costs lint no more than the same line without a claim, and is shown cut', async () => {
+  const { buildSync } = await import('esbuild')
+  const out = path.join(T, 'trdd-doctor.mjs')
+  buildSync({
+    entryPoints: [path.join(ROOT, 'src', 'lib', 'trdd-doctor.ts')], outfile: out, tsconfig: path.join(ROOT, 'tsconfig.json'),
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
+    banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
+  })
+  const { lintCorpus } = await import(pathToFileURL(out).href)
+  const id = mint('long line')
+  const was = fs.readFileSync(fileOf(id), 'utf8')
+  const lintWith = (word) => {
+    fs.writeFileSync(fileOf(id), `${was}\n${word}: dev${' '.repeat(200_000)}x\n`)
+    const before = process.cpuUsage()
+    const report = lintCorpus(DD)
+    const { user, system } = process.cpuUsage(before)
+    return { ms: (user + system) / 1000, report }
+  }
+  const plain = Math.min(...[1, 2, 3].map(() => lintWith('Note').ms))
+  // Processor time, and the faster of two runs, so that a busy machine does not fail the test.
+  const claims = [lintWith('Status'), lintWith('Status')]
+  const claimed = Math.min(...claims.map((c) => c.ms))
+  assert.ok(claimed < plain * 3 + 200, `${claimed} ms with a claim, ${plain} ms without`)
+  const found = claims[0].report.findings.find((f) => f.rule === 'BODY-STATE-CLAIM')
+  assert.ok(found, 'the claim was not found')
+  const shown = /"([^"]*)"/.exec(found.message)[1]
+  assert.ok(shown.length <= 200, `${shown.length} characters of the claim are shown`)
+})
+
+// TRDD-8M9SFWTQ: the text of a date line was cut at a comment by a quadratic expression, and a date the parser alone can read was called unreadable.
+test('a date line with a long run of blanks is read as fast as a short one, and a month of one digit is still a date', async () => {
+  const { buildSync } = await import('esbuild')
+  const out = path.join(T, 'trdd-doctor-dates.mjs')
+  buildSync({
+    entryPoints: [path.join(ROOT, 'src', 'lib', 'trdd-doctor.ts')], outfile: out, tsconfig: path.join(ROOT, 'tsconfig.json'),
+    bundle: true, format: 'esm', platform: 'node', target: 'node22', logLevel: 'silent',
+    banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
+  })
+  const { lintCorpus } = await import(pathToFileURL(out).href)
+  const write = (stamp) => fs.writeFileSync(path.join(DD, 'tasks', 'TRDD-20260705_100000+0200-DATE0001-a.md'), [
+    '---', 'trdd-id: DATE0001', 'title: a card', 'column: complete', 'status: tasked', 'created: 2026-07-05T10:00:00+0200', `updated: ${stamp}`, 'current-owner: user',
+    'created-by: user', 'assignee: user', 'task-type: feature', 'min-approval-requirement: none', 'release-via: publish', '---', '', '# a card', '',
+  ].join('\n'))
+  const time = (stamp) => {
+    write(stamp)
+    const before = process.cpuUsage()
+    lintCorpus(DD)
+    const { user, system } = process.cpuUsage(before)
+    return (user + system) / 1000
+  }
+  const short = Math.min(...[1, 2, 3].map(() => time('2026-07-05T10:00:00Z')))
+  const long = Math.min(...[1, 2].map(() => time(`2026-07-05T10:00:00Z${' '.repeat(100_000)}`)))
+  assert.ok(long < short * 3 + 300, `${long} ms with the blanks, ${short} ms without`)
+  for (const stamp of ['2026-7-5 10:00:00', '2026-07-05T10:00:00Z']) {
+    write(stamp)
+    const rules = lintCorpus(DD).findings.filter((f) => f.id === 'DATE0001').map((f) => f.rule)
+    assert.ok(!rules.includes('TERMINAL-WITHOUT-CHECKLIST'), `${stamp}: ${rules}`)
+  }
+})
+
+// TRDD-0DMA8A1D (issue 78): nobody may write an archived TRDD, so an error there keeps a gate on zero errors red for good.
+test('a claimed state, an open prerequisite and a dead reference are warnings on an archived TRDD and errors on any other', () => {
+  put('YZ000001', { column: 'dev' })
+  const faults = (zone, n) => {
+    put(`YA00000${n}`, { column: 'complete', zone })
+    fs.appendFileSync(path.join(DD, zone, `TRDD-${STAMP}-YA00000${n}-fixture.md`), '\n**Column:** dev\n\n- [x] done\n')
+    put(`YB00000${n}`, { column: 'complete', zone, extra: ['npt: [TRDD-YZ000001]'] })
+    put(`YC00000${n}`, { column: 'superseded', zone, extra: ['superseded-by: [TRDD-YZ999999]'] })
+  }
+  faults('archived', 1)
+  faults('tasks', 2)
+  const findings = cli(['lint', '--porcelain', '--rule', 'BODY-STATE-CLAIM,ORDER-NPT-VIOLATED,DANGLING-REF']).stdout.trim().split('\n')
+    .map((row) => row.split('\t')).map(([severity, rule, id, , message]) => ({ severity: severity.toLowerCase(), rule, id, message }))
+  assert.deepEqual(findings.map((f) => `${f.id} ${f.rule} ${f.severity}`).sort(), [
+    'YA000001 BODY-STATE-CLAIM warn', 'YA000002 BODY-STATE-CLAIM error',
+    'YB000001 ORDER-NPT-VIOLATED warn', 'YB000002 ORDER-NPT-VIOLATED error',
+    'YC000001 DANGLING-REF warn', 'YC000002 DANGLING-REF error',
+  ])
+  assert.ok(findings.filter((f) => f.severity === 'warn').every((f) => f.message.includes('history')), JSON.stringify(findings))
+})
+
+test('a TRDD whose body claims another state is not frozen: the move is refused, and passes once the line is gone', () => {
+  for (const [column, said, ...more] of [['complete', 'in progress', '--allow-skip'], ['cancelled', 'in progress'], ['cancelled', 'implemented']]) {
+    const id = mint(`claims a state ${column} ${said}`)
+    fs.appendFileSync(fileOf(id), `\n**Status:** ${said}\n\n- [x] done\n`)
+    const file = fileOf(id)
+    const was = fs.readFileSync(file, 'utf8')
+    const go = () => cli(['--error-class', 'move', id, column, '--approver', 'user', '--reason', 'probe', ...more])
+    const r = go()
+    assert.equal(r.status, 2, r.stdout + r.stderr)
+    assert.match(r.stderr, new RegExp(`says that its state is "${said}".*error-class: RULE`, 's'))
+    assert.equal(fs.readFileSync(file, 'utf8'), was)
+    // The way out that the message names.
+    const line = /--at-line (\d+)/.exec(r.stderr)[1]
+    const e = cli(['edit', id, '--at-line', line, '--expect', `**Status:** ${said}`, '--replace', '', '--allow-empty-replace'])
+    assert.equal(e.status, 0, e.stderr)
+    const again = go()
+    assert.equal(again.status, 0, again.stderr)
+  }
+})
+
+test('a TRDD that names a replacement or a replaced TRDD that nobody can find is not frozen, whether the header or the call names it', () => {
+  const there = mint('there')
+  for (const [field, column, ...more] of [['supersedes', 'complete', '--allow-skip'], ['supersedes', 'cancelled'], ['superseded-by', 'cancelled']]) {
+    const id = mint(`names ${field} ${column}`)
+    const clean = fs.readFileSync(fileOf(id), 'utf8') + '\n- [x] done\n'
+    fs.writeFileSync(fileOf(id), clean.replace('\ntask-type:', `\n${field}: [TRDD-YZ999999]\ntask-type:`))
+    const file = fileOf(id)
+    const was = fs.readFileSync(file, 'utf8')
+    const go = () => cli(['--error-class', 'move', id, column, '--approver', 'user', '--reason', 'probe', ...more])
+    const r = go()
+    assert.equal(r.status, 2, field + r.stdout + r.stderr)
+    assert.match(r.stderr, /YZ999999.*error-class: RULE/s)
+    assert.equal(fs.readFileSync(file, 'utf8'), was)
+    fs.writeFileSync(file, was.replace('YZ999999', there))
+    const again = go()
+    assert.equal(again.status, 0, again.stderr)
+  }
+  const id = mint('replaced')
+  const by = (other) => cli(['move', id, 'superseded', '--approver', 'user', '--reason', 'probe', '--superseded-by', other])
+  const dead = by('YZ999999')
+  assert.equal(dead.status, 2)
+  assert.match(dead.stderr, /superseded-by: names YZ999999/)
+  assert.ok(fs.existsSync(fileOf(id)))
+  const done = by(there)
+  assert.equal(done.status, 0, done.stderr)
+})
+
+test('a line that tells how the TRDD went from one column to the next claims nothing, and fix leaves it there', () => {
+  const id = mint('went on')
+  const line = '**Column:** `dev → human_review` directly. It never sat in `testing`.'
+  for (const told of [line, 'Status: Not started -> dev', '**Column:** todo => dev => backburner']) {
+    const was = fs.readFileSync(fileOf(id), 'utf8')
+    fs.appendFileSync(fileOf(id), `\n${told}\n`)
+    const r = cli(['lint', id, '--rule', 'BODY-STATE-CLAIM'])
+    assert.equal(r.status, 0, told + r.stdout)
+    cli(['fix', id])
+    assert.ok(fs.readFileSync(fileOf(id), 'utf8').includes(told))
+    fs.writeFileSync(fileOf(id), was)
+  }
+  // An arrow between other words hides no claim, nor does history hide the claim below it.
+  fs.appendFileSync(fileOf(id), `\n${line}\n\n**Status:** testing -> see below\n`)
+  const r = cli(['lint', id, '--rule', 'BODY-STATE-CLAIM'])
+  assert.equal(r.status, 1, r.stdout)
+  assert.match(r.stdout, /see below/)
+})
+
+// TRDD-0LZ1720D: with an empty column line fix wrote a second one, the header guard refused that, and the repair that lint promises never came.
+test('fix moves a state out of status into an empty column line, and touches no line of the text that begins with column', () => {
+  const read = (id) => fs.readFileSync(fileOf(id), 'utf8')
+  const told = 'column: words of the text'
+  for (const [empty, eol] of [['column:\n', '\n'], ['column: ""\n', '\n'], ['', '\n'], ['column:\n', '\r\n']]) {
+    const id = mint('empty column')
+    fs.writeFileSync(fileOf(id), (read(id).replace('column: backburner\n', empty).replace(/^status: .*$/m, 'status: todo') + `\n${told}\n`).replaceAll('\n', eol))
+    const r = cli(['fix', id])
+    assert.equal(r.status, 0, JSON.stringify([empty, eol]) + r.stdout + r.stderr)
+    const header = read(id).split('\n---')[0]
+    assert.deepEqual(header.match(/^column:.*$/gm), ['column: todo'], read(id))
+    assert.deepEqual(header.match(/^status:.*$/gm), ['status: tasked'], read(id))
+    assert.ok(read(id).includes(`\n${told}${eol}`))
+    assert.doesNotMatch(cli(['lint', id]).stdout, /COLUMN-MISSING|STATUS-HOLDS|UNPARSEABLE/)
+  }
+})
+
+test('fix takes a state out of status beside a column, also with Windows line endings', () => {
+  const id = mint('two states')
+  fs.writeFileSync(fileOf(id), fs.readFileSync(fileOf(id), 'utf8').replace(/^status: .*$/m, 'status: todo').replaceAll('\n', '\r\n'))
+  const r = cli(['fix', id])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.deepEqual(fs.readFileSync(fileOf(id), 'utf8').split('\n---')[0].match(/^(?:column|status):.*$/gm).sort(), ['column: backburner', 'status: tasked'])
+})

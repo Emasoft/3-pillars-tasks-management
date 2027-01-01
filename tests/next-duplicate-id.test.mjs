@@ -73,3 +73,41 @@ test('next: an id with two tasks/ todo copies shows exactly one row, from the co
   assert.equal(r.status, 0, r.stdout + r.stderr)
   assert.deepEqual(rows(r.stdout, 'DUPY0001'), [[shown.column, shown.title]], r.stdout)
 })
+
+// TRDD-73XF7B5U and TRDD-G2RJZ9T5: what a list leaves out because of a file name is said in one line each.
+const NAMES = () => [['board'], ['next'], ['roots'], ['--porcelain'], []]
+
+test('lint and validate report a file named TRDD-*.md that no command reads, and a plain note is left alone', () => {
+  put('tasks', 'TRDD-20261104_100000+0100-GOOD0001-probe.md', card('GOOD0001', 'todo', 'good'))
+  put('tasks', 'TRDD-20261104_100000+0100-HHHH111-card.md', card('HHHH111', 'todo', 'seven characters'))
+  put('tasks', 'notes.md', 'a plain note\n')
+  for (const verb of ['lint', 'validate']) {
+    const r = cli([verb])
+    assert.equal(r.status, 1, r.stdout + r.stderr)
+    assert.match(r.stdout, /FILENAME-MALFORMED/)
+    assert.match(r.stdout, /HHHH111-card\.md/)
+    assert.match(r.stdout, /TRDD-<YYYYMMDD_HHMMSS>/)
+    assert.doesNotMatch(r.stdout, /notes\.md/)
+  }
+  for (const args of NAMES()) {
+    const r = cli(args)
+    assert.equal(r.status, 0, `${args}: ${r.stdout}${r.stderr}`)
+    const said = r.stderr.split('\n').filter((l) => l.includes('not read'))
+    assert.equal(said.length, 1, `${args}: ${r.stderr}`)
+    assert.match(said[0], /^trddgrep: 1 file\(s\) /)
+  }
+})
+
+test('board, next, roots and the listing say how many ids have two files', () => {
+  put('tasks', 'TRDD-20261104_100000+0100-DUPY0001-a.md', card('DUPY0001', 'todo', 'copy a of y'))
+  for (const args of NAMES()) assert.doesNotMatch(cli(args).stderr, /two files/, String(args))
+  put('tasks', 'TRDD-20261104_100000+0100-DUPY0001-b.md', card('DUPY0001', 'todo', 'copy b of y'))
+  for (const args of NAMES()) {
+    const r = cli(args)
+    assert.equal(r.status, 0, `${args}: ${r.stdout}${r.stderr}`)
+    const said = r.stderr.split('\n').filter((l) => l.includes('two files'))
+    assert.equal(said.length, 1, `${args}: ${r.stderr}`)
+    assert.match(said[0], /^trddgrep: 1 id\(s\) /)
+    assert.doesNotMatch(r.stdout, /two files/)
+  }
+})

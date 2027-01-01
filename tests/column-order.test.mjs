@@ -116,11 +116,14 @@ test('a TRDD in a column with no place in the order goes no further than backbur
 
 test('a proposal is approved before it goes anywhere else', () => {
   for (const from of ['proposal', 'refused']) {
-    legal(from, 'planned')
     legal(from, 'superseded')
     for (const to of ['backburner', 'dev', 'complete']) breaks(from, to, /not approved yet/)
-    assert.match(orderBreach(from, 'complete', {}).instead, /'planned'/)
   }
+  legal('proposal', 'planned')
+  assert.match(orderBreach('proposal', 'complete', {}).instead, /'planned'/)
+  // TRDD-MY723WF9: a refused proposal is proposed again before it is approved.
+  breaks('refused', 'planned', /refused/)
+  for (const to of ['planned', 'complete']) assert.match(orderBreach('refused', to, {}).instead, /'proposal'/)
 })
 
 test('a column of the other release way is refused, and none has neither', () => {

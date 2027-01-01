@@ -38,6 +38,16 @@ type GuardWorld = Disk & {
   /** How many agents Claude Code's own agent.spawn started, and what $.agent.list() answers. */
   spawned: number
   agents: Array<{ id: string; name?: string }>
+  /** What Claude Code's own tool answers a call; { result: 'ran' } when not set. The tool hint reads its text and isReadOnly. */
+  reply: ((e: any) => any) | undefined
+  /** How many times the mod asked $.session.id(). */
+  idAsked: number
+  /** What $.fs.read answers, by path; any other path is not there. */
+  texts: Map<string, string>
+  /** The size $.fs.list gives a path; 0 when not set. */
+  sizes: Map<string, number>
+  /** The rows the mod appended to a conversation ($.session.append). */
+  appended: Array<{ type: string; text: string; agentId?: string }>
 }
 
 /**
@@ -80,7 +90,7 @@ function real(d: Disk, path: string): string | undefined {
 // Register every stub the plugin's calls need; the kit wants them before the first call on $.
 function guardWorld(on: any, store: Record<string, unknown> = {}): GuardWorld {
   mock.clock(on, { now: 10_000 })
-  const w: GuardWorld = { ...disk(), store: new Map(Object.entries(store)), ran: [], asked: [], logs: [], toasts: [], diskRefused: undefined, storeRefused: undefined, repoRefused: undefined, env: { HOME }, cwd: PROJ, root: PROJ, repo: undefined, spawned: 0, agents: [] }
+  const w: GuardWorld = { ...disk(), store: new Map(Object.entries(store)), ran: [], asked: [], logs: [], toasts: [], diskRefused: undefined, storeRefused: undefined, repoRefused: undefined, env: { HOME }, cwd: PROJ, root: PROJ, repo: undefined, spawned: 0, agents: [], reply: undefined, idAsked: 0, texts: new Map(), sizes: new Map(), appended: [] }
   on('store.get', ($: any, e: any) => (w.storeRefused === undefined ? { value: w.store.get(e.key) } : { deny: w.storeRefused }))
   on('store.set', ($: any, e: any) => {
     w.store.set(e.key, e.value)
@@ -93,7 +103,10 @@ function guardWorld(on: any, store: Record<string, unknown> = {}): GuardWorld {
   on('tool.register', ($: any, e: any) => ({ value: { tool: `mcp__${PLUGIN}__${e.name}` } }))
   on('command.register', ($: any, e: any) => ({ value: { command: e.name } }))
   on('env.get', ($: any, e: any) => ({ value: w.env[e.name] }))
-  on('session.id', () => ({ value: 'sess-1' }))
+  on('session.id', () => {
+    w.idAsked += 1
+    return { value: 'sess-1' }
+  })
   on('session.cwd', () => ({ value: w.cwd }))
   on('session.root', () => ({ value: w.root }))
   on('session.repo', () => (w.repoRefused !== undefined ? { deny: w.repoRefused } : { value: w.repo === null ? null : { root: w.repo ?? w.root, remote: null, internal: false, name: null } }))
@@ -112,13 +125,14 @@ function guardWorld(on: any, store: Record<string, unknown> = {}): GuardWorld {
     const landed = real(w, e.path)
     if (landed === undefined) return { deny: `fs.list failed: ENOENT: no such file or directory, scandir '${e.path}'` }
     const here = [...w.dirs, ...w.files, ...w.links.keys()].filter((each) => each.slice(0, each.lastIndexOf('/')) === landed && each !== landed)
-    return { value: here.map((each) => ({ name: each.slice(landed.length + 1), kind: w.files.has(each) ? 'file' : w.links.has(each) ? 'other' : 'dir', size: 0, mtimeMs: 0, isLink: w.links.has(each) })) }
+    return { value: here.map((each) => ({ name: each.slice(landed.length + 1), kind: w.files.has(each) ? 'file' : w.links.has(each) ? 'other' : 'dir', size: w.sizes.get(each) ?? 0, mtimeMs: 0, isLink: w.links.has(each) })) }
   })
   on('fs.exists', ($: any, e: any) => {
     w.asked.push(e.path)
     return { value: real(w, e.path) !== undefined }
   })
-  on('fs.read', ($: any, e: any) => ({ deny: `ENOENT: no such file or directory, open '${e.path}'` }))
+  // A file the guard reads: a script a command sources or runs (TRDD-SIADVR8L point 6).
+  on('fs.read', ($: any, e: any) => (w.texts.has(e.path) ? { value: w.texts.get(e.path) } : { deny: `ENOENT: no such file or directory, open '${e.path}'` }))
   on('fs.write', () => ({ value: undefined }))
   on('ui.toast', ($: any, e: any) => {
     w.toasts.push(e.text)
@@ -132,11 +146,18 @@ function guardWorld(on: any, store: Record<string, unknown> = {}): GuardWorld {
   // Claude Code's own tools, beneath the hook.
   on('tool.call', ($: any, e: any) => {
     w.ran.push(e)
-    return { result: 'ran' }
+    return w.reply?.(e) ?? { result: 'ran' }
   })
   // Claude Code's own start of an agent and of a turn, and its list of agents. A started agent gets the next id.
   on('agent.spawn', ($: any, e: any) => ({ model: 'm', agentId: e.resume?.agentId ?? `ag${(w.spawned += 1)}` }))
   on('turn.start', ($: any, e: any) => ({ turnId: e.turnId }))
+  on('turn.complete', () => ({ text: 'done' }))
+  // What the mod tells the main agent (the change check): a row the model reads.
+  on('session.append', ($: any, e: any, next: any) => {
+    w.appended.push({ type: e.message.type, text: e.message.content.map((block: any) => block.text).join(''), agentId: e.agentId })
+    // The kit answers the row itself; a test's hook passes it on.
+    return next(e)
+  })
   on('agent.list', () => ({ value: w.agents }))
   engineAnswers(on)
   return w
@@ -807,7 +828,10 @@ describe('agents the main agent starts', () => {
   const turn = ($: any, text: string, origin: string): Promise<unknown> =>
     $.prompt.submit({ text, wait: false, origin: { kind: origin } } as any).then(() => $.turn.start({ text, turnId: `t-${text.length}` }))
 
-  test('a janitor agent is refused in any turn, a turn a heartbeat cron opened included', SLOW, async ($, on) => {
+  // TRDD-SIADVR8L point 4: the kit raises every spawn as the engine's, never as a mod's, so these two tests hold the
+  // wiring (a spawn of the Agent tool, refused at every write) and cannot fail for the reasons in their names. Why no
+  // type, provider, fork, teammate or turn makes a spawn exempt is held on exemptAs itself (design-guard-logic.test.ts).
+  test("an agent of a janitor type that the Agent tool starts is refused, in any turn; the reasons: exemptAs's tests", SLOW, async ($, on) => {
     const w = guardWorld(on)
     await start($)
     const ids: string[] = []
@@ -822,7 +846,7 @@ describe('agents the main agent starts', () => {
     expect(w.ran).toEqual([])
   })
 
-  test('so is any other agent, an agent file that claims a janitor type, a fork, a teammate and a workflow agent', SLOW, async ($, on) => {
+  test("so is any other agent the Agent tool starts, whatever it claims to be; the reasons: exemptAs's tests", SLOW, async ($, on) => {
     const w = guardWorld(on)
     await start($)
     await turn($, BEAT, 'scheduled-trigger')
@@ -899,5 +923,473 @@ describe('what is said, and a check that fails', () => {
     w.storeRefused = 'the store is locked'
     expect(await wrong($, w, [{ tool: 'Write', file_path: `${PROJ}/design/tasks/a.md`, content: 'x' }], 'refused')).toEqual([])
     expect(await wrong($, w, [bash('cat design/tasks/TRDD-1.md')], 'passed')).toEqual([])
+  })
+})
+
+// The tool hint (TRDD-5XMB0D22, hooks/design-guard/hint.ts): a call that reads or searches a design folder by hand gets
+// one line for the model in its result's context, once per zone in each agent's context; the call and its result stay.
+describe('the tool hint', () => {
+  const HINT = 'design-guard.tool-hint'
+  const BIN = `${HOME}/.claude/plugins/data/${PLUGIN}-inline/bin`
+  const RULES = `3-pillars: rules are read with ${BIN}/prrdgrep "word", a ranked search of the PRRD.`
+  const SPECS = `3-pillars: specs are read with ${BIN}/specgrep "word", a ranked search.`
+  const TASKS = `3-pillars: tasks are read with ${BIN}/trddgrep "word", trddgrep cat <id>, trddgrep next.`
+  const ALL = `3-pillars tools in ${BIN}/: prrdgrep "word" (rules), specgrep "word" (specs), trddgrep "word" (tasks).`
+  const PRRD: Call = { tool: 'Read', file_path: `${PROJ}/design/requirements/PRRD.md` }
+  /** Claude Code's own answer: the output as the model reads it, a command held read-only unless it redirects. */
+  const answer = (w: GuardWorld, output: (e: any) => string = () => 'out'): void => {
+    w.reply = (e) => ({ result: 'ran', text: output(e), ...(e.tool === 'Bash' && !String(e.command).includes('>') ? { isReadOnly: true } : {}) })
+  }
+
+  test('a read of a design folder gets one line naming the tool, once per zone and agent; the result stays as it was', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    answer(w)
+    await start($)
+    const first = await byMain($, PRRD)
+    const again = await byMain($, PRRD)
+    // What the tool answered, and only one line more: the kit's own engine says what else the answer holds.
+    expect(again).toEqual({ result: 'ran', text: 'out' })
+    expect(first).toEqual({ ...again, context: [RULES] })
+    expect((await byMain($, bash('grep -rn password design/requirements'))).context).toBeUndefined()
+    expect((await byMain($, { tool: 'Read', file_path: `${PROJ}/design/tasks/TRDD-1.md` })).context).toEqual([TASKS])
+    // A subagent reads a context of its own, which never held the main agent's line.
+    expect((await fire($, PRRD)).context).toEqual([RULES])
+    expect(w.ran).toHaveLength(5)
+    expect(w.logs.filter((line) => line.startsWith('design-guard: the result'))).toEqual([
+      'design-guard: the result of Read of the main agent names the tool that reads it',
+      'design-guard: the result of Read of the main agent names the tool that reads it',
+      'design-guard: the result of Read of subagent a1 names the tool that reads it',
+    ])
+  })
+
+  test('a search of the whole folder names every tool; a search of the root names the zones of its hits', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    answer(w, (e) => (e.command === 'grep -rn password .' ? './design/tasks/TRDD-1.md:3:password\n./src/a.ts:1:password' : e.tool === 'Grep' ? `${PROJ}/design/specs/a.md:1:password` : 'out'))
+    await start($)
+    expect((await byMain($, bash('grep -rni password design/'))).context).toEqual([ALL])
+    expect((await fire($, bash('grep -rn password .'))).context).toEqual([TASKS])
+    expect((await fire($, { tool: 'Grep', pattern: 'password' })).context).toEqual([SPECS])
+    expect((await fire($, { tool: 'Glob', pattern: 'design/requirements/*.md' })).context).toEqual([RULES])
+  })
+
+  // TRDD-5XMB0D22: the line that names every tool was mostly ignored in the live check; a call that names the whole folder
+  // now gets the zone of its hits when they are all in one.
+  test('a search of the whole folder names the zone of its hits when they are all in one, else every tool', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    answer(w, (e) => (e.command === 'grep -rn password design/' ? 'design/requirements/PRRD.md:3:password' : 'design/requirements/PRRD.md:3:password\ndesign/tasks/TRDD-1.md:9:password'))
+    await start($)
+    expect((await fire($, bash('grep -rn password design/'))).context).toEqual([RULES])
+    expect((await byMain($, bash('grep -rni password design/'))).context).toEqual([ALL])
+  })
+
+  test('no line for a call that runs one of the four tools, may write, fails, is refused, or reads outside a design folder', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    answer(w, (e) => (String(e.command ?? '').startsWith('trddgrep') ? 'design/tasks/TRDD-1.md:1:password' : 'out'))
+    await start($)
+    const textOnly: Call[] = [
+      bash('trddgrep password'),
+      bash(`${BIN}/prrdgrep password`),
+      bash('cat design/tasks/TRDD-1.md > /tmp/a'),
+      bash('grep -rn password src'),
+      { tool: 'Read', file_path: `${PROJ}/src/a.ts` },
+      { tool: 'Read', file_path: `${PROJ}/design_dev/mock.md` },
+      { tool: 'Write', file_path: `${PROJ}/design/tasks/a.md`, content: 'x' },
+      { tool: 'Edit', file_path: `${PROJ}/design/requirements/PRRD.md`, old_string: 'a', new_string: 'b' },
+    ]
+    for (const call of textOnly) expect([call, (await byMain($, call)).context]).toEqual([call, undefined])
+    // Decided by the text alone: not even the session was asked.
+    expect(w.idAsked).toBe(0)
+    for (const call of [{ tool: 'Read', file_path: `${PROJ}/design/README.md` }, { tool: 'Read', file_path: `${PROJ}/src/design/button.css` }])
+      expect([call, (await byMain($, call)).context]).toEqual([call, undefined])
+    w.reply = () => ({ isError: true, result: 'no such file', text: 'no such file' })
+    expect((await byMain($, PRRD)).context).toBeUndefined()
+    answer(w)
+    expect((await fire($, { tool: 'Bash', command: 'cat design/tasks/TRDD-1.md; echo x > design/tasks/a.md' })).deny).toContain(REFUSED)
+    // After all of that, the first plain read still gets its line.
+    expect((await byMain($, PRRD)).context).toEqual([RULES])
+  })
+
+  test('switched off it makes no call but the switch; a switch that cannot be read leaves the call as it was', SLOW, async ($, on) => {
+    const w = guardWorld(on, { [keyFor(HINT)]: await signed(HINT, false, 5_000) })
+    answer(w)
+    await start($)
+    w.asked.length = 0
+    expect(await byMain($, PRRD)).toEqual({ result: 'ran', text: 'out' })
+    expect(w.idAsked).toBe(0)
+    expect(w.asked).toEqual([])
+    w.store.delete(keyFor(HINT))
+    w.storeRefused = 'the store is locked'
+    expect(await byMain($, PRRD)).toEqual({ result: 'ran', text: 'out' })
+    expect(w.logs.filter((line) => line.startsWith('design-guard: the tool hint failed'))).toEqual([`design-guard: the tool hint failed, and the call is left as it was: ${PLUGIN}: $.store.get: the store is locked`])
+    w.storeRefused = undefined
+    expect((await byMain($, PRRD)).context).toEqual([RULES])
+  })
+
+  test('a project without a design folder gets no line', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    answer(w)
+    w.cwd = '/work/bare'
+    w.root = '/work/bare'
+    await start($)
+    expect((await byMain($, { tool: 'Read', file_path: '/work/bare/design/tasks/a.md' })).context).toBeUndefined()
+    expect((await byMain($, bash('grep -rn password design/'))).context).toBeUndefined()
+  })
+})
+
+// ---- Next package of TRDD-SIADVR8L (2026-12-26) -------------------------------------------------------------------
+
+describe('a file the command sources or runs as a shell script (point 6)', () => {
+  // The shape of the batch that passed on 2026-12-27: the writes ran in shell functions of a file the command sourced.
+  const LIB = [
+    'S=/tmp/rv5',
+    'B=/x/bin',
+    'mkproj() { P=$(mktemp -d $S/$1.XXXX); D=$P/design; mkdir -p $D/tasks $D/proposals; git -C $P init -q; }',
+    'card() {',
+    '  F=$D/$1/TRDD-20260101_000000+0100-$2-card.md',
+    "  printf -- 'x' > $F",
+    '}',
+    'commit() { git -C $P add -A; git -C $P commit -qm x; }',
+    't() { "$B/trddgrep" --design-dir $D "$@" 2>&1; echo "[exit $?]"; }',
+  ].join('\n')
+
+  test('is read as part of the command: the batch that passed is refused, and so is a file the guard cannot read', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    w.texts.set('/tmp/rv5/lib.sh', LIB)
+    await start($)
+    const batch = bash('. /tmp/rv5/lib.sh\nmkproj a; card proposals AAAA1111 proposal; commit; t move AAAA1111 planned --approver user')
+    const refused = [
+      batch,
+      bash('source /tmp/rv5/lib.sh; t set AAAA1111 column dev'),
+      bash('bash /tmp/rv5/lib.sh'),
+      // Written by the command itself, so not there to read when the call is checked: its here-document is read instead.
+      bash("cat > /tmp/l.sh <<'EOF'\nmkdir -p \"$D/design/tasks\"\nEOF\n. /tmp/l.sh"),
+      // A file that cannot be read makes the command's writes unsure, and this one names a design folder.
+      bash('source /tmp/none.sh; ls design'),
+    ]
+    expect(await wrong($, w, refused, 'refused')).toEqual([])
+    // The main agent is never checked.
+    expect((await byMain($, batch)).result).toBe('ran')
+  })
+
+  test('a sourced file that writes only elsewhere, or only reads, passes', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    w.texts.set('/tmp/out.sh', 'out() { mkdir -p /tmp/out/x; }\nlook() { cat design/tasks/TRDD-1.md; }')
+    await start($)
+    expect(await wrong($, w, [bash('. /tmp/out.sh; out; look'), bash('bash /tmp/out.sh'), bash('cat /tmp/rv5/lib.sh')], 'passed')).toEqual([])
+  })
+})
+
+// ---- Defects of the release candidate (TRDD-F3A04NRW, 2026-12-27) -------------------------------------------------
+
+describe('the defects of the release candidate (TRDD-F3A04NRW)', () => {
+  const DATA = `${HOME}/.claude/plugins/data/${PLUGIN}-inline`
+  const LAUNCHER = `${HOME}/.claude/plugins/cache/emasoft-plugins/${PLUGIN}/0.5.0/bin/trddgrep`
+  const RULES = `3-pillars: rules are read with ${DATA}/bin/prrdgrep "word", a ranked search of the PRRD.`
+  const PRRD: Call = { tool: 'Read', file_path: `${PROJ}/design/requirements/PRRD.md` }
+
+  test('point 1: a report that only mentions a card passes; a here-document that may become paths is refused', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    const passed = [bash("cat > \"$R/x.md\" <<'EOF'\nThe card design/tasks/TRDD-1.md is done.\nEOF"), bash('tee "$R/x.md" <<EOF\nSee design/tasks/TRDD-1.md\nEOF')]
+    const refused = [
+      bash("cat <<'EOF' | xargs touch\ndesign/tasks/a.md\nEOF"),
+      bash("while read f; do echo x > \"$f\"; done <<'EOF'\ndesign/tasks/a.md\nEOF"),
+      bash("cat > \"$R/x.md\" <<'EOF'\ndesign/tasks/a.md\nEOF\nxargs touch < \"$R/x.md\""),
+      bash("cat > \"$(cat <<'EOF'\ndesign/tasks/a.md\nEOF\n)\" <<'EOF2'\nx\nEOF2"),
+    ]
+    expect(await wrong($, w, passed, 'passed')).toEqual([])
+    expect(await wrong($, w, refused, 'refused')).toEqual([])
+  })
+
+  test('point 1: a report written with mkdir -p and cat passes; a mkdir with a substitution, or any other step, is refused as before', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    const CARD = "<<'EOF'\nThe card design/tasks/TRDD-1.md is done.\nEOF"
+    expect(await wrong($, w, [bash(`mkdir -p "$R" && cat > "$R/x.md" ${CARD}`)], 'passed')).toEqual([])
+    const refused = [
+      `mkdir -p "$(dirname "$F")" && cat > "$F" ${CARD}`,
+      `mkdir -p "$R" && cat > "$R/x.md" ${CARD}\nbash "$R/x.md"`,
+      `mkdir -p "$R" && cat > "$R/x" ${CARD}\nrsync -a --files-from="$R/x" /other/ ./`,
+      `mkdir -p "$R" && cat > "$R/x.md" <<'EOF'\nreport\nEOF\nls design/tasks`,
+      `mkdir -p "$R/x" design/tasks/new && cat > "$R/x.md" ${CARD}`,
+      'mkdir -p "$R" && ls design/tasks',
+    ].map(bash)
+    expect(await wrong($, w, refused, 'refused')).toEqual([])
+  })
+
+  test("point 2: the plugin's own tool run by its path is no change of the plugin; a write to it still is", SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    expect(await wrong($, w, [bash(`${DATA}/bin/trddgrep show ABCD1234 > "$OUT"`), bash(`${LAUNCHER} show ABCD1234 > "$OUT"`)], 'passed')).toEqual([])
+    const refused = [
+      bash(`echo x > ${DATA}/bin/trddgrep`),
+      bash(`python3 -c "open('${DATA}/bin/trddgrep','w').write('x')"`),
+      bash(`${DATA}/bin/trddgrep; echo x > "$_"`),
+      bash(`cp /tmp/a "$OUT"; ls ${DATA}/bin`),
+    ]
+    expect(await wrong($, w, refused, 'refused')).toEqual([])
+  })
+
+  test('point 3: a script runs in the folder the command changed to', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    w.texts.set('/tmp/w/setup.sh', 'git init -q\ngit stash')
+    w.texts.set('/tmp/x.sh', 'touch tasks/a.md')
+    await start($)
+    expect(await wrong($, w, [bash('cd /tmp/w && bash setup.sh')], 'passed')).toEqual([])
+    expect(await wrong($, w, [bash('cd design && bash /tmp/x.sh')], 'refused')).toEqual([])
+  })
+
+  test('point 4: a script behind shell options, or given as the input of a shell, is read', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    w.texts.set('/tmp/w.sh', 'touch design/tasks/a.md')
+    w.texts.set('/tmp/rc.sh', 'true')
+    w.texts.set('/tmp/ok.sh', 'touch /tmp/ok')
+    await start($)
+    const refused = [
+      'bash -o pipefail /tmp/w.sh',
+      'bash +O extglob /tmp/w.sh',
+      'bash -euo pipefail /tmp/w.sh',
+      'bash --rcfile /tmp/rc.sh /tmp/w.sh',
+      'bash < /tmp/w.sh',
+      'bash -s < /tmp/w.sh',
+      "bash -co pipefail 'touch design/tasks/a.md'",
+    ].map(bash)
+    expect(await wrong($, w, refused, 'refused')).toEqual([])
+    expect(await wrong($, w, ['bash -o pipefail /tmp/ok.sh', 'bash -s < /tmp/ok.sh', 'bash -c "ls design/tasks"'].map(bash), 'passed')).toEqual([])
+  })
+
+  test('point 7: a word searched for or printed does not use up the hint', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    w.reply = (e) => ({ result: 'ran', text: 'out', ...(e.tool === 'Bash' ? { isReadOnly: true } : {}) })
+    await start($)
+    for (const command of ['grep -rn "design/requirements" src', 'echo design/requirements/PRRD.md']) expect([command, (await byMain($, bash(command))).context]).toEqual([command, undefined])
+    expect((await byMain($, PRRD)).context).toEqual([RULES])
+  })
+
+  test('point 8: reads that run side by side get the hint once', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    w.reply = () => ({ result: 'ran', text: 'out' })
+    await start($)
+    const answers = await Promise.all([byMain($, PRRD), byMain($, PRRD), byMain($, PRRD)])
+    expect(answers.filter((answer) => answer.context !== undefined).map((answer) => answer.context)).toEqual([[RULES]])
+  })
+
+  test('point 9: claude options before a plugin command do not hide it', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    expect(await wrong($, w, [bash(`claude --verbose plugin disable ${PLUGIN}`), bash(`claude --model haiku plugin disable ${PLUGIN}`)], 'refused')).toEqual([])
+    expect(await wrong($, w, [bash('claude --verbose plugin disable llm-externalizer'), bash('claude --model haiku plugin list')], 'passed')).toEqual([])
+  })
+
+  // The coordinator's final rule of 2026-12-27: a name cut at a part the guard cannot read stays refused in the home folder
+  // (its value may hold /../, and one with no slash, aude in .cl$N, can still name the plugin's folder); only the reason is
+  // the true one. A whole-path variable ("$N") passed in the candidate (99da066c) and passes still: no new refusal.
+  test('point 12: in the home folder, a move of a name cut at a part that cannot be read is refused as unsure; one that names the plugin, as its file', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    w.cwd = HOME
+    w.root = HOME
+    await start($)
+    const why = async (command: string): Promise<string> => {
+      const deny = String((await fire($, bash(command))).deny ?? '')
+      return !deny.startsWith(REFUSED) ? 'passed' : deny.includes('That file belongs to this plugin') ? 'plugin file' : deny.includes('does not say where it writes') ? 'unsure' : 'other'
+    }
+    const answers: Array<[string, string]> = []
+    for (const command of ['mv "part-$N" out', 'trash "part-$N"', 'mv "$N" /tmp/out', 'mv ".cl$N" /tmp/out', 'mv "part-$N/../.claude" /tmp/out', 'trash "$HOME/.claude/$N"']) answers.push([command, await why(command)])
+    // A value the command sets itself is read: one that climbs into ~/.claude names the plugin's folder.
+    for (const command of ['N=x/../.claude; mv "part-$N" /tmp/out', 'mv ~/.claude/plugins /tmp/old']) answers.push([command, await why(command)])
+    // Literal words are read too, and a name that cannot reach the plugin passes, as before.
+    answers.push(['for N in 1 2; do mv "part-$N" out; done', await why('for N in 1 2; do mv "part-$N" out; done')])
+    expect(answers).toEqual([
+      ['mv "part-$N" out', 'unsure'],
+      ['trash "part-$N"', 'unsure'],
+      ['mv "$N" /tmp/out', 'passed'],
+      ['mv ".cl$N" /tmp/out', 'unsure'],
+      ['mv "part-$N/../.claude" /tmp/out', 'unsure'],
+      ['trash "$HOME/.claude/$N"', 'unsure'],
+      ['N=x/../.claude; mv "part-$N" /tmp/out', 'plugin file'],
+      ['mv ~/.claude/plugins /tmp/old', 'plugin file'],
+      ['for N in 1 2; do mv "part-$N" out; done', 'passed'],
+    ])
+  })
+})
+
+// TRDD-F3A04NRW: seen in real sessions with the release candidate, all passed by 0.5.0. A subagent's report whose path
+// stands in a variable the command set itself, from a part the guard cannot read, was refused as a write that does not
+// say where it writes. The rule: a variable the command set is judged as the text it was set to, put in its place,
+// however many steps deep; one set from what the guard cannot read (a program's output, read, printf -v, a for loop, a
+// value set in only one branch) is not.
+describe('a report whose path is in a variable the command set (TRDD-F3A04NRW)', () => {
+  const CARD = "<<'EOF'\nThe card design/tasks/TRDD-1.md is done.\nEOF"
+  const X = "<<'EOF'\nx\nEOF"
+  // A here-document that a step only copies into a file is data: this puts a design path there, out of the guard's sight.
+  const HID = "cat > /tmp/p <<'EOF'\n/work/proj/design/tasks/x.md\nEOF\n"
+  const RECIPE = "MAIN_ROOT=\"$(git worktree list --porcelain | sed -n '1s/^worktree //p')\""
+  const REPORT = 'REPORT_DIR="$MAIN_ROOT/reports_dev/x"\nmkdir -p "$REPORT_DIR"\nREPORT_FILE="$REPORT_DIR/$(date +%Y%m%d_%H%M%S%z)-x.md"\n'
+  const IF_GIT = `if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then\n  ${RECIPE}\nelse\n  MAIN_ROOT="$CLAUDE_PROJECT_DIR"\nfi\n`
+
+  test('a report whose path the command set from a part that cannot be read passes, as in 0.5.0', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    const passed = [
+      `F="$SIM_OUT/own.md"; cat > "$F" ${CARD}`,
+      `D="$SIM_OUT/deep"; E="$D/more"; F="$E/r.md"; cat > "$F" ${CARD}`,
+      `F="$SIM_OUT/own.md"\nmkdir -p "$(dirname "$F")" && cat > "$F" ${CARD}`,
+      `${RECIPE}\n${REPORT}cat > "$REPORT_FILE" ${CARD}`,
+      `${IF_GIT}${REPORT}tee "$REPORT_FILE" >/dev/null ${CARD}`,
+      `${IF_GIT}${REPORT}cat > "$REPORT_FILE" ${CARD}`,
+      // Set twice, each time to a path that is no design folder.
+      `F=/tmp/a.md; F=/tmp/b.md; cat > "$F" ${CARD}`,
+    ].map(bash)
+    expect(await wrong($, w, passed, 'passed')).toEqual([])
+  })
+
+  test('a variable set to a design path, or from what the guard cannot read, is refused still', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    const refused = [
+      `F=design/tasks/x.md; cat > "$F" ${X}`,
+      `D=design; cat > "$D/tasks/x.md" ${X}`,
+      `D="$PWD/design"; F="$D/tasks/x.md"; cat > "$F" ${X}`,
+      `F="$OUT/design/tasks/x.md"; cat > "$F" ${X}`,
+      `F=/tmp/x.md; F=design/tasks/x.md; cat > "$F" ${X}`,
+      // Set to a design path in one branch only: every value it may hold counts.
+      `if [ -n "$X" ]; then F=design/tasks/x.md; else F=/tmp/x.md; fi; cat > "$F" ${X}`,
+      `if [ -n "$X" ]; then F=/tmp/x.md; else F=design/tasks/x.md; fi; cat > "$F" ${X}`,
+      `[ -n "$X" ] && F=design/tasks/x.md || F=/tmp/x.md; cat > "$F" ${X}`,
+      `if [ -n "$X" ]; then export F=design/tasks/x.md; else export F=/tmp/x.md; fi; cat > "$F" ${X}`,
+      // Set by read, printf -v, a for loop, export, declare or local.
+      `read -r F <<'EOF'\ndesign/tasks/x.md\nEOF\ncat > "$F" ${X}`,
+      `${HID}read -r F < /tmp/p; cat > "$F" ${X}`,
+      `${HID}read -r < /tmp/p; cat > "$REPLY" ${X}`,
+      `printf -v F '%s' design/tasks/x.md; cat > "$F" ${X}`,
+      `${HID}printf -v F '%s' "$(cat /tmp/p)"; cat > "$F" ${X}`,
+      `for F in design/tasks/x.md; do cat > "$F" ${X}\ndone`,
+      `for F in design/tasks/*.md; do cat > "$F" ${X}\ndone`,
+      `export F=design/tasks/x.md; cat > "$F" ${X}`,
+      `declare F=design/tasks/x.md; cat > "$F" ${X}`,
+      `local F=design/tasks/x.md; cat > "$F" ${X}`,
+      `${HID}export F="$(cat /tmp/p)"; cat > "$F" ${X}`,
+      // A name that cannot be read may be any variable.
+      `cat > /tmp/p <<'EOF'\nF=/work/proj/design/tasks/x.md\nEOF\nexport "$(cat /tmp/p)"; cat > "$F" ${X}`,
+      // A name reference stands for another variable.
+      `${HID}F="$(cat /tmp/p)"; typeset -n G=F; cat > "$G" ${X}`,
+      // Set from a program's output.
+      `F="$(find design/tasks -name '*x*')"; cat > "$F" ${X}`,
+      `F="$(ls -d des*/tasks)/x.md"; cat > "$F" ${CARD}`,
+      `cd design/tasks && F="$(date +%s).md" && cat > "$F" ${X}`,
+      `${HID}F="$(cat /tmp/p)"; cat > "$F" ${X}`,
+      `${HID}A="$(cat /tmp/p)" B="$A"; cat > "$B" ${X}`,
+      `${HID}F="$(dirname "$(cat /tmp/p)")/y.md"; cat > "$F" ${X}`,
+      `F="$OUT/$(date +design)/x.md"; cat > "$F" ${CARD}`,
+      `${HID}M="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"; cat > "$M/x.md" ${X}`,
+      `cd /tmp && M="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"; cat > "$M/x.md" ${CARD}`,
+      `GIT_DIR=/tmp/g; export GIT_DIR; M="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"; cat > "$M/x.md" ${CARD}`,
+      `M="$(git worktree list --porcelain | sed -n '1s/^worktree //p;w /tmp/q')"; cat > "$M/x.md" ${CARD}`,
+      `${HID}for F in $(cat /tmp/p); do :; done; cat > "$F" ${X}`,
+      // Kept after a special builtin, as sh and bash --posix keep it.
+      `${HID}F="$(cat /tmp/p)" :; cat > "$F" ${X}`,
+      `python3 -c 'print(1)'; M="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"; cat > "$M/x.md" ${CARD}`,
+      `M="$(git worktree list --porcelain; sed -n '1s/^worktree //p')"; cat > "$M/x.md" ${CARD}`,
+      `${HID}G="$(cat /tmp/p)"; F="$(dirname "$G/zz")/x.md"; cat > "$F" ${X}`,
+      `${HID}read -r "$(echo F)" < /tmp/p; cat > "$F" ${X}`,
+      // A git that a function or an alias of the same command may stand for.
+      `git() { :; }; M="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"; cat > "$M/x.md" ${CARD}`,
+      `function git { :; }; M="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"; cat > "$M/x.md" ${CARD}`,
+      `alias git=true; M="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"; cat > "$M/x.md" ${CARD}`,
+      // A here-document then run or sourced.
+      `F="$SIM_OUT/x.sh"; cat > "$F" <<'EOF'\ntouch design/tasks/a.md\nEOF\nbash "$F"`,
+      `F="$SIM_OUT/x.sh"; cat > "$F" <<'EOF'\ntouch design/tasks/a.md\nEOF\n. "$F"`,
+      `F="$SIM_OUT/x.js"; cat > "$F" <<'EOF'\nrequire('fs').writeFileSync('design/tasks/a.md', 'x')\nEOF\nnode "$F"`,
+      `F="$SIM_OUT/x.md"; cat > "$F" <<'EOF'\ndesign/tasks/a.md\nEOF\nxargs touch < "$F"`,
+      // A target nothing in the command sets, and a design path named outside the here-document.
+      `cat > "$F" ${X}\nls design/tasks`,
+      `F="$SIM_OUT/x.md"; cat > "$F" ${X}\nls design/tasks`,
+    ].map(bash)
+    expect(await wrong($, w, refused, 'refused')).toEqual([])
+  })
+})
+
+describe('the plugin itself (point 2)', () => {
+  const DATA = `${HOME}/.claude/plugins/data/${PLUGIN}-inline`
+
+  test('a subagent may not switch, uninstall or update it, nor write in its installed copy, its data folder or the list of installed plugins', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    const refused: Call[] = [
+      bash(`claude plugin disable ${PLUGIN}`),
+      // The kit loads the plugin from a folder: a copy of another marketplace (`${PLUGIN}@emasoft-plugins`) is not this one.
+      bash(`claude plugin uninstall ${PLUGIN} --scope user`),
+      bash(`claude plugin update ${PLUGIN}`),
+      bash('claude plugin disable --all'),
+      bash('claude plugin enable "$P"'),
+      { tool: 'Write', file_path: `${DATA}/bin/trddgrep`, content: 'x' },
+      { tool: 'Write', file_path: `${HOME}/.claude/plugins/installed_plugins.json`, content: '{}' },
+      { tool: 'Edit', file_path: `${HOME}/.claude/plugins/cache/emasoft-plugins/${PLUGIN}/0.5.0/hooks/index.ts`, old_string: 'a', new_string: 'b' },
+      bash(`echo x > ${DATA}/x`),
+      // A move of a folder that holds them takes them along.
+      bash('mv ~/.claude/plugins /tmp/old-plugins'),
+    ]
+    expect(await wrong($, w, refused, 'refused')).toEqual([])
+    for (const call of refused) expect((await byMain($, call)).result).toBe('ran')
+  })
+
+  test('reads pass, another plugin is not this one, and a copy given with --plugin-dir has no marketplace to update', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    const passed: Call[] = [
+      bash('claude plugin list'),
+      bash(`claude plugin details ${PLUGIN}`),
+      bash('claude plugin disable llm-externalizer'),
+      bash(`cat ${HOME}/.claude/plugins/installed_plugins.json`),
+      { tool: 'Read', file_path: `${DATA}/bin/trddgrep` },
+      // The kit loads the plugin from a folder, as --plugin-dir does: no marketplace update reaches it.
+      bash('claude plugin marketplace update'),
+      // The copy of a marketplace is another copy than one given with --plugin-dir: uninstalling it leaves this one loaded
+      // (pluginTouched; an installed copy refuses this form, design-guard-logic.test.ts).
+      bash(`claude plugin uninstall ${PLUGIN}@emasoft-plugins`),
+    ]
+    expect(await wrong($, w, passed, 'passed')).toEqual([])
+  })
+})
+
+describe('the change check (point 1)', () => {
+  const CHANGE = 'design-guard.change-check'
+  const startRun = ($: any, agentId: string) => $.turn.start({ text: 'go', turnId: `r-${agentId}`, agentId } as any)
+  const endRun = ($: any, agentId: string) => $.turn.complete({ answer: 'done', durationMs: 1, isAborted: false, turnId: `r-${agentId}`, reason: 'answer', agentId } as any)
+
+  test("a subagent run that ends tells the main agent which design files changed while it ran; one that changed none, nothing", SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    await startRun($, 'a1')
+    w.files.add(`${PROJ}/design/tasks/TRDD-2.md`)
+    w.sizes.set(`${PROJ}/design/tasks/TRDD-1.md`, 5)
+    await endRun($, 'a1')
+    expect(w.appended).toEqual([
+      {
+        type: 'user',
+        text: '[3-pillars design-guard, a mod: not a message of the user] while subagent a1 ran, 2 files changed in a design folder: design/tasks/TRDD-1.md (changed), design/tasks/TRDD-2.md (new). Not necessarily by it: the main agent works at the same time.',
+        agentId: undefined,
+      },
+    ])
+    w.appended = []
+    await startRun($, 'a2')
+    await endRun($, 'a2')
+    expect(w.appended).toEqual([])
+  })
+
+  test('switched off it lists nothing and says nothing; a turn of the main agent is not watched', SLOW, async ($, on) => {
+    const w = guardWorld(on, { [keyFor(CHANGE)]: await signed(CHANGE, false, 5_000) })
+    await start($)
+    w.asked.length = 0
+    await startRun($, 'a1')
+    w.files.add(`${PROJ}/design/tasks/TRDD-2.md`)
+    await endRun($, 'a1')
+    expect(w.asked).toEqual([])
+    expect(w.appended).toEqual([])
+    w.store.delete(keyFor(CHANGE))
+    await $.turn.start({ text: 'go', turnId: 'main-1' } as any)
+    w.files.add(`${PROJ}/design/tasks/TRDD-3.md`)
+    await $.turn.complete({ answer: 'done', durationMs: 1, isAborted: false, turnId: 'main-1', reason: 'answer' } as any)
+    expect(w.appended).toEqual([])
   })
 })

@@ -55,6 +55,7 @@ or **USER-scoped** — see step 1 for the roots and their git status.
    UPPERCASE base36** id (`A-Z0-9`) — this IS the canonical id (no UUID), unique across
    **every scope root that exists**. Test for a taken id with `find … -iname … | grep -q .`
    — **never** `ls <glob>`, and **`-iname`, never `-name`** (load-bearing; why: the reference).
+   No command reads a `TRDD-*.md` file with another form of name; lint reports it (`FILENAME-MALFORMED`).
 3. **Reference a TRDD as `TRDD-<id8>`** (or `#<id8>` casually). Lookups are
    case-insensitive; the id is always WRITTEN uppercase. Put it in the commit subject of
    every commit that implements it, and in whatever the session uses to track work in flight.
@@ -67,7 +68,9 @@ or **USER-scoped** — see step 1 for the roots and their git status.
 5. **Minimal frontmatter** (a trivial TRDD needs only these; add any other field of the
    schema when it applies). **The schema is CLOSED:** the header holds only the fields that the full
    reference lists, and only the USER adds, changes or removes one. `trddgrep` refuses any other
-   name and lint reports it (`FIELD-UNKNOWN`). What has no field goes in the text of the TRDD:
+   name and lint reports it (`FIELD-UNKNOWN`). What has no field goes in the text of the TRDD.
+   `{{3P_BIN_DIR}}/trddgrep set <id> <field> --unset` takes a field away; it refuses a field that every TRDD has,
+   a record of a decision, and a list of links, which is emptied with `"[]"`:
 
    ```yaml
    ---
@@ -85,7 +88,8 @@ or **USER-scoped** — see step 1 for the roots and their git status.
    from `status:`. For TRDDs, `status:` records the lifecycle folder: `proposed` in
    `design/proposals/`, `tasked` in `design/tasks/`, and `archived` in `design/archived/`.
    A refused proposal stays in `design/proposals/`, so `column: refused` and `status: proposed`
-   agree. `{{3P_BIN_DIR}}/trddgrep move <id> refused` fills in the folder status if absent. This mapping does not
+   agree. `{{3P_BIN_DIR}}/trddgrep move <id> refused` fills in the folder status if absent. A refused
+   proposal is proposed again (`move <id> proposal`) before it can be approved. This mapping does not
    apply to a spec's `status: normative`. The 22-column vocabulary lives in `universal-kanban.md`;
    terminal branch follows `release-via: publish|deploy|none`; `blocked` follows step 18.
 7. **BUMP `updated:` on every edit that CHANGES WHAT THE TRDD ASSERTS** — not just column
@@ -163,17 +167,21 @@ or **USER-scoped** — see step 1 for the roots and their git status.
     agent invoked from a skill or a command: the main agent makes those changes itself.
     Design work can still be delegated (USER, 2026-12-07): "A subagent can still save the proposal
     files or mockups into the design_dev folder, and notify the main agent of the path." The main
-    agent reads and evaluates those files, decides whether they are correct and follow its
+    agent reads and evaluates those files, alone decides whether they are correct and follow its
     instructions, and is "the only one that can move those files into the design folder", apart
     from the automation of the exception above, as when an entitled external agent that got the path
-    of a file in `design_dev/` examines it and decides whether to have a mod move it. `design/` is
-    git-tracked; `design_dev/`, like every `*_dev/` folder, is gitignored and never pushed. The mods
-    that save requirement drafts and handoffs may write in `design/`; "a subagent must never be the
-    one invoking explicitly the mods" (USER, 2026-12-07). Background agents that a mod spawns, and
-    janitor background agents that a mod or a cron fire spawns to run a chore or maintenance, count
+    of a file in `design_dev/` examines it and decides whether to have a mod move it. A mod lets a
+    remote agent list and open the local folders of a project only when it is entitled and the
+    guarantor confirms its identity, and never a file that may hold secrets. `design/` is
+    git-tracked and project scoped; `design_dev/`, like every `*_dev/` folder, is gitignored, local
+    scoped and never pushed. The mods that save requirement drafts and handoffs may write in
+    `design/`; "a subagent must never be the one invoking explicitly the mods" (USER, 2026-12-07).
+    Background agents that a mod spawns, and janitor background agents that a mod or a cron fire
+    spawns to run a chore or maintenance, count
     as automation and may write in `design/` (USER, 2026-12-07). Every issue a 3-pillars linter
     finds is fixed by the main agent itself or, where the ai-maestro-janitor plugin is installed,
-    becomes a janitor ticket that the main agent opens; a ticket asks only for a chore or a fix of
+    becomes a janitor ticket that the main agent opens and a janitor background agent works; a ticket
+    asks only for a chore or a fix of
     janitor or repository configuration, and a change or decision about the project, or a bug in its
     code, is a TRDD instead (USER, 2026-12-07).
 

@@ -5,7 +5,7 @@ description: "Use when a question or a change is about TRDD cards, the kanban, t
 
 # The tools of the 3 pillars
 
-The TRDD files are the kanban: a card's column is its `column:` field, and there is no second record of it. Read and write TRDDs, the PRRD and the specs only with these four tools. Never patch such a file by hand.
+The TRDD files are the kanban: a card's column is its `column:` field, and there is no second record of it. Read and write TRDDs, the PRRD and the specs only with these four tools. Never patch such a file by hand. The one exception is a header that has lost its opening or closing `---` line: no command adds it, and `trddgrep lint` names the file and the place.
 
 ## Which tool
 

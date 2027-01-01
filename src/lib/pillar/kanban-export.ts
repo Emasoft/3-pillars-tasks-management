@@ -4,11 +4,12 @@
  * no file, so there is no second kanban that could disagree with the first.
  */
 import fs from 'node:fs'
+import path from 'node:path'
 import { listTrddFiles, parseTrddFile, TRDD_ZONES } from '../trdd-store'
 import { normalizePriority, normalizeTrddRef } from '../trdd-graph'
 import { declaresDependencies } from '../trdd-dependencies'
 import { VALID_COLUMNS, refValues, splitFlowList } from '../trdd-vocabulary'
-import { scopeOfDesignDir, type TrddZone } from './kinds'
+import { isLocalScopeName, scopeOfDesignDir, type TrddZone } from './kinds'
 import { corpusProjectNames } from './prrd-init'
 import { groupRefusal } from './group-folders'
 
@@ -72,7 +73,7 @@ function cardOf(trdd: Trdd, project: string, scope: string): ExportCard {
   const parent = refsOf(refValues(fm['parent-trdd']), true)[0]
   return {
     project,
-    scope: scope === 'project' && scopeOfDesignDir(file) === 'local' ? 'local' : scope,
+    scope,
     zone,
     column: String(trdd.column ?? '').trim() || '(none)',
     id: normalizeTrddRef(trdd.id),
@@ -125,13 +126,17 @@ export function readKanban(designDirs: readonly string[], filter: Filter = {}): 
     try {
       for (const zone of TRDD_ZONES) {
         if (filter.zones && !filter.zones.includes(zone)) continue
+        const folderScope = scopeOfDesignDir(path.join(dir, zone))
         for (const file of listTrddFiles(dir, zone)) {
           const trdd = parseTrddFile(file, zone)
           if (!trdd) {
             kanban.unread.push({ path: file, reason: 'moved or removed while the folder was read' })
             continue
           }
-          const card = cardOf(trdd, project, scope)
+          // The scope of a path costs a dozen questions to the disk, too much for each card of thousands (TRDD-PA2DC9T1): the folder answers
+          // for all of its cards, and only a name that makes a card LOCAL or a link that leads elsewhere is a matter of the card.
+          const local = scope === 'project' && (isLocalScopeName(file) || folderScope === 'local' || (fs.lstatSync(file, { throwIfNoEntry: false })?.isSymbolicLink() && scopeOfDesignDir(file) === 'local'))
+          const card = cardOf(trdd, project, local ? 'local' : scope)
           if (wanted(trdd, card, filter)) kanban.cards.push(card)
         }
       }

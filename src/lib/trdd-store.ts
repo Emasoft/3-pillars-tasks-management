@@ -25,12 +25,12 @@
 import fs from 'fs'
 import path from 'path'
 import { execFileSync } from 'child_process'
-import { TRDD_KIND, TRDD_ZONES, projectDesignDirForLocal, splitTrddFilename, trddIdFromFilename, trddSlugFromTitle, type TrddZone } from './pillar/kinds'
+import { TRDD_KIND, TRDD_ZONES, isLocalScopeName, projectDesignDirForLocal, splitTrddFilename, trddIdFromFilename, trddSlugFromTitle, type TrddZone } from './pillar/kinds'
 import { assertCorpusRoot, listDocuments, readDocument, walkDocuments } from './pillar/store'
 import { CR_REFUSAL, DISPLACED_REFUSAL, STRAY_REFUSAL, LOST_REFUSAL, UNOPENED_REFUSAL, isFenceRefusal, titleSurvivesHeader, yamlFragmentParses } from './gray-matter-nocache'
-import { updatedValueRefusal, validateTrddFieldEdits } from './trdd-edit-guard'
-import { VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, statusForZone, DEFINITIVE_COLUMNS, FIELD_KEY_GRAMMAR, findUnsafeText, parseSupersededById, refValues, splitFlowList, writtenId, writtenIdList, supersededByFlowList, supersededByListRefusal } from './trdd-vocabulary'
-import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedRepairable, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, restorableColumn, TRDD_ID_REFUSAL } from './pillar/trdd-candidate'
+import { updatedValueRefusal } from './trdd-edit-guard'
+import { AUTHORITY_RANK, VALID_COLUMNS, expectedZone, TIER_TO_REQUIREMENT, COMPLETION_CLAIMING_COLUMNS, NPT_GATED_COLUMNS, statusForZone, DEFINITIVE_COLUMNS, FIELD_KEY_GRAMMAR, findUnsafeText, parseSupersededById, refValues, splitFlowList, writtenId, writtenIdList, supersededByFlowList, supersededByListRefusal } from './trdd-vocabulary'
+import { archivedWriteRefusal, candidateFrontmatter, columnSetRefusal, finishedColumnsIn, finishedRepairable, finishedWriteRefusal, introducedViolations, ISO_OFFSET_RE, opensHeader, RECORD_ONLY_FIELDS, restorableColumn, TRDD_ID_REFUSAL } from './pillar/trdd-candidate'
 import { orderBreach } from './column-order'
 import { OBSOLETE_BOX_FORM, acceptanceBoxes, countAcceptanceBoxes, hasAcceptanceHeading } from './trdd-body'
 import { DEPENDENCY_FORMS, blockedByWriteRefusal, declaresDependencies, dependencyEdits, dependencyList, idList, dependencyValue, dependenciesFromBlockedBy, openDependencies, type Dependency } from './trdd-dependencies'
@@ -220,6 +220,43 @@ export function findTrdd(designDir: string, id: string): ParsedTrdd | null {
     }
   }
   return null
+}
+
+/**
+ * THE DUPLICATE GUARD of every write verb (TRDD-G2RJZ9T5): null when one file of this corpus carries the id, else the refusal that names them
+ * all. `findTrdd` answers with the first file, so a write went to one of the two without a word. Reading still answers with one of them and
+ * says there is another; lint reports the pair (ID-DUPLICATE).
+ */
+export function duplicateIdRefusal(designDir: string, id: string, verb: string): string | null {
+  const want = TRDD_KIND.normalizeId(id)
+  const files = TRDD_ZONES.flatMap((zone) => listTrddFiles(designDir, zone)).filter((file) => idFromFilename(path.basename(file)) === want)
+  if (files.length < 2) return null
+  return `${verb} refused, nothing written: more than one file carries id ${want} (${files.map((file) => path.relative(designDir, file)).join(', ')}), so it is not clear which one is meant. Keep one of them under this id: delete the other, or give it a new id by hand (in its file name and in its trdd-id line). Then run the command again`
+}
+
+/**
+ * What the names of the files keep from every list. `misnamed`: the files of the zones that begin with TRDD- and end in .md and that no reader
+ * takes for a card, because of their name (TRDD-73XF7B5U): a card written there is on no board. A note with another name is nobody's card and
+ * is left alone. `twice`: the ids that two files or more of this corpus carry (TRDD-G2RJZ9T5): a list shows one of each.
+ * Both from one look at the folders, because every list asks for them.
+ */
+export function nameFaults(designDir: string): { misnamed: string[]; twice: string[] } {
+  const named = { ...TRDD_KIND, isDocument: (name: string) => name.endsWith('.md') && (name.startsWith('TRDD-') || idFromFilename(name) !== null) }
+  const misnamed: string[] = []
+  const twice = new Set<string>()
+  const seen = new Set<string>()
+  for (const file of TRDD_ZONES.flatMap((zone) => listDocuments(designDir, named, zone))) {
+    const id = idFromFilename(path.basename(file))
+    if (id === null) misnamed.push(file)
+    else if (seen.has(id)) twice.add(id)
+    else seen.add(id)
+  }
+  return { misnamed, twice: [...twice] }
+}
+
+/** What keeps every write verb off a card: two files under its id, or a header that does not parse. */
+function writeRefusal(designDir: string, trdd: ParsedTrdd, verb: string): string | null {
+  return duplicateIdRefusal(designDir, trdd.id, verb) ?? unparsedCardRefusal(trdd, verb)
 }
 
 /**
@@ -483,7 +520,7 @@ function spreadRows(lines: readonly string[], at: number, end: number): number {
  *
  * THROWS rather than returning the content unchanged when there is no frontmatter to edit.
  * The previous silent `return content` was indistinguishable from a successful edit at every
- * call site — `advanceColumn`/`editTrdd`/`editAt` all write the buffer and return `{ok:true,
+ * call site — `advanceColumn`/`editAt` all write the buffer and return `{ok:true,
  * column}` unconditionally — so a card the writer could not parse was reported as moved while
  * its `column:` on disk never changed. A no-op that reports success is the worst outcome here:
  * the board, the API and the CLI all agree on a transition that did not happen.
@@ -689,14 +726,6 @@ export function existingSectionHeadings(content: string): string[] {
   return lines.slice(headerBodyStart(lines)).filter((l) => /^##\s+\S/.test(l.trimEnd())).map((l) => l.trim())
 }
 
-/** Thrown by `appendToSection` when `opts.create` is `false` and the heading has no match. */
-export class SectionNotFoundError extends Error {
-  constructor(heading: string, existing: string[]) {
-    super(`no section named "${heading}"; existing sections: ${existing.length ? existing.join(', ') : '(none)'}`)
-    this.name = 'SectionNotFoundError'
-  }
-}
-
 /** Locate the line index of `heading`'s `## ` section, honoring the STATE alias (#167).
  * Every other heading matches by exact text, case-insensitive — the STATE alias is the one
  * heading a caller may address without typing its dated, marker-carrying full text. */
@@ -720,28 +749,19 @@ function findHeadingLine(lines: string[], heading: string): number {
   return at === -1 ? -1 : from + at
 }
 
-export function appendToSection(content: string, marker: string, logLine: string, opts?: { create?: boolean }): string {
+export function appendToSection(content: string, marker: string, logLine: string): string {
   // THROWING BACKSTOP (TRDD-BIARK6KN): the verbs refuse these with a 400 before any move or write; this stops a caller that skips them from landing a second log
   // bullet or a header line. The heading is judged like a header value; the line is log text, so a tab is allowed. No in-repo caller passes a multi-line value.
   for (const [label, text, allowTab] of [['section heading', marker, false], ['log line', logLine, true]] as const) {
     const unsafe = findUnsafeText(text, { allowTab })
     if (unsafe) throw classedError('USAGE', `refusing to append: the ${label} holds ${unsafe}; it must be one line of plain text`)
   }
-  const create = opts?.create ?? true
   const lines = content.split('\n')
   const start = findHeadingLine(lines, marker)
 
   if (start === -1) {
-    // #167 CLARIFICATION (review): this default (implicit creation) is UNCHANGED for every
-    // existing library caller (`appendApprovalLog`, and anything else that never passes
-    // `opts.create`) — `move`'s approval-log writes and the server's manage-trdd routes all
-    // rely on it. No caller in this repo passes `create: false`: `appendTrddSection` (the CLI
-    // `append` verb's backing function) refuses an unmatched heading itself (status 400, "pass
-    // --create to add it") unless create is set, then calls this with `create: true`. The
-    // `create: false` branch stays for library callers (TRDD-WAGFEZJW).
-    if (!create) {
-      throw new SectionNotFoundError(marker, existingSectionHeadings(content))
-    }
+    // #167: `appendTrddSection` (the CLI `append` verb) refuses an unmatched heading itself unless --create is given; the log writers of the
+    // other verbs make the section.
     // WHY (#39): the STATE alias addresses the canonical STATE block (see findHeadingLine), so
     // CREATING it must mint that block's real heading. A bare `## STATE` is a DIFFERENT heading
     // the alias also matches, so the card would end up with a second, non-canonical STATE section.
@@ -758,7 +778,10 @@ export function appendToSection(content: string, marker: string, logLine: string
     // the Approval log is the last section, in which case it goes just before it.
     // WHY headerBodyStart (TRDD-T4UITTAJ): a header comment can be spelled `## …`; no heading search may see a header line.
     const from = headerBodyStart(lines)
-    const firstSection = lines.findIndex((l, i) => i >= from && i > 0 && l.startsWith('## '))
+    // TRDD-XR2TYSMX: a line inside a fenced block that looks like a heading starts no section, so none is put before or after it.
+    const fencedHere = sectionFenceMask(lines)
+    const startsSection = (l: string, i: number): boolean => i >= from && !fencedHere[i] && l.startsWith('## ')
+    const firstSection = lines.findIndex((l, i) => i > 0 && startsSection(l, i))
     if (state) {
       const leadEnd = firstSection === -1 ? lines.length : firstSection
       let at = leadEnd
@@ -767,7 +790,7 @@ export function appendToSection(content: string, marker: string, logLine: string
       return lines.join('\n')
     }
     const sep = content.endsWith('\n') ? '' : '\n'
-    const lastSection = lines.reduce((acc, l, i) => (i >= from && l.startsWith('## ') ? i : acc), -1)
+    const lastSection = lines.reduce((acc, l, i) => (startsSection(l, i) ? i : acc), -1)
     if (lastSection !== -1 && /^##\s+approval log\s*$/i.test(lines[lastSection].trim())) {
       // WHY (issue 54): the Approval log heading must keep one blank line above it, so the new entry is not glued to the heading.
       const above = lines.slice(0, lastSection)
@@ -801,72 +824,81 @@ export function appendToSection(content: string, marker: string, logLine: string
 // ── mutations ────────────────────────────────────────────────────────────────
 
 /**
- * Edit arbitrary frontmatter fields in place (no folder move); bumps `updated`.
- *
- * This is the ONE write funnel every caller (the API route, the CLI, every
- * lifecycle verb) shares, so it is where the validate-BEFORE-write gate lives
- * (TRDD-SCMPWF6R). The gate runs before the FIRST write — a refusal leaves the
- * file byte-identical, because nothing has touched it yet.
- *
- * That write is `atomicWriteSync` (tmp + rename), not `writeFileSync`, since
- * TRDD-7S27HJCS: an in-place truncate leaves a HALF-WRITTEN governance card if the
- * process dies between truncating and writing, and the lock this runs under does not
- * help — it stops two writers colliding, not one writer dying mid-write.
+ * The place of a file as git has to be told it (TRDD-DIBCTHZJ): the real folder, to run git in, and the real path. `design/`, or one zone of
+ * it, can be a link into a subfolder of a repository, and git refuses a path spelled through such a link as outside of the repository;
+ * `design/` can also be a repository of its own, which a git that runs in the folder above does not see.
  */
-export function editTrdd(
-  designDir: string,
-  id: string,
-  fields: Record<string, string>,
-  iso: string,
-): Promise<TrddResult> {
-  return withTrddLock(designDir, id, () => {
-  const trdd = findTrdd(designDir, id)
-  if (!trdd) return { ok: false, error: 'TRDD not found', status: 404 }
-  // Parse-error guard: see unparsedCardRefusal. No CLI verb and no production code in this repo calls editTrdd (the CLI `edit` is
-  // lib/pillar/cli.ts runPillarEdit, which never reaches here, and stays the repair path); it is the field-edit funnel
-  // the host app's HTTP route uses, so the refusal is labelled `field edit`: a plain `edit` label would read as refusing the `trddgrep edit` its own hint recommends.
-  const unparsed = unparsedCardRefusal(trdd, 'field edit')
-  if (unparsed) return { ok: false, status: 409, error: unparsed }
-  // THE SINK CHECKS (TRDD-BIARK6KN), before the edit guard and before any write: every key must fit the key grammar (no quoted key, no
-  // space before the colon, no merge key) and every value, with iso, must be one line of plain text. Without it setFrontmatterField below would throw (a 500 for the host route).
-  const badKey = Object.keys(fields).find((k) => !FIELD_KEY_GRAMMAR.test(k))
-  if (badKey !== undefined) {
-    return { ok: false, status: 400, error: 'refusing the edit: a field name is a letter then letters, digits, hyphen or underscore (no colon, space, quote or control character)' }
-  }
-  const unsafe = refuseUnsafe([...Object.entries(fields).map(([k, v]): [string, string] => [k, v]), ['iso', iso]])
-  if (unsafe) return unsafe
+function gitPlace(filePath: string): { dir: string; name: string; full: string } {
+  const dir = fs.realpathSync(path.dirname(filePath))
+  const name = path.basename(filePath)
+  return { dir, name, full: path.join(dir, name) }
+}
 
-  // Validate the exact set of fields that will actually land on disk — including
-  // `updated`, which this function always writes alongside the caller's edits, so
-  // the guard's terminal-freeze exception for it (and its own date-shape check)
-  // see the real write, not a partial view of it.
-  const guard = validateTrddFieldEdits(
-    { ...fields, updated: iso },
-    trdd.frontmatter,
-    // Cross-root (TRDD-SEDTR2J8): a LOCAL card may cite a PROJECT card, so the guard must not refuse that ref.
-    (refId) => Boolean(findTrddAcrossRoots(designDir, refId)),
-    trdd.zone,
-  )
-  if (!guard.ok) return { ok: false, error: guard.error, status: 400 }
-
-  const before = fs.readFileSync(trdd.filePath, 'utf-8')
-  let content = before
-  for (const [k, v] of Object.entries(fields)) {
-    content = setFrontmatterField(content, k, v)
+/** The top of the work tree that holds this folder; null when no repository does. Every other answer of git is thrown. */
+function gitTop(dir: string): string | null {
+  try {
+    const top = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: dir, encoding: 'utf-8', stdio: 'pipe', env: { ...process.env, LC_ALL: 'C' } })
+    return fs.realpathSync(top.replace(/\r?\n$/, ''))
+  } catch (err) {
+    if (/not a git repository/.test(String((err as { stderr?: string }).stderr ?? ''))) return null
+    throw err
   }
-  content = setFrontmatterField(content, 'updated', iso)
-  // THE HEADER GUARD (TRDD-BIARK6KN). `column` and `approved` are the two guarded keys the host route sends on purpose (it authenticates
-  // its caller); every other guarded field must come out as it went in.
-  const writes = Object.entries(fields).filter(([k]) => k === 'column' || k === 'approved')
-  const refused = headerRefusal(before, content, trdd.filePath, 'edit', { writes, fill: ['created-by', 'created'] })
-  if (refused) return refused
-  atomicWriteSync(trdd.filePath, content)
-  return { ok: true, id: trdd.id, column: trdd.column, filePath: trdd.filePath }
-  })
+}
+
+/** Whether these two real folders lie in one repository. Two that lie side by side do, when neither is one of its own, and git is not asked. */
+function inOneRepository(one: string, other: string): boolean {
+  if (path.dirname(one) === path.dirname(other) && ![one, other].some((dir) => fs.existsSync(path.join(dir, '.git')))) return true
+  return gitTop(one) === gitTop(other)
 }
 
 /**
- * Move a TRDD file between zone folders, preferring `git mv` (history-preserving).
+ * Does git follow this file? false for an untracked or ignored file and for a folder that is no repository. Every other answer of git is
+ * thrown: taken for "untracked" (TRDD-6LLCO347), a move went on as a plain rename and nothing was staged. Without a git program a LOCAL
+ * card is taken as untracked, by its name. One that git follows against the rule (lint: LOCAL-CARD-TRACKED) is then moved unstaged.
+ */
+function gitTracks(filePath: string): boolean {
+  try {
+    execFileSync('git', ['ls-files', '--error-unmatch', '--', path.basename(filePath)], { cwd: gitPlace(filePath).dir, stdio: 'pipe', env: { ...process.env, LC_ALL: 'C' } })
+    return true
+  } catch (err) {
+    const { status, code, stderr } = err as { status?: number | null; code?: string; stderr?: Buffer }
+    if (status === 1 || /not a git repository/.test(String(stderr ?? ''))) return false
+    if (code === 'ENOENT' && isLocalScopeName(filePath)) return false
+    // No git installed: only a .git folder or file above the card says there is a repository to keep in step.
+    let dir = gitPlace(filePath).dir
+    while (code === 'ENOENT' && !fs.existsSync(path.join(dir, '.git'))) {
+      if (dir === path.dirname(dir)) return false
+      dir = path.dirname(dir)
+    }
+    throw err
+  }
+}
+
+/** `git mv` of a followed file. git can rename the file and then fail to write the index, so a failure puts the file back: nothing changed. */
+function gitMove(from: string, to: string): void {
+  const source = gitPlace(from)
+  try {
+    execFileSync('git', ['mv', source.full, gitPlace(to).full], { cwd: source.dir, stdio: 'pipe' })
+  } catch (err) {
+    if (!fs.existsSync(from) && fs.existsSync(to)) fs.renameSync(to, from)
+    throw err
+  }
+}
+
+/** Why git did not do it, on one line, and what to do. */
+function gitWords(err: unknown): string {
+  if ((err as { code?: string }).code === 'ENOENT') return 'No git program was found, so it cannot be told whether git follows this card. Install git or put it on PATH, then run the command again'
+  return `git says: ${oneLine(String((err as { stderr?: Buffer }).stderr ?? '') || (err as Error).message)} Put right what git names, then run the command again`
+}
+
+/** The one line for a move that git made and could not stage (TRDD-6LLCO347). The move is done, so the verb succeeds and says this. */
+function unstagedWarning(filePath: string): string {
+  return `the card moved, but git could not stage its changed fields. Stage them before you commit: git -C ${shellQuote(path.dirname(filePath))} add -- ${shellQuote(path.basename(filePath))}`
+}
+
+/**
+ * Move a TRDD file between zone folders: `git mv` (history-preserving) for a file git follows, a plain rename for any other. A git that
+ * fails on a followed file refuses the move with its own words, before the file is touched.
  * Reports whether the rename went through git, because only then is the file in
  * the index and only then may its post-move edit be staged (see `stageMovedFile`).
  */
@@ -874,26 +906,26 @@ function moveZone(
   designDir: string,
   from: ParsedTrdd,
   toZone: TrddZone,
-): { toPath: string; tracked: boolean } {
+): { toPath: string; tracked: boolean } | { refusal: string } {
   const toDir = path.join(designDir, toZone)
   fs.mkdirSync(toDir, { recursive: true })
   const toPath = path.join(toDir, path.basename(from.filePath))
-  const projectRoot = path.dirname(designDir)
-  try {
-    execFileSync('git', ['mv', from.filePath, toPath], { cwd: projectRoot, stdio: 'pipe' })
-    return { toPath, tracked: true }
-  } catch {
-    // Untracked or gitignored file (a LOCAL *_localscope.md card, TRDD-HTWXJ3HD), or not a
-    // git repo — a plain rename still moves it (no data loss).
-    // WHY the existence check (TRDD-HTWXJ3HD): `git mv` refuses an existing destination, but
-    // this fallback catches THAT refusal too, and renameSync would then silently OVERWRITE the
-    // card already there. renameTrddFile has the same guard for the same reason.
-    if (fs.existsSync(toPath)) {
-      throw new Error(`the destination ${path.basename(toPath)} already exists — refusing to overwrite it`)
-    }
-    fs.renameSync(from.filePath, toPath)
-    return { toPath, tracked: false }
+  // WHY the existence check (TRDD-HTWXJ3HD): renameSync would silently OVERWRITE the card already there.
+  if (fs.existsSync(toPath)) {
+    throw new Error(`the destination ${path.basename(toPath)} already exists — refusing to overwrite it`)
   }
+  try {
+    // A zone that is a link into another repository, or into none, cannot be reached by a `git mv`: that move is a plain rename, as for an
+    // untracked file.
+    if (gitTracks(from.filePath) && inOneRepository(gitPlace(from.filePath).dir, gitPlace(toPath).dir)) {
+      gitMove(from.filePath, toPath)
+      return { toPath, tracked: true }
+    }
+  } catch (err) {
+    return { refusal: `git could not move ${path.relative(designDir, from.filePath)}, so nothing was moved or changed. ${gitWords(err)}` }
+  }
+  fs.renameSync(from.filePath, toPath)
+  return { toPath, tracked: false }
 }
 
 /**
@@ -928,10 +960,11 @@ function moveZone(
  *
  * Returns true when the file is staged, false when the `git add` failed.
  */
-function stageMovedFile(designDir: string, filePath: string): boolean {
+function stageMovedFile(filePath: string): boolean {
   try {
-    execFileSync('git', ['add', '-u', '--', filePath], {
-      cwd: path.dirname(designDir),
+    const { dir, name } = gitPlace(filePath)
+    execFileSync('git', ['add', '-u', '--', name], {
+      cwd: dir,
       stdio: 'pipe',
     })
     return true
@@ -1012,47 +1045,26 @@ function syncBodyH1(content: string, oldTitle: string, newTitle: string): string
 }
 
 /**
- * Rename a card's file IN PLACE, preferring `git mv` so the history follows the card.
+ * Rename a card's file IN PLACE: `git mv` for a file git follows, so the history follows the card, a plain rename for any other. It asks git
+ * as `moveZone` does (TRDD-6LLCO347): a git that fails on a followed file refuses the rename with its own words, and nothing changes.
  *
- * SHARES `moveZone`'s MECHANISM (the same `git mv`, the same plain-rename fallback)
- * because a SECOND rename path with a second predicate is exactly how two paths drift
- * apart. It does NOT share its hazard profile, and that difference is load-bearing:
- * `moveZone`'s target is a ZONE DIRECTORY (no card filename can collide with a
- * directory path), while THIS target is a card FILENAME.
- *
- * SO `git mv`'s REFUSAL TO OVERWRITE IS PRESERVED HERE. `git mv` refuses a destination
- * that already exists — a safety property — and a catch-all fallback would convert
- * that refusal into a POSIX rename, which REPLACES the destination. The two uses have
- * opposite safety profiles, so sharing the mechanism must not share the hazard only one
- * of them has: a destination-exists failure REFUSES here, and only the genuine
- * "not a git repo / untracked file" case falls back to the plain rename.
- *
- * The plain fallback re-checks the destination's existence, because the caller's
- * pre-check is not ATOMIC with this call: between them a peer could create the
- * destination, and a rename that overwrites it would destroy a card.
+ * The destination is checked here again, because a rename that overwrites it would destroy a card: the caller's check is not atomic with
+ * this call.
  */
-function renameTrddFile(
-  designDir: string,
-  fromPath: string,
-  toPath: string,
-): { tracked: boolean } {
-  const projectRoot = path.dirname(designDir)
-  try {
-    execFileSync('git', ['mv', fromPath, toPath], { cwd: projectRoot, stdio: 'pipe' })
-    return { tracked: true }
-  } catch (err) {
-    const stderr = String((err as { stderr?: unknown })?.stderr ?? '')
-    if (/destination exists/i.test(stderr)) {
-      throw new Error(`the destination ${path.basename(toPath)} already exists — refusing to overwrite it`)
-    }
-    // Not a git repo, or the file is untracked: a plain rename still moves it (no data
-    // loss). It must not OVERWRITE either — see the note above.
-    if (fs.existsSync(toPath)) {
-      throw new Error(`the destination ${path.basename(toPath)} already exists — refusing to overwrite it`)
-    }
-    fs.renameSync(fromPath, toPath)
-    return { tracked: false }
+function renameTrddFile(fromPath: string, toPath: string): { tracked: boolean } {
+  if (fs.existsSync(toPath)) {
+    throw new Error(`the destination ${path.basename(toPath)} already exists — refusing to overwrite it`)
   }
+  try {
+    if (gitTracks(fromPath)) {
+      gitMove(fromPath, toPath)
+      return { tracked: true }
+    }
+  } catch (err) {
+    throw new Error(`git could not rename it, so nothing was changed. ${gitWords(err)}`)
+  }
+  fs.renameSync(fromPath, toPath)
+  return { tracked: false }
 }
 
 /**
@@ -1079,15 +1091,13 @@ function renameTrddFile(
  * error is the one worth propagating.
  */
 function undoRenameTrddFile(
-  designDir: string,
   fromPath: string,
   toPath: string,
   tracked: boolean,
   originalContent?: string,
 ): void {
-  const projectRoot = path.dirname(designDir)
   try {
-    if (tracked) execFileSync('git', ['mv', toPath, fromPath], { cwd: projectRoot, stdio: 'pipe' })
+    if (tracked) gitMove(toPath, fromPath)
     else fs.renameSync(toPath, fromPath)
   } catch {
     try {
@@ -1231,10 +1241,9 @@ function editAt(filePath: string, edits: Array<[string, string | null]>, logLine
  * Best-effort by construction: if the reversal itself fails there is nothing further this
  * process can do, and the ORIGINAL error is the one worth propagating.
  */
-function undoMoveZone(designDir: string, fromPath: string, toPath: string, tracked: boolean): void {
-  const projectRoot = path.dirname(designDir)
+function undoMoveZone(fromPath: string, toPath: string, tracked: boolean): void {
   try {
-    if (tracked) execFileSync('git', ['mv', toPath, fromPath], { cwd: projectRoot, stdio: 'pipe' })
+    if (tracked) gitMove(toPath, fromPath)
     else fs.renameSync(toPath, fromPath)
   } catch {
     // `git mv` can refuse for reasons a plain rename does not care about; the file being
@@ -1273,7 +1282,7 @@ function editAfterMove(
   try {
     editAt(newPath, edits, logLine)
   } catch (err) {
-    undoMoveZone(designDir, originalPath, newPath, tracked)
+    undoMoveZone(originalPath, newPath, tracked)
     throw err
   }
 }
@@ -1365,6 +1374,11 @@ export function columnChanged(trdd: Pick<ParsedTrdd, 'id' | 'column'>, expected:
   return { ok: false, status: 409, errorClass: 'STALE', error: `${trdd.id} is in ${trdd.column ? `column ${trdd.column}` : 'no column'}, not ${expected} as expected; nothing was written` }
 }
 
+/** The one wording for an approval asked of a refused proposal (TRDD-MY723WF9), so the store and the `move` verb say the same. */
+export function refusedApprovalRefusal(id: string): string {
+  return `${id} was refused, so it cannot be approved as it stands. Propose it again first: \`${toolCommand('trddgrep')} move ${id} proposal\`, then approve it with \`move ${id} planned\``
+}
+
 /** APPROVE / PROMOTE a proposal → planned (git mv proposals/ → tasks/). */
 export function promoteTrdd(
   designDir: string,
@@ -1375,7 +1389,7 @@ export function promoteTrdd(
   const trdd = findTrdd(designDir, id)
   if (!trdd) return { ok: false, error: 'TRDD not found', status: 404 }
   // Parse-error guard: see unparsedCardRefusal.
-  const unparsed = unparsedCardRefusal(trdd, 'move')
+  const unparsed = writeRefusal(designDir, trdd, 'move')
   if (unparsed) return { ok: false, status: 409, error: unparsed }
   const moved = columnChanged(trdd, opts.expectColumn)
   if (moved) return moved
@@ -1386,6 +1400,8 @@ export function promoteTrdd(
   if (trdd.zone !== 'proposals') {
     return { ok: false, error: `Only a proposal can be approved; ${trdd.id} is in ${trdd.zone}`, status: 409 }
   }
+  // TRDD-MY723WF9 (owner ruling 2026-09-24): a refused proposal stays in proposals/ to be proposed again. Approved as it stands, it skipped that step.
+  if (trdd.column === 'refused') return { ok: false, error: refusedApprovalRefusal(trdd.id), status: 409 }
   // Record the card's approval requirement by its TITLE, never the retired numeric
   // tier (MANAGER ruling ai-maestro#65-B1/#69; ai-maestro#66 Q9 — the read side
   // lib/trdd-authz.ts already speaks the title ladder; this is the write side).
@@ -1420,10 +1436,14 @@ export function promoteTrdd(
   const source = fs.readFileSync(trdd.filePath, 'utf-8')
   const refused = headerRefusal(source, renderTrddEdit(source, fields, logLine), trdd.filePath, 'move', { writes: fields })
   if (refused) return refused
-  const { toPath: newPath, tracked } = moveZone(designDir, trdd, 'tasks')
+  const zoneMove = moveZone(designDir, trdd, 'tasks')
+  if ('refusal' in zoneMove) return { ok: false, status: 409, errorClass: 'FAILED', error: zoneMove.refusal }
+  const { toPath: newPath, tracked } = zoneMove
 
   editAfterMove(designDir, trdd.filePath, newPath, tracked, fields, logLine)
-  return { ok: true, id: trdd.id, from: 'proposals', to: 'tasks', column: dependency?.moved?.to ?? 'planned', filePath: newPath, tracked, ...(dependency?.moved ? { dependencyMove: dependency.moved } : {}) }
+  // TRDD-6LLCO347: `git mv` carries the OLD content in the index, so without this the commit held an unapproved card in tasks/.
+  const unstaged = tracked && !stageMovedFile(newPath)
+  return { ok: true, id: trdd.id, from: 'proposals', to: 'tasks', column: dependency?.moved?.to ?? 'planned', filePath: newPath, tracked, ...(dependency?.moved ? { dependencyMove: dependency.moved } : {}), ...(unstaged ? { cleanupWarning: unstagedWarning(newPath) } : {}) }
   })
 }
 
@@ -1443,7 +1463,7 @@ export function refuseTrdd(
   const trdd = findTrdd(designDir, id)
   if (!trdd) return { ok: false, error: 'TRDD not found', status: 404 }
   // Parse-error guard: see unparsedCardRefusal.
-  const unparsed = unparsedCardRefusal(trdd, 'move')
+  const unparsed = writeRefusal(designDir, trdd, 'move')
   if (unparsed) return { ok: false, status: 409, error: unparsed }
   const moved = columnChanged(trdd, opts.expectColumn)
   if (moved) return moved
@@ -1523,6 +1543,12 @@ function refreshDependent(designDir: string, id: string, iso: string, dependency
   return withTrddLock(designDir, id, async () => {
     const trdd = findTrdd(designDir, id)
     if (!trdd || trdd.zone === 'archived') return null
+    // TRDD-G2RJZ9T5: a dependent with two files is not written either, or one of the two would change without a word.
+    const twice = duplicateIdRefusal(designDir, trdd.id, 'the update of blocked-by')
+    if (twice) {
+      console.error(`trddgrep: ${trdd.id} depends on TRDD-${dependency} and was not updated: ${twice}`)
+      return null
+    }
     if (trdd.parseError) {
       if (/depends-on/.test(fs.readFileSync(trdd.filePath, 'utf-8'))) console.error(`trddgrep: ${trdd.id} names TRDD-${dependency} and was not updated: ${oneLine(trdd.parseError)}`)
       return null
@@ -1649,7 +1675,7 @@ function advanceColumnOnly(
   const trdd = findTrdd(designDir, id)
   if (!trdd) return { ok: false, error: 'TRDD not found', status: 404 }
   // Parse-error guard: see unparsedCardRefusal.
-  const unparsed = unparsedCardRefusal(trdd, 'move')
+  const unparsed = writeRefusal(designDir, trdd, 'move')
   if (unparsed) return { ok: false, status: 409, error: unparsed }
   const moved = columnChanged(trdd, opts.expectColumn)
   if (moved) return moved
@@ -1755,6 +1781,8 @@ function advanceColumnOnly(
   // above. Here it covers the finished columns only. See `derivedLinkGateRefusal`.
   const derivedRefusal = await derivedLinkGateRefusal(designDir, trdd, column)
   if (derivedRefusal) return { ok: false, status: 409, error: derivedRefusal }
+  const claimRefusal = await stateClaimGateRefusal(trdd, column) ?? await deadReferenceGateRefusal(designDir, trdd, column)
+  if (claimRefusal) return { ok: false, status: 409, error: claimRefusal }
   const pathRefusal = DEFINITIVE_COLUMNS.has(column) ? homePathGateRefusal(trdd, opts.note) : null
   if (pathRefusal) return { ok: false, status: 409, error: pathRefusal }
   const order = orderGate(trdd, column, opts.allowSkip, opts.note)
@@ -2094,6 +2122,35 @@ async function derivedLinkGateRefusal(designDir: string, trdd: ParsedTrdd, colum
 }
 
 /**
+ * THE STATE-CLAIM GATE (issue 78). On an archived TRDD lint only warns of a body that claims another state than `column:`, because nobody may
+ * write it any more. So the line has to go while the TRDD can still be written. Judged by the finder and the predicate of lint.
+ */
+async function stateClaimGateRefusal(trdd: ParsedTrdd, column: string, archiving = false): Promise<string | null> {
+  if (!archiving && !DEFINITIVE_COLUMNS.has(column)) return null
+  const { currentStateClaim, bodyClaimAgreesWithColumn } = await import('./trdd-doctor')
+  const found = currentStateClaim(fs.readFileSync(trdd.filePath, 'utf-8').split('\n'))
+  if (found === undefined || bodyClaimAgreesWithColumn(found.claim, column)) return null
+  const shown = found.claim.length > 120 ? `${found.claim.slice(0, 119)}…` : found.claim
+  return `${trdd.id} cannot ${DEFINITIVE_COLUMNS.has(column) ? `move to '${column}'` : 'be archived'} — line ${found.index + 1} of the file says that its state is "${shown}", and the text of a finished or archived card cannot be changed afterwards (lint: BODY-STATE-CLAIM). Reword that line with \`${toolCommand('trddgrep')} edit ${trdd.id} --at-line ${found.index + 1} --expect "<the whole line>" --replace "<the new line>"\`, or empty it with \`--replace "" --allow-empty-replace\`, then move`
+}
+
+/**
+ * THE DEAD-REFERENCE GATE (issue 78): the same reason as the state-claim gate, for `superseded-by` and `supersedes` that name no TRDD
+ * (lint: DANGLING-REF). `replacedBy` is the id that the call itself writes into `superseded-by`.
+ */
+async function deadReferenceGateRefusal(designDir: string, trdd: ParsedTrdd, column: string, archiving = false, replacedBy?: string): Promise<string | null> {
+  if (!archiving && !DEFINITIVE_COLUMNS.has(column)) return null
+  const { normalizeTrddRef, refList } = await import('./trdd-graph')
+  const named = { 'superseded-by': replacedBy ? [replacedBy] : refList(trdd.frontmatter?.['superseded-by']), supersedes: refList(trdd.frontmatter?.['supersedes']) }
+  for (const [field, refs] of Object.entries(named)) {
+    const dead = refs.map(normalizeTrddRef).filter((ref) => !findTrddAcrossRoots(designDir, ref))
+    if (dead.length === 0) continue
+    return `${trdd.id} cannot ${DEFINITIVE_COLUMNS.has(column) ? `move to '${column}'` : 'be archived'} — ${field}: names ${dead.join(', ')}, and no such TRDD can be found from here. A finished or archived card is history, so that has to be right before (lint: DANGLING-REF). Name a TRDD that is there; what replaced a card and is no TRDD goes into the --reason of a move to cancelled`
+  }
+  return null
+}
+
+/**
  * THE ORDER GATE (issue 50, TRDD-KU91EW63): refuses a move that skips columns, before any write. It runs after the other gates, so that their
  * messages, which name open work, come first. `log` is the text for the Approval log when `--allow-skip` lets such a move through.
  */
@@ -2330,6 +2387,104 @@ export function setTrddField(
   return ['depends-on', 'npt', 'eht', 'derived-trdds', 'parent-trdd'].includes(field) ? withDependencyLock(designDir, write) : write()
 }
 
+/**
+ * LOWER a false `mandated-by` (TRDD-3QXDD87D, issue 77): the one write of that field after a TRDD is created. Never upwards or sideways, so
+ * it can take a claim back and never make one. It writes the field and one Approval log line, and nothing else, `updated:` included. An
+ * archived TRDD is refused, as by every write (order of the USER, 2026-09-24). Who runs it is not proven; the log says who claimed it and
+ * why. A lower title may not reach the floor of the TRDD: the write goes through and lint reports the gap (MANDATE-FORGED).
+ */
+export function lowerMandate(
+  designDir: string,
+  id: string,
+  value: string,
+  opts: { approver: string; reason: string; iso: string },
+): Promise<TrddResult> {
+  return withTrddLock(designDir, id, () => {
+    const trdd = findTrdd(designDir, id)
+    if (!trdd) return { ok: false, error: 'TRDD not found', status: 404 }
+    const unparsed = writeRefusal(designDir, trdd, 'set')
+    if (unparsed) return { ok: false, status: 409, error: unparsed }
+    const archived = archivedWriteRefusal(trdd.zone, 'to lower `mandated-by:`')
+    if (archived) return { ok: false, status: 409, error: archived }
+    const unsafe = refuseUnsafe([['value', value], ['approver', opts.approver], ['iso', opts.iso]], [['reason', opts.reason]])
+    if (unsafe) return unsafe
+    const titles = Object.keys(AUTHORITY_RANK).join(', ')
+    if (!Object.hasOwn(AUTHORITY_RANK, value)) return { ok: false, status: 400, error: `refusing the set: ${JSON.stringify(value)} is no title. Give one of: ${titles}` }
+    if (!opts.reason.trim()) return { ok: false, status: 400, error: 'refusing the set: say why in --reason' }
+    const was = String(trdd.frontmatter?.['mandated-by'] ?? '').trim()
+    if (!was) return { ok: false, status: 409, error: `refusing the set: ${trdd.id} has no mandated-by, so there is no claim to lower` }
+    // `self` is the old spelling of no title.
+    const held = was.toLowerCase() === 'self' ? 'none' : was.toLowerCase()
+    // A word that is no title has no rank to compare: the one way down from it is none.
+    const titled = Object.hasOwn(AUTHORITY_RANK, held)
+    if (!titled && value !== 'none') return { ok: false, status: 409, error: `refusing the set: ${JSON.stringify(was)} is no title, so mandated-by can be lowered only to none` }
+    if (titled && AUTHORITY_RANK[value] >= AUTHORITY_RANK[held]) {
+      return { ok: false, status: 409, error: `refusing the set: ${JSON.stringify(value)} is not lower than ${JSON.stringify(was)}. mandated-by can only be lowered` }
+    }
+    const floor = String(trdd.frontmatter?.['min-approval-requirement'] ?? TIER_TO_REQUIREMENT[String(trdd.frontmatter?.['approval-tier'])] ?? 'none').trim().toLowerCase()
+    const short = AUTHORITY_RANK[value] < (AUTHORITY_RANK[floor] ?? 0)
+      ? ` This is below min-approval-requirement: ${floor}, so this TRDD still needs that approval and lint reports it.`
+      : ''
+    const before = fs.readFileSync(trdd.filePath, 'utf-8')
+    const content = appendApprovalLog(
+      setFrontmatterField(before, 'mandated-by', value),
+      `- ${opts.iso} — mandated-by lowered from ${was} to ${value} by ${opts.approver}.${reasonTail(opts.reason)}${short}`,
+    )
+    const refused = headerRefusal(before, content, trdd.filePath, 'set', { writes: [['mandated-by', value]] })
+    if (refused) return refused
+    atomicWriteSync(trdd.filePath, content)
+    return { ok: true, id: trdd.id, value, column: trdd.column, filePath: trdd.filePath, ...(short ? { cleanupWarning: short.trim() } : {}) }
+  })
+}
+
+/** The fields that every TRDD has, and those that are a list of links: `set --unset` takes neither line away (TRDD-043ZEJRF). */
+const REQUIRED_FIELDS: ReadonlySet<string> = new Set(['trdd-id', 'title', 'column', 'status', 'created', 'updated', 'current-owner', 'created-by', 'task-type', 'min-approval-requirement'])
+const LINK_LISTS: ReadonlySet<string> = new Set(['depends-on', 'npt', 'eht', 'derived-trdds'])
+
+/** Why `--unset` leaves this field, or null when it may take it away. */
+function keptFieldRefusal(field: string): string | null {
+  if (field === 'blocked-by') return blockedByWriteRefusal(toolCommand('trddgrep'))
+  if (REQUIRED_FIELDS.has(field)) return `refusing to remove \`${field}:\`: every TRDD has it`
+  if (field === 'approved' || (RECORD_ONLY_FIELDS as readonly string[]).includes(field)) return `refusing to remove \`${field}:\`: it records a decision, and only the command that made the decision writes it`
+  if (LINK_LISTS.has(field)) return `refusing to remove \`${field}:\`: empty it instead, with \`${toolCommand('trddgrep')} set <id> ${field} "[]"\``
+  return null
+}
+
+/** REMOVE a header field with its whole value, under the guards of `set` (TRDD-043ZEJRF, issue 76). */
+export function unsetTrddField(designDir: string, id: string, field: string, opts: { iso: string; bump?: boolean }): Promise<TrddResult> {
+  const write = (): Promise<TrddResult> => withTrddLock(designDir, id, () => {
+    const trdd = findTrdd(designDir, id)
+    if (!trdd) return { ok: false, error: 'TRDD not found', status: 404 }
+    const unparsed = writeRefusal(designDir, trdd, 'set')
+    if (unparsed) return { ok: false, status: 409, error: unparsed }
+    const archived = archivedWriteRefusal(trdd.zone, `to remove \`${field}:\``)
+    if (archived) return { ok: false, status: 409, error: archived }
+    if (!FIELD_KEY_GRAMMAR.test(field)) return { ok: false, status: 400, error: 'refusing the set: a field name is a letter then letters, digits, hyphen or underscore' }
+    const kept = keptFieldRefusal(field)
+    if (kept) return { ok: false, status: 409, error: kept }
+    // `set` may correct the superseded-by of a finished TRDD; taking the link away would lose what replaced it.
+    const finished = frozenRefusal(trdd, `to remove \`${field}:\``)
+    if (finished) return { ok: false, status: 409, error: finished }
+    const before = fs.readFileSync(trdd.filePath, 'utf-8')
+    const migrated = migrateLegacyApprovalTier(before).content
+    let content = removeFrontmatterField(migrated, field)
+    // Judged on the file as it is: the migration takes the old approval-tier away by itself, and that is the removal asked for.
+    if (removeFrontmatterField(before, field) === before) return { ok: false, status: 409, error: `refusing the set: ${trdd.id} has no \`${field}:\`, so there is nothing to remove` }
+    if (opts.bump !== false) content = setFrontmatterField(content, 'updated', opts.iso)
+    const violations = introducedViolations(candidateFrontmatter(before.split('\n')), candidateFrontmatter(content.split('\n')), trdd.zone)
+    if (violations.length) return { ok: false, status: 409, error: `refusing the set — it would introduce: ${violations.join('; ')}` }
+    const refused = headerRefusal(before, content, trdd.filePath, 'set')
+    if (refused) return refused
+    atomicWriteSync(trdd.filePath, content)
+    return { ok: true, id: trdd.id, column: trdd.column, filePath: trdd.filePath }
+  })
+  // A parent-trdd that goes is read by the writes of other TRDDs, as one that changes is.
+  return field === 'parent-trdd' ? withDependencyLock(designDir, write) : write()
+}
+
+/** Where a `superseded-by` that names no TRDD goes: what replaced the card is said in the reason of a cancellation. */
+const supersededWay = (): string => `. If what replaced it is no TRDD (an issue of another repository, for one), cancel it and say what replaced it: \`${toolCommand('trddgrep')} move <id> cancelled --reason "<what replaced it>"\``
+
 /** `userOrder`: what the user said when they ordered a change of min-approval-requirement, the only way to lower it (TRDD-9WAVSETD). */
 type SetOptions = { iso: string; bump?: boolean; userOrder?: string }
 
@@ -2338,7 +2493,7 @@ function setTrddFieldOnly(designDir: string, id: string, field: string, value: s
     const trdd = findTrdd(designDir, id)
     if (!trdd) return { ok: false, error: 'TRDD not found', status: 404 }
     // Parse-error guard: see unparsedCardRefusal.
-    const unparsed = unparsedCardRefusal(trdd, 'set')
+    const unparsed = writeRefusal(designDir, trdd, 'set')
     if (unparsed) return { ok: false, status: 409, error: unparsed }
     // G3 (D8): checked before anything else, so no field of an archived card can land.
     const archived = archivedWriteRefusal(trdd.zone, `to set \`${field}:\``)
@@ -2366,7 +2521,7 @@ function setTrddFieldOnly(designDir: string, id: string, field: string, value: s
     }
     const unsafeSet = refuseUnsafe([['value', value], ['iso', opts.iso]], [['reason', opts.userOrder]])
     if (unsafeSet) return unsafeSet
-    // `editTrdd`'s rule for `updated:` (no future, no impossible date), with or without --no-bump: the automatic stamp no longer
+    // The rule for `updated:` (no future, no impossible date), with or without --no-bump: the automatic stamp no longer
     // overwrites a bad value. Judged on the RAW value (issue 62 review, finding 1): a padded, impossible or empty value ("" is what a
     // failed `$(date)` sends) skipped the future check and reached a gate that trims and skips an empty value, so it was written.
     if (field === 'updated') {
@@ -2380,7 +2535,7 @@ function setTrddFieldOnly(designDir: string, id: string, field: string, value: s
     // with an optional TRDD- prefix, bare or in brackets; frozen-card-writes pins [TRDD-id]); `move --superseded-by` stays on its narrower one-id
     // grammar. Before, any prose was written and the corpus then read it as a dangling reference.
     const supersededRefusal = field === 'superseded-by' ? supersededByListRefusal(value) : null
-    if (supersededRefusal) return { ok: false, status: 400, error: supersededRefusal }
+    if (supersededRefusal) return { ok: false, status: 400, error: supersededRefusal + supersededWay() }
     if (field === 'key-phrases') {
       const bad = keyPhraseRefusal(value)
       if (bad) return { ok: false, status: 400, error: `refusing the set — ${bad}` }
@@ -2522,7 +2677,7 @@ function setTrddFieldOnly(designDir: string, id: string, field: string, value: s
           }
         }
         try {
-          renameTracked = renameTrddFile(designDir, trdd.filePath, target).tracked
+          renameTracked = renameTrddFile(trdd.filePath, target).tracked
         } catch (err) {
           return {
             ok: false,
@@ -2564,15 +2719,14 @@ function setTrddFieldOnly(designDir: string, id: string, field: string, value: s
         // `git mv` back is exact only while the index entry still carries the blob the first
         // `git mv` moved. After `git add -u` it would carry the NEW content back to the OLD
         // path, leaving a staged edit the undo never reverses.
-        const top = fs.realpathSync(
-          execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: path.dirname(designDir), encoding: 'utf-8', stdio: 'pipe' }).trim(),
-        )
-        const dir = fs.realpathSync(path.dirname(renamedTo))
+        const { dir } = gitPlace(renamedTo)
+        const top = gitTop(dir)
+        if (top === null) throw new Error(`${dir} is in no git repository any more`)
         const announced = {
           from: path.relative(top, path.join(dir, path.basename(trdd.filePath))),
           to: path.relative(top, path.join(dir, path.basename(renamedTo))),
         }
-        if (!stageMovedFile(designDir, renamedTo)) {
+        if (!stageMovedFile(renamedTo)) {
           throw new Error(
             `could not stage the renamed card ${path.basename(renamedTo)} — the index would otherwise hold the OLD blob at the NEW path`,
           )
@@ -2583,7 +2737,7 @@ function setTrddFieldOnly(designDir: string, id: string, field: string, value: s
       // The bytes go back with the path: `before` is the card as it was before this
       // verb touched it, so the undo restores a card that is byte-identical to how it
       // started — not one that kept its old name and its new title.
-      if (renamedTo) undoRenameTrddFile(designDir, trdd.filePath, renamedTo, renameTracked, before)
+      if (renamedTo) undoRenameTrddFile(trdd.filePath, renamedTo, renameTracked, before)
       throw err
     }
     // TRDD-FVGJ5Q3D: the title rename goes through `git mv`, which STAGES the rename in the
@@ -2619,8 +2773,7 @@ function setTrddFieldOnly(designDir: string, id: string, field: string, value: s
  *
  * #167: this is the CLI `append` verb's backing function. It checks the heading itself and
  * refuses an unmatched one (status 400) unless opts.create is set, then calls
- * `appendToSection` with `create: true` (TRDD-WAGFEZJW: no caller in this repo passes
- * `create: false`).
+ * `appendToSection`, which makes a section that is not there.
  * An unmatched heading used to silently append a brand-new `## <heading>` at EOF, so
  * `append <id> STATE "x"` on a card whose heading is `## ⏵ STATE — READ THIS FIRST ON
  * RESUME` (no exact-text match) minted a duplicate `## STATE` section instead of erroring —
@@ -2639,7 +2792,7 @@ export function appendTrddSection(
     const trdd = findTrdd(designDir, id)
     if (!trdd) return { ok: false, error: 'TRDD not found', status: 404 }
     // Parse-error guard: see unparsedCardRefusal.
-    const unparsed = unparsedCardRefusal(trdd, 'append')
+    const unparsed = writeRefusal(designDir, trdd, 'append')
     if (unparsed) return { ok: false, status: 409, error: unparsed }
     // G2 (D8): an archived card takes no append at all — not even to `## Approval log`,
     // whose exemption below is IND rule 12's carve-out for a finished card NOT yet archived.
@@ -2672,7 +2825,7 @@ export function appendTrddSection(
       }
     }
     const before = content
-    content = appendToSection(content, marker, text, { create: true })
+    content = appendToSection(content, marker, text)
     if (opts.bump !== false) content = setFrontmatterField(content, 'updated', opts.iso)
     const refused = headerRefusal(before, content, trdd.filePath, 'append')
     if (refused) return refused
@@ -2704,7 +2857,7 @@ export function checkTrddBox(
     const trdd = findTrdd(designDir, id)
     if (!trdd) return { ok: false, error: 'TRDD not found', status: 404 }
     // Parse-error guard: see unparsedCardRefusal.
-    const unparsed = unparsedCardRefusal(trdd, 'check-box')
+    const unparsed = writeRefusal(designDir, trdd, 'check-box')
     if (unparsed) return { ok: false, status: 409, error: unparsed }
     // G1 (D8): ticking a box on an archived card would change the checklist the archive
     // transition was judged on — history, not a to-do list.
@@ -2780,17 +2933,10 @@ export function archiveTrdd(
 
 function archiveTrddOnly(designDir: string, id: string, opts: Parameters<typeof archiveTrdd>[2]): Promise<TrddResult> {
   return withTrddLock(designDir, id, async () => {
-  if (opts.worktreeOnly) {
-    // findTrdd returns the first match; a no-stage archive must not select an ambiguous source.
-    const wanted = TRDD_KIND.normalizeId(id)
-    const matches = TRDD_ZONES.flatMap(zone => listTrddFiles(designDir, zone))
-      .filter(file => idFromFilename(path.basename(file)) === wanted)
-    if (matches.length > 1) return { ok: false, status: 409, error: 'ambiguous TRDD id; resolve duplicates before archiving' }
-  }
   const trdd = findTrdd(designDir, id)
   if (!trdd) return { ok: false, error: 'TRDD not found', status: 404 }
   // Parse-error guard: see unparsedCardRefusal.
-  const unparsed = unparsedCardRefusal(trdd, 'archive')
+  const unparsed = writeRefusal(designDir, trdd, 'archive')
   if (unparsed) return { ok: false, status: 409, error: unparsed }
   const moved = columnChanged(trdd, opts.expectColumn)
   if (moved) return moved
@@ -2799,7 +2945,7 @@ function archiveTrddOnly(designDir: string, id: string, opts: Parameters<typeof 
   let supersededId: string | undefined
   if (opts.supersededBy) {
     const parsed = parseSupersededById(opts.supersededBy)
-    if (!parsed.ok) return { ok: false, status: 400, error: parsed.reason }
+    if (!parsed.ok) return { ok: false, status: 400, error: parsed.reason + supersededWay() }
     supersededId = parsed.id
   }
   // state is a column name written raw into the header (the CLI limits it to the three finished states, a library caller is not limited), so it gets the same class check before moveZone.
@@ -2889,6 +3035,8 @@ const stillOpen = refs.filter((ref) => {
   // See `derivedLinkGateRefusal`.
   const derivedRefusal = await derivedLinkGateRefusal(designDir, trdd, finalColumn, true)
   if (derivedRefusal) return { ok: false, status: 409, error: derivedRefusal }
+  const claimRefusal = await stateClaimGateRefusal(trdd, finalColumn, true) ?? await deadReferenceGateRefusal(designDir, trdd, finalColumn, true, supersededId)
+  if (claimRefusal) return { ok: false, status: 409, error: claimRefusal }
   // Every card entering archived/ is judged, whatever column it keeps (a failed card archived as-is too).
   const archivePathRefusal = homePathGateRefusal(trdd, opts.reason)
   if (archivePathRefusal) return { ok: false, status: 409, error: archivePathRefusal }
@@ -2959,6 +3107,7 @@ const stillOpen = refs.filter((ref) => {
   const refused = headerRefusal(source, renderTrddEdit(source, edits, logLine), trdd.filePath, 'archive', { writes: edits })
   if (refused) return refused
   const stagedMove = opts.worktreeOnly ? undefined : moveZone(designDir, trdd, 'archived')
+  if (stagedMove && 'refusal' in stagedMove) return { ok: false, status: 409, errorClass: 'FAILED', error: stagedMove.refusal }
   if (!stagedMove) {
     // The opt-in path publishes the rendered card without invoking git mv or git add.
     const result = await archiveWorktreeOnly(designDir, trdd.filePath, source => renderTrddEdit(source, edits, logLine))
@@ -2966,7 +3115,7 @@ const stillOpen = refs.filter((ref) => {
   }
   const { toPath: newPath, tracked } = stagedMove
   editAfterMove(designDir, trdd.filePath, newPath, tracked, edits, logLine)
-  if (tracked) stageMovedFile(designDir, newPath)
-  return { ok: true, id: trdd.id, from: trdd.zone, to: 'archived', column: finalColumn, filePath: newPath, tracked }
+  const unstaged = tracked && !stageMovedFile(newPath)
+  return { ok: true, id: trdd.id, from: trdd.zone, to: 'archived', column: finalColumn, filePath: newPath, tracked, ...(unstaged ? { cleanupWarning: unstagedWarning(newPath) } : {}) }
   })
 }

@@ -1038,8 +1038,8 @@ export type PathDecision = { action: 'set'; path: string } | { action: 'none'; o
 /**
  * Whether the path function puts the shim folder first on PATH. shims: whether the shims function is switched on; done:
  * what it left, null when it stopped before it had checked the shim of every tool; harness: whether AIM_AGENT_NAME is
- * set; path: PATH as it is now. WHY the folder comes from done and is not derived again: a folder the shims function did
- * not fill would put a stale or foreign file before the copies PATH finds now. WHY nothing when any tool lacks its shim:
+ * set and not empty; path: PATH as it is now. WHY the folder comes from done and is not derived again: a folder the shims
+ * function did not fill would put a stale or foreign file before the copies PATH finds now. WHY nothing when any tool lacks its shim:
  * its bare name would then run whatever stands in the folder under that name. WHY nothing on win32: the shims are bash
  * files. WHY nothing in a session of the AI Maestro harness: its own launcher must keep answering there.
  */

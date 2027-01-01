@@ -7,6 +7,8 @@ reports_dev/
 native_dev/
 .janitor/
 .DS_Store
+# Logs can hold local paths and tool output (TRDD-ZWC6JFRQ).
+*.log
 /.claude-plugin/types/
 # Tool caches and environments (TRDD-P3A58658): uv sync, pytest, ruff, mypy and publish.py create these, and an
 # untracked one dirties the tree that the publish gate requires clean.
@@ -36,3 +38,6 @@ id_ecdsa*
 /.trashcan/*
 !/.trashcan/.gitkeep
 !/.trashcan/README.txt
+
+# A probe of the publisher; it is made and removed by scripts/publish.py.
+.cpv-forkparity/

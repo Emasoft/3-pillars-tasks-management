@@ -22,6 +22,7 @@
 import fs from 'fs'
 import path from 'path'
 import { DEFAULT_BUSY_TIMEOUT_MS, loadSqlite, SqliteUnavailableError, type SqliteDb } from './sqlite-loader'
+import { atomicWriteSync } from './edit'
 
 /**
  * A SHIPPED version is IMMUTABLE. Adding a column always takes a NEW number and a
@@ -396,6 +397,20 @@ const FTS_COLUMNS: readonly ColumnSpec[] = [
  */
 export { DEFAULT_BUSY_TIMEOUT_MS }
 
+/** What SQLite answers when the file itself is wrong: corrupt, no database, or a statement that does not fit its tables. */
+const DAMAGE_CODES: ReadonlySet<string> = new Set(['SQLITE_CORRUPT', 'SQLITE_NOTADB', 'SQLITE_ERROR'])
+
+/**
+ * Does this error say that the file is damaged? Only then is a rebuild a repair (TRDD-0R9VX2LS): a full disk, a read error or a file that may
+ * not be opened is made worse by removing the index and writing it again. A migration carries the error of SQLite as its cause. An error
+ * without a code is the check of a migration itself, which found the index wrong.
+ */
+export function meansDamage(err: unknown): boolean {
+  const found = (err as { cause?: unknown } | null)?.cause ?? err
+  const code = (found as { code?: unknown } | null)?.code
+  return code === undefined || (typeof code === 'string' && DAMAGE_CODES.has(code))
+}
+
 /**
  * Is this SQLite declining to wait any longer, rather than reporting damage?
  *
@@ -457,6 +472,9 @@ export function migrate(db: SqliteDb): void {
   }
   for (const m of MIGRATIONS.filter((x) => x.to > from)) {
     const tx = db.transaction(() => {
+      // TRDD-PNZNDW7K: read again inside the lock. Another process may have run this step between the read above and here; run a second time it
+      // failed on a table that stands, and the index was thrown away.
+      if (currentVersion(db) >= m.to) return
       m.run(db)
       // `pragma` is not parameterizable; `m.to` comes from the literal ladder above,
       // never from input.
@@ -484,7 +502,8 @@ export function migrate(db: SqliteDb): void {
           detail: `another process holds the write lock while migrating this index to v${m.to} and it did not free within busy_timeout — retry; this is contention, NOT damage`,
         })
       }
-      throw new Error(`pillar index migration to v${m.to} failed: ${(err as Error).message}`)
+      // The error of SQLite goes along: its code says whether the file is damaged.
+      throw new Error(`pillar index migration to v${m.to} failed: ${(err as Error).message}`, { cause: err })
     }
   }
 }
@@ -568,6 +587,8 @@ export function validateAt(
       // badly damaged pages SQLite THROWS `SQLITE_CORRUPT` out of the pragma itself.
       // Letting that propagate turns a DETECTED, healable fault into an exception
       // the caller has to guess the meaning of; it is the same fault either way.
+      // A read error or a full disk during the check says nothing about the file.
+      if (!meansDamage(err)) throw err
       return { ok: false, faults: [{ code: 'corrupt', detail: (err as Error).message }] }
     }
   }
@@ -629,7 +650,8 @@ export function validateAt(
 
   // 7. Orphans — rows pointing at a file no longer indexed. Last because it is the
   //    only check that scans rows rather than metadata.
-  for (const t of ['records', 'edges'] as const) {
+  // Every table of rows that the index of this version has, `files` itself apart (TRDD-PNZNDW7K: key_phrases was not asked).
+  for (const t of REQUIRED_TABLES.filter((spec) => spec.since <= ver && spec.name !== 'files').map((spec) => spec.name)) {
     const row = db
       .prepare(`SELECT COUNT(*) AS n FROM ${t} WHERE path NOT IN (SELECT path FROM files)`)
       .get() as { n: number }
@@ -662,20 +684,49 @@ const HEAL_LEDGER_MAX = 50
  * fact somebody can find.
  */
 export function recordHeal(ledgerFile: string, ev: HealEvent, max = HEAL_LEDGER_MAX): void {
-  let events: HealEvent[] = []
-  try {
-    const parsed: unknown = JSON.parse(fs.readFileSync(ledgerFile, 'utf-8'))
-    if (Array.isArray(parsed)) events = parsed as HealEvent[]
-  } catch {
-    // Absent or unreadable ledger — a heal must never fail because its own audit
-    // trail could not be read. Start a fresh one and keep going.
-  }
-  events.push(ev)
-  if (events.length > max) events = events.slice(events.length - max)
-  const tmp = `${ledgerFile}.tmp`
   fs.mkdirSync(path.dirname(ledgerFile), { recursive: true })
-  fs.writeFileSync(tmp, JSON.stringify(events, null, 2))
-  fs.renameSync(tmp, ledgerFile)
+  withLedgerLock(ledgerFile, () => {
+    let events: HealEvent[] = []
+    try {
+      const parsed: unknown = JSON.parse(fs.readFileSync(ledgerFile, 'utf-8'))
+      if (Array.isArray(parsed)) events = parsed as HealEvent[]
+    } catch {
+      // Absent or unreadable ledger — a heal must never fail because its own audit
+      // trail could not be read. Start a fresh one and keep going.
+    }
+    events.push(ev)
+    if (events.length > max) events = events.slice(events.length - max)
+    // WHY the shared writer: a fixed `<ledger>.tmp` let two processes take each other's file, and the second rename threw.
+    atomicWriteSync(ledgerFile, JSON.stringify(events, null, 2))
+  })
+}
+
+/**
+ * Runs `write` while no other process writes this list: two that read, added and wrote at once lost one entry (TRDD-PNZNDW7K). The lock is a
+ * folder, which only one process can make. A heal never waits for ever and never fails for its list: a lock older than 10 s was left by a
+ * process that died and is taken away, and after 2 s of waiting, or where no lock can be made, the list is written without one.
+ */
+function withLedgerLock(ledgerFile: string, write: () => void): void {
+  const lock = `${ledgerFile}.lock`
+  const until = Date.now() + 2000
+  let held = false
+  while (!held) {
+    try {
+      fs.mkdirSync(lock)
+      held = true
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'EEXIST' || Date.now() > until) break
+      const made = statOrNull(lock)?.mtimeMs
+      // `force`: another waiting process may have taken the old lock away between the look and here.
+      if (made !== undefined && Date.now() - made > 10_000) fs.rmSync(lock, { recursive: true, force: true })
+      else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10)
+    }
+  }
+  try {
+    write()
+  } finally {
+    if (held) fs.rmSync(lock, { recursive: true, force: true })
+  }
 }
 
 export function readHealLedger(ledgerFile: string): HealEvent[] {
@@ -970,7 +1021,8 @@ export function openIndex(file: string, opts: OpenOptions = {}): SqliteDb {
         detail: `another process holds the write lock on this index and it did not free within busy_timeout (${busyMs}ms) — retry or answer from the walk; this is contention, NOT damage`,
       })
     }
-    if (opts.noHeal) throw err
+    // TRDD-0R9VX2LS: any other fault leaves the file where it is, and the caller answers from the card files and names the fault.
+    if (opts.noHeal || !meansDamage(err)) throw err
     recordHeal(ledger, { at: now(), reason: 'open failed', faults: [(err as Error).message] })
     nuke(file)
     ;({ db, result } = attempt())
