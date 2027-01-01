@@ -71,7 +71,7 @@ for (const name of DOCUMENTS) {
       return isWrong(r) ? [`${line}: exit ${r.status}: ${r.stderr.trim()}`] : []
     })
     assert.deepEqual(run(whole, (r) => r.status !== 0 && r.status !== 1 && !/error-class: (RULE|NOT-FOUND|STALE)\n$/.test(r.stderr)), [])
-    assert.deepEqual(run(named, (r) => /unknown option|unrecognised option|unrecognised argument/.test(r.stderr)), [])
+    assert.deepEqual(run(named, (r) => /unknown option|unrecognised option|unrecognised argument|belongs to/.test(r.stderr)), [])
   })
 }
 

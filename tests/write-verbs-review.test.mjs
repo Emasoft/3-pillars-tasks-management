@@ -266,3 +266,97 @@ test('TRDD-JEMBX02E: an open code fence above the log does not make a second log
   ok('move', A, 'plan', '--reason', 'two')
   assert.equal(read(A).split('## Approval log').length, 2)
 })
+
+/** A second file that carries the id of `id`, in `zone`. Returns both file names. */
+function twin(id, zone = 'tasks') {
+  const second = `TRDD-20261221_120000+0100-${id}-q.md`
+  fs.copyFileSync(fileOf(id), path.join(DD, zone, second))
+  return [`TRDD-20261220_120000+0100-${id}-p.md`, second]
+}
+
+test('TRDD-G2RJZ9T5: no verb writes one of two files that carry the same id, and each refusal names both', () => {
+  for (const zone of ['tasks', 'proposals', 'archived']) {
+    card(A, { extra: ['mandate: true', 'mandated-by: user'], body: ['- x', '- [ ] open'] })
+    const names = twin(A, zone)
+    const calls = [
+      ['set', A, 'priority', '3'], ['set', A, 'mandated-by', 'none', '--approver', 'user', '--reason', 'r'], ['append', A, 'Notes', '- y'],
+      editArgs(A, 'repo: a', 'repo: b'), ['check-box', A, '1'], ['check-box', A, '1', '--uncheck'], ['move', A, 'verify_assumptions'],
+      ['move', A, 'cancelled'], ['archive', A], ['fix', A], ['fix', '--path', path.join(DD, 'tasks', names[0])],
+      ['new', '--title', 'child', '--task-type', 'feature', '--author', 'user', '--parent', A, '--derived', 'eht'],
+    ]
+    for (const args of calls) {
+      refused(new RegExp(`more than one file carries id ${A}`), ...args)
+      const { out } = cli(...args)
+      for (const name of names) assert.ok(out.includes(name), `${zone} ${JSON.stringify(args)} does not name ${name}: ${out}`)
+    }
+    const lint = cli('lint', A).out
+    assert.match(lint, /ID-DUPLICATE/)
+    for (const name of names) assert.ok(lint.includes(name), `${zone}: lint does not name ${name}: ${lint}`)
+    // Reading goes on and says that there are two. Which file answers is not said, so either name may be the other one.
+    for (const verb of ['show', 'why', 'unblocks', 'cat']) assert.match(ok(verb, A), new RegExp(`${A} is in another file too: \\S+-${A}-[pq]\\.md`), verb)
+    fs.rmSync(path.join(DD, zone, names[1]))
+  }
+})
+
+test('TRDD-G2RJZ9T5: a dependent that has two files is named and not updated, and the move succeeds', () => {
+  card(A, { column: 'ai_review' })
+  card(B, { column: 'blocked', extra: ['pre-block-column: dev', `depends-on: [TRDD-${A}]`, `blocked-by: [TRDD-${A}]`] })
+  const names = twin(B)
+  const out = ok('move', A, 'complete', '--approver', 'user')
+  assert.match(out, new RegExp(`${B}[^\n]*not updated`))
+  for (const name of names) assert.match(fs.readFileSync(path.join(DD, 'tasks', name), 'utf8'), /^column: blocked$/m)
+})
+
+// TRDD-043ZEJRF (issue 76): a header field could not be removed, and `set <id> review-after --unset` stored the word.
+test('TRDD-043ZEJRF: set --unset removes a field and nothing else', () => {
+  card(A, { extra: ['review-after: 2027-01-01', 'labels:', '  - one', '  - two', 'priority: 1'] })
+  const was = read(A).split('\n')
+  ok('set', A, 'review-after', '--unset', '--no-bump')
+  assert.deepEqual(read(A).split('\n'), was.filter((l) => !l.startsWith('review-after')))
+  ok('set', A, 'labels', '--unset')
+  assert.deepEqual([seen(A).labels, seen(A).priority, seen(A)['review-after']], [undefined, 1, undefined])
+  assert.ok(!read(A).includes('updated: 2026-12-20T12:00:00+0100'), 'a removal changes what the card says')
+})
+
+test('TRDD-043ZEJRF: set --unset takes no field that every card has, no record, and no list of links', () => {
+  card(A, { extra: ['approved: true', 'mandate: true', 'mandated-by: user', 'approval-judge: user', `depends-on: [TRDD-${B}]`, `blocked-by: [TRDD-${B}]`, 'npt: []', 'eht: []', 'priority: 1'] })
+  for (const field of ['trdd-id', 'title', 'column', 'status', 'created', 'updated', 'current-owner', 'created-by', 'task-type', 'min-approval-requirement']) refused(/refus/, 'set', A, field, '--unset')
+  for (const field of ['approved', 'mandate', 'mandated-by', 'approval-judge', 'blocked-by']) refused(/refus/, 'set', A, field, '--unset')
+  for (const field of ['depends-on', 'npt', 'eht']) refused(new RegExp(`set <id> ${field} "\\[\\]"`), 'set', A, field, '--unset')
+  refused(/nothing to remove/, 'set', A, 'effort', '--unset')
+  refused(/unrecognised argument/, 'set', A, 'priority', '--unset', '2')
+  refused(/--unset/, 'set', A, 'priority', '--unset', '--approver', 'user', '--reason', 'r')
+  for (const [zone, column] of [['archived', 'complete'], ['tasks', 'published']]) {
+    card(A, { zone, column, extra: ['priority: 1'] })
+    refused(/refus/, 'set', A, 'priority', '--unset')
+  }
+  for (const column of ['superseded', 'complete']) {
+    card(A, { column, extra: [`superseded-by: TRDD-${B}`] })
+    refused(/refus/, 'set', A, 'superseded-by', '--unset')
+  }
+  card(A, { extra: [`superseded-by: TRDD-${B}`] })
+  ok('set', A, 'superseded-by', '--unset')
+})
+
+test('TRDD-043ZEJRF: set takes a value that looks like an option only behind the marker', () => {
+  card(A)
+  for (const value of ['--unsett', '--x=1', '--help-me']) refused(/put -- before it/, 'set', A, 'effort', value)
+  ok('set', A, 'effort', '--', '--unset')
+  assert.equal(seen(A).effort, '--unset')
+})
+
+test('TRDD-043ZEJRF: the refusal of superseded-by names the way out', () => {
+  card(A)
+  refused(/move <id> cancelled --reason/, 'set', A, 'superseded-by', 'owner/repo#12')
+  refused(/move <id> cancelled --reason/, 'move', A, 'superseded', '--approver', 'user', '--superseded-by', 'owner/repo#12')
+})
+
+test('TRDD-8M9SFWTQ: set approval-tier --unset takes the old field away and keeps what it said', () => {
+  card(A, { extra: ['approval-tier: 2'] })
+  const text = read(A).split('\n').filter((l) => !l.startsWith('min-approval-requirement')).join('\n')
+  fs.writeFileSync(fileOf(A), text)
+  ok('set', A, 'approval-tier', '--unset')
+  assert.doesNotMatch(read(A), /^approval-tier/m)
+  assert.match(read(A), /^min-approval-requirement: manager$/m)
+  refused(/nothing to remove/, 'set', A, 'approval-tier', '--unset')
+})

@@ -105,6 +105,27 @@ test('set title on an UNTRACKED card in a git repo: the file moves, nothing is s
   assert.ok(!fs.existsSync(path.join(REPO, oldRel)), 'the old path is still there')
 })
 
+// TRDD-6LLCO347: a held index lock made the rename a plain one, with nothing staged and nothing said.
+test('set title on a tracked card is refused when git cannot rename it, and nothing changes', () => {
+  const was = fs.readFileSync(path.join(REPO, OLD_REL), 'utf8')
+  fs.writeFileSync(path.join(REPO, '.git', 'index.lock'), '')
+  const r = cli(['set', 'AAAA1111', 'title', 'new title'])
+  fs.rmSync(path.join(REPO, '.git', 'index.lock'))
+  assert.equal(r.status, 2, r.stdout + r.stderr)
+  assert.match(r.stderr, /git could not rename/)
+  assert.match(r.stderr, /index\.lock/)
+  assert.equal(fs.readFileSync(path.join(REPO, OLD_REL), 'utf8'), was)
+  assert.ok(!fs.existsSync(path.join(REPO, NEW_REL)), 'the new path was made')
+  assert.equal(git('status', '--porcelain'), '')
+})
+
+test('set title in a folder that is no repository renames the file', () => {
+  fs.rmSync(path.join(REPO, '.git'), { recursive: true, force: true })
+  const r = cli(['set', 'AAAA1111', 'title', 'new title'])
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.ok(fs.existsSync(path.join(REPO, NEW_REL)) && !fs.existsSync(path.join(REPO, OLD_REL)))
+})
+
 test('set on a non-title field prints no staged-rename line and stages nothing', () => {
   const r = cli(['set', 'AAAA1111', 'priority', '2'])
   assert.equal(r.status, 0, r.stdout + r.stderr)

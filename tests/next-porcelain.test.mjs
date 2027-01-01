@@ -126,3 +126,16 @@ test('next --porcelain on an all-blocked corpus: nothing on stdout, the reason o
   assert.equal(r.stdout, '', r.stdout)
   assert.match(r.stderr, /NOTHING IS READY/, r.stderr)
 })
+
+// TRDD-YTMZIMXM: why, unblocks and roots print prose, which a program would read as rows.
+test('why, unblocks and roots refuse --porcelain, naming the verbs that have it', () => {
+  for (const words of [['why', 'NEXT0002'], ['unblocks', 'NEXT0001'], ['roots']]) {
+    for (const line of [['--porcelain', ...words], [...words, '--porcelain']]) {
+      const r = cli(line)
+      assert.equal(r.status, 2, `${line.join(' ')}: ${r.stdout}${r.stderr}`)
+      assert.equal(r.stdout, '', r.stdout)
+      assert.ok(r.stderr.includes(`--porcelain has no meaning on \`${words[0]}\``), r.stderr)
+      assert.ok(r.stderr.includes('it belongs to lint, validate, doctor, show, next, board and a search'), r.stderr)
+    }
+  }
+})

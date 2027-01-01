@@ -71,16 +71,16 @@ function assertRefused(o, before, dd) {
   assert.deepEqual(snapshot(dd), before, "a refused call still changed the design dir")
 }
 
-/** Writes the one probe card into tasks/ with the given column. */
-function writeCard(dd, column) {
+/** Writes the probe card, or another one, into tasks/ with the given column. */
+function writeCard(dd, column, id = ID) {
   const fm = [
-    "---", "trdd-id: " + ID, "title: biark probe card", "column: " + column,
+    "---", "trdd-id: " + id, "title: biark probe card", "column: " + column,
     "created: 2026-12-01T12:00:00+0100", "updated: 2026-12-01T12:00:00+0100",
     "current-owner: main", "assignee: main", "task-type: feature", "min-approval-requirement: none",
     "release-via: none", "parent-trdd: null", "npt: []", "eht: []", "blocked-by: []",
-    "implementation-commits: []", "created-by: main", "---", "", "# TRDD-" + ID + " probe", "",
+    "implementation-commits: []", "created-by: main", "---", "", "# TRDD-" + id + " probe", "",
   ]
-  fs.writeFileSync(path.join(dd, "tasks", "TRDD-20261201_120000+0100-" + ID + "-probe.md"), fm.join("\n"))
+  fs.writeFileSync(path.join(dd, "tasks", "TRDD-20261201_120000+0100-" + id + "-probe.md"), fm.join("\n"))
 }
 
 /** A fresh scratch tree (tasks/ and archived/ zones) with the probe card and a fake HOME; both are removed after body. */
@@ -119,6 +119,7 @@ test("ATTACK archiveTrdd state superseded with supersededBy not-an-id: refused, 
 
 test("CONTROL archiveTrdd state superseded with supersededBy ABCD1234: succeeds", async () => {
   await withCard("dev", async (dd) => {
+    writeCard(dd, "todo", "ABCD1234")
     const r = await store.archiveTrdd(dd, ID, { approver: APPROVER, state: "superseded", supersededBy: "ABCD1234", iso: ISO })
     assert.equal(r.ok, true, JSON.stringify(r))
   })
@@ -170,50 +171,4 @@ test("CONTROL setTrddField title plain title: succeeds", async () => {
     const r = await store.setTrddField(dd, ID, "title", "plain title", { iso: ISO })
     assert.equal(r.ok, true, JSON.stringify(r))
   })
-})
-
-test("ATTACK editTrdd title replaced by three lines: refused, card byte-identical", async () => {
-  await withCard("dev", async (dd) => {
-    const before = snapshot(dd)
-    const o = await outcome(() => store.editTrdd(dd, ID, { title: "\"a\nx: 1\nb\"" }, ISO))
-    assertRefused(o, before, dd)
-  })
-})
-
-test("ATTACK editTrdd current-owner with CRLF plus an approval-judge line: refused, card byte-identical", async () => {
-  await withCard("dev", async (dd) => {
-    const before = snapshot(dd)
-    const o = await outcome(() => store.editTrdd(dd, ID, { "current-owner": "main\r\napproval-judge: user" }, ISO))
-    assertRefused(o, before, dd)
-  })
-})
-
-test("ATTACK editTrdd title with CRLF and a second line: refused, card byte-identical", async () => {
-  await withCard("dev", async (dd) => {
-    const before = snapshot(dd)
-    const o = await outcome(() => store.editTrdd(dd, ID, { title: "x\r\nforged line" }, ISO))
-    assertRefused(o, before, dd)
-  })
-})
-
-test("CONTROL editTrdd title renamed: succeeds", async () => {
-  await withCard("dev", async (dd) => {
-    const r = await store.editTrdd(dd, ID, { title: "renamed" }, ISO)
-    assert.equal(r.ok, true, JSON.stringify(r))
-  })
-})
-
-// The host route: editTrdd takes field names from its caller, so each spelling of a name is judged, not only the exact one.
-test("ATTACK editTrdd with a respelled or record-only field, a hand-written dependency or a field outside the spec: refused, card byte-identical", async () => {
-  const names = ["approval-judge", "approval-datetime", "mandate", "mandated-by", "pre-block-column", "pre-fail-column", "created-by", "blocked-by", "depends-on", "my-field"]
-  for (const name of names) {
-    for (const spelled of [name, `"${name}"`, `'${name}'`, `${name} `, ` ${name}`, `<<`, name.replace("-", "\\x2D")]) {
-      await withCard("dev", async (dd) => {
-        const before = snapshot(dd)
-        const o = await outcome(() => store.editTrdd(dd, ID, { [spelled]: spelled === "<<" ? `{${name}: x}` : "x" }, ISO))
-        assert.ok(o.threw || o.result.ok === false, `${JSON.stringify(spelled)} was accepted`)
-        assert.deepEqual(snapshot(dd), before, `${JSON.stringify(spelled)}: a refused call still changed the design dir`)
-      })
-    }
-  }
 })

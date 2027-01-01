@@ -82,6 +82,21 @@ test('json, ndjson, xml and tsv, each read by a parser, hold the cards that trdd
   }
 })
 
+test('a card is of LOCAL scope by its name, in a zone that links to a LOCAL folder, and as a link into one; no other is', () => {
+  const local = path.join(T, 'alpha', '.claude', 'local', 'design')
+  card(local, 'proposals', 'LLLL1111', 'proposal', 'in a linked zone')
+  const single = card(local, 'tasks', 'LLLL2222', 'dev', 'a linked card')
+  const named = card(ALPHA, 'tasks', 'LLLL3333', 'dev', 'named so')
+  fs.renameSync(named, named.replace(/\.md$/, '_localscope.md'))
+  fs.symlinkSync(single, path.join(ALPHA, 'tasks', path.basename(single)))
+  fs.rmSync(path.join(ALPHA, 'proposals'), { recursive: true })
+  fs.symlinkSync(path.join(local, 'proposals'), path.join(ALPHA, 'proposals'))
+  const other = card(path.join(T, 'elsewhere'), 'tasks', 'AAAA7777', 'dev', 'a link to no LOCAL folder')
+  fs.symlinkSync(other, path.join(ALPHA, 'tasks', path.basename(other)))
+  assert.deepEqual(records('json').map((c) => `${c.id} ${c.scope}`).sort(), ['AAAA1111 project', 'AAAA2222 project', 'AAAA4444 project', 'AAAA7777 project', 'LLLL1111 local', 'LLLL2222 local', 'LLLL3333 local'])
+  assert.deepEqual([...new Set(records('json', '--design-dir', local).map((c) => c.scope))], ['local'])
+})
+
 test('a dependency outside this project keeps its project and its TRDD, whatever the format', () => {
   card(ALPHA, 'tasks', 'AAAA5555', 'blocked', 'waits for others', 'depends-on: [other-project:TRDD-ZZZZ0009, TRDD-aaaa1111, some-project, overseer]', 'blocked-by: [other-project:TRDD-ZZZZ0009, overseer]')
   // A header older than depends-on: its blocked-by names no project, so eight letters are an id in either case.
@@ -148,6 +163,16 @@ test('the filters and the pattern leave the matching cards, and no match is exit
   }
   const none = kanban('no such text')
   assert.deepEqual([none.code, none.out, none.err], [1, '', 'kanbangrep: no TRDD matches\n'])
+})
+
+test('TRDD-OKISKPC7: with --all and no known project the answer says so, and is not a board without a match', () => {
+  fs.rmSync(path.join(HOME, '.claude', '3-pillars', 'corpora.json'))
+  for (const args of [[], ['--column', 'dev'], ['--counts']]) {
+    const none = kanban('--all', ...args)
+    assert.deepEqual([none.code, none.out], [1, ''], args.join(' '))
+    assert.match(none.err, /^kanbangrep: no project is known yet: trddgrep puts one on the list .+\n$/)
+  }
+  assert.deepEqual(JSON.parse(kanban('--all', '--format', 'json').out).projects, [])
 })
 
 test('a card whose header cannot be read is in every format with the reason, whatever the filter, and the answer is partial', () => {

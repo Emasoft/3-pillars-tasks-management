@@ -325,3 +325,21 @@ test("the constructor closes the raw handle when the setup after the open throws
 test("the loader exports the default busy timeout (index-db re-exports it, it defines none)", () => {
   assert.equal(loader.DEFAULT_BUSY_TIMEOUT_MS, 5000)
 })
+
+// TRDD-8M9SFWTQ: a lost race for the lock of a WAL index (15) read as SQLITE_ERROR, which openIndex takes for a damaged file and removes.
+test("a code that says nothing about the file never reads as SQLITE_ERROR", async () => {
+  const out = loadEsbuild().buildSync({
+    stdin: { contents: "export { makeAdapter } from './src/lib/pillar/sqlite-loader'\nexport { meansDamage, isBusyError } from './src/lib/pillar/index-db'\n", resolveDir: REPO, loader: "ts" },
+    tsconfig: path.join(REPO, "tsconfig.json"), bundle: true, format: "esm", platform: "node", write: false, logLevel: "silent",
+    banner: { js: "import{createRequire as __cr}from'module';const require=__cr(import.meta.url);" },
+  })
+  const at = path.join(T, "damage.mjs")
+  fs.writeFileSync(at, out.outputFiles[0].text)
+  const { makeAdapter, meansDamage } = await import(pathToFileURL(at).href)
+  const thrown = (errcode) => {
+    const Raw = class { exec() { throw Object.assign(new Error("probe"), { code: "ERR_SQLITE_ERROR", errcode }) } prepare() { return this } close() {} }
+    try { new (makeAdapter(Raw))("x").exec("x") } catch (e) { return e }
+  }
+  for (const code of [3, 4, 5, 6, 7, 8, 9, 10, 13, 14, 15, 17, 21, 22, 23]) assert.equal(meansDamage(thrown(code)), false, String(code))
+  for (const code of [1, 11, 26]) assert.equal(meansDamage(thrown(code)), true, String(code))
+})
