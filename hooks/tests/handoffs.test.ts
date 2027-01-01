@@ -68,6 +68,12 @@ type World = {
   gitHead: { value: Run } | { deny: string }
   /** What the third git call answers, the one that asks whether HEAD names a branch; it is made only after the second said HEAD names no commit. */
   gitBranch: { value: Run } | { deny: string }
+  /** What the git grep filter of the tasks folder answers (TRDD-E5UTGA3X): a result, a rejection, or 'board' for an answer computed from the files. */
+  grep: { value: Run } | { deny: string } | 'board'
+  /** Every call of that filter, apart from the calls about the commits. */
+  grepCalls: Array<{ argv: string[]; cwd: unknown; timeoutMs: unknown }>
+  /** design/ is a link (TRDD-F3A04NRW point 10): git does not follow it in a pathspec. */
+  designLinked: boolean
   /** For $.fs.stat with resolve: a path spelling and the real path it lands on. Any other path lands on itself. */
   realPaths: Map<string, string>
   /** When set, every $.fs.stat is refused with this reason, as when a hook refuses the call. */
@@ -117,6 +123,10 @@ function world(on: any, store: Record<string, unknown> = {}, engine = true): Wor
     git: TWO_COMMITS,
     gitHead: HEAD_NAMES_A_COMMIT,
     gitBranch: HEAD_NAMES_A_BRANCH,
+    // By default the filter cannot run, as with no git: the tests of the bounded reading hold the reading of every head.
+    grep: { deny: 'git cannot start: spawn git ENOENT' },
+    grepCalls: [],
+    designLinked: false,
     realPaths: new Map(),
     statDeny: undefined,
     unresolved: new Set(),
@@ -194,7 +204,24 @@ function world(on: any, store: Record<string, unknown> = {}, engine = true): Wor
     w.files.set(e.path, e.text)
     return { value: undefined }
   })
+  // TRDD-E5UTGA3X: what `git grep --no-index -l` answers from the board, by the same column line as gitGrepArgs: the files
+  // of the folder its pathspec names under its cwd, one level deep, each by its path from the cwd. TRDD-F3A04NRW point 10:
+  // with `designLinked`, a pathspec through the link at design/ finds nothing and exits 1, as real git does
+  // (tests/handoffs-git-grep.test.mjs); a cwd reached through the link is the folder the link leads to.
+  const boardGrep = (argv: readonly string[], cwd: unknown): { value: Run } => {
+    const spec = argv[argv.length - 1]!
+    if (w.designLinked && /^design(?:\/|$)/.test(spec)) return ran(1, '')
+    const base = String(cwd).replace(/\/+$/, '')
+    const folder = spec === '.' ? base : `${base}/${spec}`
+    const line = /^column:[ \t]*(verify_assumptions|plan|dispatch|dev|testing|ai_review|human_review)[ \t\r]*$/m
+    const hits = [...w.files.entries()].filter(([path, text]) => path.startsWith(`${folder}/`) && !path.slice(folder.length + 1).includes('/') && line.test(text))
+    return ran(hits.length > 0 ? 0 : 1, hits.map(([path]) => `${spec === '.' ? '' : `${spec}/`}${path.slice(folder.length + 1)}\n`).join(''))
+  }
   on('process.run', ($: any, e: any) => {
+    if (e.argv[1] === 'grep') {
+      w.grepCalls.push({ argv: [...e.argv], cwd: e.init?.cwd, timeoutMs: e.init?.timeoutMs })
+      return w.grep === 'board' ? boardGrep(e.argv, e.init?.cwd) : w.grep
+    }
     w.processCalls.push({ argv: [...e.argv], cwd: e.init?.cwd, timeoutMs: e.init?.timeoutMs })
     // Answered by its arguments: the call that asks whether HEAD names a commit gets `gitHead`, the one that asks
     // whether HEAD names a branch gets `gitBranch`, the log gets `git`.
@@ -346,6 +373,7 @@ describe('handoffs: the save before a compaction', () => {
     expect(handoffs(w)).toEqual([])
     // TRDD-J29UO1OT: off, the mod reads no session id either.
     expect(w.sessionReads - reads).toBe(0)
+    expect(w.grepCalls).toEqual([])
   })
 
   test("a subagent's own compaction gets no handoff and is passed on", SLOW, async ($, on) => {
@@ -1061,8 +1089,10 @@ describe('handoffs: a compaction that was refused further down and comes back', 
     )
   })
 
-  // A session's root is read at every dispatch; the kit lets it change between two. Whether a live session's root can
-  // change was not looked for (TRDD-N1AFK0HX): this is the path as the wiring has it.
+  // A session's root is read at every dispatch, and a live session's root can change between two (TRDD-IQZ5MOOG): the
+  // generated types of Claude Code 2.1.358 say that $.session.root() answers "where it started, or where `/cd`, a host's
+  // directory change or a worktree move took it" (.claude-plugin/types/claude-code/index.d.ts, session.root). So this path
+  // is one a live session can take: a /cd to the home folder between two compactions, and back.
   test('a dispatch passed on because the session has no project folder ends the pending compaction: back in the project, the next compaction gets its own file', SLOW, async ($, on) => {
     const w = world(on)
     await pendingThenPassedOn(
@@ -1370,4 +1400,93 @@ describe('handoffs: the bounded reading of the tasks folder', () => {
     expect(text).not.toContain('This list is partial')
     expect(handoffs(w).length).toBe(1)
   })
+})
+
+// TRDD-E5UTGA3X, decided 2026-12-26: one git grep finds the TRDD files with a line that puts them in a work column, and
+// only their heads are read; with no answer it can take, every head is read as in the block above.
+describe('handoffs: the git grep filter of the tasks folder', () => {
+  const tasksRead = (w: World): unknown[] => w.reads.filter((read) => String(read.path).startsWith(`${TASKS}/`)).map((read) => read.path)
+  const PATTERN = '^column:[[:space:]]*(verify_assumptions|plan|dispatch|dev|testing|ai_review|human_review)[[:space:]]*$'
+
+  test('one git grep in the tasks folder finds the files in work, and only their heads are read', SLOW, async ($, on) => {
+    const w = world(on)
+    w.grep = 'board'
+    board(w)
+    await start($)
+    expect(await compact($, 'manual')).toEqual(ENGINE_ANSWER)
+    expect(w.grepCalls).toEqual([{ argv: ['git', 'grep', '--no-index', '--max-depth', '0', '-l', '-E', PATTERN, '--', '.'], cwd: TASKS, timeoutMs: 2000 }])
+    // The todo card holds no such line; the file that is no TRDD and the link are not read either.
+    expect(tasksRead(w)).toEqual([CARD_DEV, CARD_REVIEW].map((name) => `${TASKS}/${name}`))
+    expectHandoff(w, handoffs(w)[0]!, 'manual', BOARD_WORK, TWO_LISTED)
+  })
+
+  // TRDD-F3A04NRW point 10: with design/ a link, git finds nothing through a pathspec that crosses the link (exit 1), and
+  // the handoff said that no TRDD was in work. Run in the tasks folder, the process starts where the link leads.
+  test('with design/ a link, the cards in work are still found', SLOW, async ($, on) => {
+    const w = world(on)
+    w.grep = 'board'
+    w.designLinked = true
+    board(w)
+    await start($)
+    expect(await compact($, 'manual')).toEqual(ENGINE_ANSWER)
+    expect(w.grepCalls.map((call) => call.cwd)).toEqual([TASKS])
+    expect(tasksRead(w)).toEqual([CARD_DEV, CARD_REVIEW].map((name) => `${TASKS}/${name}`))
+    expectHandoff(w, handoffs(w)[0]!, 'manual', BOARD_WORK, TWO_LISTED)
+  })
+
+  test('a card in work past the cap of 500 files is found, and the list is whole', SLOW, async ($, on) => {
+    const w = world(on)
+    w.grep = 'board'
+    const oldest = 'TRDD-20260101_000000+0100-OLDWORK1-old.md'
+    w.files.set(`${TASKS}/${oldest}`, card('OLDWORK1', 'dev'))
+    for (let i = 1; i <= 520; i++) w.files.set(`${TASKS}/TRDD-2026${String(1000 + i)}_000000+0100-${String(i).padStart(8, '0')}-card.md`, card(String(i).padStart(8, '0'), 'todo'))
+    await start($)
+    expect(await compact($, 'manual')).toEqual(ENGINE_ANSWER)
+    expect(tasksRead(w)).toEqual([`${TASKS}/${oldest}`])
+    const text = w.files.get(handoffs(w)[0]!)!
+    expect(text).toContain(`## TRDDs in work (1)\n\n- TRDD-OLDWORK1: design/tasks/${oldest}`)
+    expect(text).not.toContain('This list is partial')
+  })
+
+  test('a hit whose column line is in the body, not the frontmatter, is read and left out', SLOW, async ($, on) => {
+    const w = world(on)
+    w.grep = 'board'
+    const name = 'TRDD-20261118_000000+0100-BODY0001-a-body.md'
+    w.files.set(`${TASKS}/${name}`, ['---', 'trdd-id: BODY0001', 'column: todo', '---', '', 'column: dev', ''].join('\n'))
+    await start($)
+    expect(await compact($, 'manual')).toEqual(ENGINE_ANSWER)
+    expect(tasksRead(w)).toEqual([`${TASKS}/${name}`])
+    expect(w.files.get(handoffs(w)[0]!)!).toContain('## TRDDs in work (0)')
+  })
+
+  test('no hit: no head is read, and the list is whole', SLOW, async ($, on) => {
+    const w = world(on)
+    w.grep = 'board'
+    w.files.set(`${TASKS}/${CARD_TODO}`, card('AAAA1111', 'todo'))
+    await start($)
+    expect(await compact($, 'manual')).toEqual(ENGINE_ANSWER)
+    expect(w.grepCalls.length).toBe(1)
+    expect(tasksRead(w)).toEqual([])
+    const text = w.files.get(handoffs(w)[0]!)!
+    expect(text).toContain('## TRDDs in work (0)')
+    expect(text).not.toContain('This list is partial')
+  })
+
+  const fallbacks: Array<[string, World['grep']]> = [
+    ['git cannot start', { deny: 'git cannot start: spawn git ENOENT' }],
+    ['git fails', ran(128, '', 'fatal: not a git repository')],
+    ['its answer is cut', { value: { ...ran(0, `design/tasks/${CARD_DEV}\n`).value, isStdoutTruncated: true } }],
+  ]
+  for (const [why, answer] of fallbacks) {
+    test(`when ${why}, every head is read as before`, SLOW, async ($, on) => {
+      const w = world(on)
+      w.grep = answer
+      board(w)
+      await start($)
+      expect(await compact($, 'manual')).toEqual(ENGINE_ANSWER)
+      expect(w.grepCalls.length).toBe(1)
+      expect(tasksRead(w)).toEqual([CARD_DEV, CARD_TODO, CARD_REVIEW].map((name) => `${TASKS}/${name}`))
+      expectHandoff(w, handoffs(w)[0]!, 'manual', BOARD_WORK, TWO_LISTED)
+    })
+  }
 })
