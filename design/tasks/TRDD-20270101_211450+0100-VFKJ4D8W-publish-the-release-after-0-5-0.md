@@ -4,7 +4,7 @@ title: publish the release after 0.5.0
 column: todo
 status: tasked
 created: 2027-01-01T21:14:50+0100
-updated: 2027-01-01T21:20:36+0100
+updated: 2027-01-01T21:44:35+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -41,7 +41,7 @@ The release closes the GitHub issues 74, 76, 77 and 78, mends the write guard, c
 3. Repeat the live sessions of TRDD-PA2DC9T1, point 5. They found refused reports; the repair (TRDD-F3A04NRW) has tests, but no live session has run since.
 4. Merge the pull request. PR 75 is its first commit, so close that one with it.
 5. Publish: `PLUGIN_TEST_SUITE_TIMEOUT=7200 THREEP_TEST_FILES=13 uv run python scripts/publish.py --minor`. Install the new version and look at one session with it.
-6. Answer and close the issues 74, 76, 77 and 78, each with the version that holds the repair. Correct the earlier answer on issue 21, which stays open (TRDD-BKF4CA49). Drafts of the answers are in the private copy of this repository, branch `private/files-never-publish`, folder `reports_dev/release-060`.
+6. Answer and close the issues 74, 76, 77 and 78, each with the version that holds the repair. Correct the earlier answer on issue 21, which stays open (TRDD-BKF4CA49). Drafts of the answers are on `main` of the private copy of this repository, folder `reports_dev/release-060`.
 7. Complete and archive the TRDDs in `testing` that wait for this release, after a look at the boxes of each.
 
 ## Known faults of this release
@@ -51,7 +51,7 @@ The release closes the GitHub issues 74, 76, 77 and 78, mends the write guard, c
 
 ## After the release
 
-TRDD-TJJO30DT (a write to a document that is a link; its code is on the branch `snapshot/after-060` of the private copy of this repository, and its 26 test files have not run), TRDD-ZOM7DYVB, TRDD-69AUVOPW, TRDD-SLKVU655, TRDD-APENMDCM, TRDD-WYTB5TM5 (the converter, unfinished, on `snapshot/requirements-converter` of the private copy), and TRDD-BKF4CA49 (the guarantor contract: no code before the audit passes). TRDD-9HD4MKSC waits for answers of the USER.
+TRDD-TJJO30DT (a write to a document that is a link; its code is on `main` of the private copy of this repository), TRDD-ZOM7DYVB, TRDD-69AUVOPW, TRDD-SLKVU655, TRDD-APENMDCM, TRDD-WYTB5TM5 (the converter, unfinished, on `main` of the private copy), and TRDD-BKF4CA49 (the guarantor contract: no code before the audit passes). TRDD-9HD4MKSC waits for answers of the USER.
 
 ## Acceptance
 
