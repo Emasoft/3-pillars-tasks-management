@@ -46,7 +46,8 @@ export function isCorpusRoot(designDir: string): boolean {
  * same folders; a second inline copy would let --all try to place (and, with a bad CLAUDE_PROJECT_DIR, fail on) an index
  * the build never makes. Throw-free: scopeOfDesignDir and localLayout never read CLAUDE_PROJECT_DIR.
  * WHY home defaults to env.HOME (as localSlugDir does): a caller that passes a fake env must never classify against the real
- * HOME through os.homedir(); the USER roots, and so the in-tree verdict, come from the env it handed in.
+ * HOME through os.homedir(); the USER roots, and so the in-tree verdict, come from the env it handed in. The folders of the agent groups are
+ * the exception: groupOf also asks the account's own home folder, whatever the env says (TRDD-QZ340NAW).
  */
 export function isInTreeLocal(designDir: string, env: Partial<NodeJS.ProcessEnv> = process.env, home: string = env.HOME ?? os.homedir()): boolean {
   if (scopeOfDesignDir(designDir, env, home) !== 'local') return false
@@ -138,7 +139,7 @@ export function resolveIndex(
   env: Partial<NodeJS.ProcessEnv> = process.env,
   home: string = os.homedir(),
 ): IndexDecision {
-  // The retired in-tree LOCAL folder is never an index corpus (LOCAL build rule): builds nothing, creates no slug folder.
+  // The in-tree LOCAL folder gets no index (LOCAL build rule; TRDD-EOYBAMFS asks whether it should): builds nothing, creates no slug folder.
   if (isInTreeLocal(designDir, env, home) || !isCorpusRoot(designDir)) return { kind: 'none', reason: 'not-a-corpus' }
   const file = indexFileFor(designDir, env, home)
   const folder = path.dirname(file)

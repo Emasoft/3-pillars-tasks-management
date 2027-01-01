@@ -21,8 +21,8 @@
  *   otherwise        → `stat:<size>:<mtime-ns>`
  *
  * The stat form is what a dirty or untracked file gets — including every LOCAL-scope
- * corpus, which lives outside any repo (`~/.claude/projects/<slug>/design/`) and so
- * has no git answer at all. It changes on every write, which is exactly when a
+ * corpus: git ignores its folder in the project, and an old one lies outside any repo
+ * (`~/.claude/projects/<slug>/design/`), so git has no answer for either. It changes on every write, which is exactly when a
  * re-index is wanted. Its one blind spot is a rewrite that preserves BOTH size and
  * nanosecond mtime; that is vanishingly rare and, unlike the reverse error, the
  * failure mode of the git form (a spurious re-index) is safe while this one is not —
@@ -58,7 +58,7 @@ export function gitRoot(dir: string): string | null {
       stdio: ['ignore', 'pipe', 'ignore'],
     }).trim()
   } catch {
-    // Not a git repo — every LOCAL-scope corpus is in this case, by design.
+    // Not a git repo — an old LOCAL-scope corpus under the home folder is in this case.
     return null
   }
 }
@@ -193,8 +193,7 @@ export function identifyFiles(files: readonly string[], corpusRoot: string): Map
   const dirty = root && shas.size > 0 ? gitDirtyPaths(root) : new Set<string>()
   // With no git shas there is no key to look one up BY, so neither the remap nor the
   // two map probes below can change any answer. Hoisting that out of the loop is what
-  // keeps a LOCAL-scope corpus — which is in no repo AT ALL, `gitRoot` returning null
-  // by design — from paying per-file for a fast path it can never take. Measured at
+  // keeps a corpus that is in no repo at all, `gitRoot` returning null, from paying per-file for a fast path it can never take. Measured at
   // 10^5 (TRDD-YHYP5XIZ): 43 ms of 302 ms, on the only path a non-git corpus has.
   // `dirty === null` (git status FAILED) also forces stat for every file: see gitDirtyPaths (TRDD-1XHRBNVU).
   const canBeGit = shas.size > 0 && dirty !== null

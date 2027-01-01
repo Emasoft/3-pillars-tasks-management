@@ -118,10 +118,24 @@ export type RawCtor = new (file: string | URL, opts?: { readOnly?: boolean }) =>
  * is not a SQLite result and keeps its code. The error is changed in place: message, errcode and stack stay.
  */
 const PRIMARY_CODES: Readonly<Record<number, string>> = {
+  // Every code that says nothing about the file has a name of its own, so that none reads as SQLITE_ERROR, which is taken for a damaged file
+  // (TRDD-0R9VX2LS). 15 is a lost race for the lock of a WAL index, 22 a system without large files (TRDD-8M9SFWTQ).
+  3: 'SQLITE_PERM',
+  4: 'SQLITE_ABORT',
   5: 'SQLITE_BUSY',
   6: 'SQLITE_LOCKED',
+  7: 'SQLITE_NOMEM',
+  8: 'SQLITE_READONLY',
+  9: 'SQLITE_INTERRUPT',
+  10: 'SQLITE_IOERR',
   11: 'SQLITE_CORRUPT',
+  13: 'SQLITE_FULL',
   14: 'SQLITE_CANTOPEN',
+  15: 'SQLITE_PROTOCOL',
+  17: 'SQLITE_SCHEMA',
+  21: 'SQLITE_MISUSE',
+  22: 'SQLITE_NOLFS',
+  23: 'SQLITE_AUTH',
   26: 'SQLITE_NOTADB',
 }
 function mapSqliteError(err: unknown): unknown {

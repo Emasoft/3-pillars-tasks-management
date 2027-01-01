@@ -44,6 +44,7 @@ import {
   isBusyError,
   recordHeal,
   readHealLedger,
+  type HealEvent,
   type IndexFault,
 } from './index-db'
 
@@ -241,6 +242,26 @@ export interface SweepResult {
 
 /** The `reason` written to the ledger. Stable, because the de-dup below matches on it. */
 export const SWEEP_LEDGER_REASON = 'scheduled full verify found damage (NOT repaired — the sweep cannot rebuild)'
+
+/**
+ * The last time an index was healed and why, in one line; why its list cannot be read, where it cannot; null where it was never healed
+ * (TRDD-PNZNDW7K). An entry of the sweep records damage that was not repaired, so it is no heal.
+ */
+export function lastHeal(indexFile: string): string | null {
+  const ledger = ledgerFileFor(indexFile)
+  const unread = (why: string): string => `the list of past heals cannot be read (${ledger}: ${why})`
+  let events: unknown
+  try {
+    events = JSON.parse(fs.readFileSync(ledger, 'utf-8'))
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'ENOENT' ? null : unread((err as Error).message)
+  }
+  if (!Array.isArray(events)) return unread('it is not a list')
+  const last = (events as Array<Partial<HealEvent> | null>).filter((e) => e !== null && e.reason !== SWEEP_LEDGER_REASON).at(-1)
+  if (!last) return null
+  const faults = Array.isArray(last.faults) && last.faults.length > 0 ? ` (${last.faults.join('; ')})` : ''
+  return `last healed ${last.at}: ${last.reason}${faults}`
+}
 
 /**
  * Record damage in the index's own heal ledger — but only on a TRANSITION.

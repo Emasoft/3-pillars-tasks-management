@@ -139,7 +139,10 @@ try {
   if (output) console.log(output)
   if (damaged.length || broken.length) finish(3, 'PARTIAL')
   if (kanban.cards.length === 0) {
-    console.error('kanbangrep: no TRDD matches')
+    // An empty registry reads like an empty board unless it is named (TRDD-OKISKPC7).
+    console.error(given.all && folders.length === 0
+      ? 'kanbangrep: no project is known yet: trddgrep puts one on the list the first time it runs there, but never one in a temporary folder'
+      : 'kanbangrep: no TRDD matches')
     finish(1, 'ANSWER')
   }
 } catch (err) {

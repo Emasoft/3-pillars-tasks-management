@@ -28,8 +28,10 @@ export function orderBreach(from: string, to: string, fields: Fields): { why: st
   const goal = EVERY_COLUMN.indexOf(target)
   // The columns that a TRDD may enter from any other, and those of design/proposals/, are not in the order.
   if (goal < 0) return null
+  // TRDD-MY723WF9: a refused proposal is proposed again before anything else, its approval included.
+  if (from === 'refused') return { why: 'it was refused and is not approved yet', instead: "Propose it again first by a move to 'proposal'", log: 'It was refused, not approved' }
   // A proposal is not on the board before it is approved, and `planned` is the only column that approval gives it.
-  if (from === 'proposal' || from === 'refused') {
+  if (from === 'proposal') {
     if (target === TABLE.order[0]) return null
     return { why: 'it is a proposal and not approved yet', instead: `Approve it first by a move to '${TABLE.order[0]}'`, log: 'It was a proposal, not approved' }
   }
