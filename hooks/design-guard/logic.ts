@@ -1320,12 +1320,18 @@ function codeOf(name: string, args: readonly string[]): { code: string[]; files:
 }
 
 const DESIGN_WORDS = /\bdesign\b|trddgrep|prrdgrep|specgrep|\bTRDD|\bPRRD/i
+// The command of the requirements converter and the ids of its switches (TRDD-WYTB5TM5), which all begin with these
+// words. WHY: a nested session takes a slash command as the person's (origin sdk, seen in the converter's live trial),
+// so a subagent's `claude -p '/requirements-convert <draft-id>'` would start writes of golden rules, and one that turns
+// requirements-converter.auto on would allow them, though neither names the design folder.
+const CONVERTER_WORDS = /requirements-convert/i
 
 function claude(read: Reading, args: readonly string[], from: From): void {
   if (args[0] === 'plugin' || args[0] === 'plugins') return pluginChange(read, args)
   if (args.length > 0 && /^(?:mcp|config|doctor|update|install|auth|agents|setup-token|project|-v|--version|-h|--help)$/.test(args[0]!)) return
   const text = args.join(' ')
-  if (DESIGN_WORDS.test(`${text} ${from.stdin ?? ''}`) || text.includes(OPEN) || from.piped || from.listed) read.session = true
+  const said = `${text} ${from.stdin ?? ''}`
+  if (DESIGN_WORDS.test(said) || CONVERTER_WORDS.test(said) || text.includes(OPEN) || from.piped || from.listed) read.session = true
 }
 
 /** A plugin or marketplace the claude command would switch, remove or update; '' for all, OPEN for one that cannot be read. */

@@ -357,15 +357,15 @@ describe('the argument lists of the CLI calls', () => {
     expect(designDirOf('C:\\work\\app\\design/requirements-drafts')).toBe('C:\\work\\app\\design')
   })
 
-  test('the check runs rule-check with --json, the request on stdin and the context inside it', () => {
+  test('the check runs rule-check with --json and the classifier profile, the request on stdin and the context inside it', () => {
     const rules: RuleForCheck[] = [
       { id: 'G1.1', text: DUPLICATE, lines: 1 },
       { id: 'G2.1', text: PREVIOUS, lines: 3 },
     ]
-    const call = ruleCheckCall('llm-ext', PHRASE, rules, CONTEXT)
+    const call = ruleCheckCall('llm-ext', PHRASE, rules, CONTEXT, 'local-decision')
     if ('refuse' in call) throw new Error(`refused: ${call.refuse}`)
     expect(call.command).toBe('llm-ext')
-    expect(call.argv).toEqual(['classify', 'rule-check', '--json', '--min_confidence', '0.6', '--conflict', '0.6'])
+    expect(call.argv).toEqual(['classify', 'rule-check', '--json', '--profile', 'local-decision', '--min_confidence', '0.6', '--conflict', '0.6'])
     expect(call.timeoutMs).toBe(RULE_CHECK_TIMEOUT_MS)
     expect(call.redacted).toBe(0)
     // The request holds the three keys rule-check accepts and a rule holds id and text only.
@@ -377,14 +377,23 @@ describe('the argument lists of the CLI calls', () => {
       ],
       context: CONTEXT,
     })
-    const bare = ruleCheckCall('/usr/local/bin/llm-ext', PHRASE, rules, '')
+    const bare = ruleCheckCall('/usr/local/bin/llm-ext', PHRASE, rules, '', 'or-jev')
     if ('refuse' in bare) throw new Error(`refused: ${bare.refuse}`)
     expect(Object.keys(JSON.parse(bare.stdin ?? ''))).toEqual(['phrase', 'rules'])
+    expect(bare.argv.slice(3, 5)).toEqual(['--profile', 'or-jev'])
+  })
+
+  test('a profile that is not a plain name never reaches the command line', () => {
+    const rule: RuleForCheck = { id: 'G1.1', text: DUPLICATE, lines: 1 }
+    for (const profile of ['', '--json', '-x', 'a b', '../x', 'x/y', 'a;b', `a${'b'.repeat(64)}`, 'locale\n']) {
+      expect('refuse' in ruleCheckCall('llm-ext', PHRASE, [rule], '', profile)).toBe(true)
+    }
+    for (const profile of ['local-decision', 'or-jev', 'Paid_2']) expect('refuse' in ruleCheckCall('llm-ext', PHRASE, [rule], '', profile)).toBe(false)
   })
 
   test('a rule text and a context are redacted again before they leave the machine, and counted', () => {
     const rules: RuleForCheck[] = [{ id: 'G1.1', text: `the job reads the token ${SECRET} from the vault`, lines: 1 }]
-    const call = ruleCheckCall('llm-ext', PHRASE, rules, `earlier I pasted ${SECRET} by mistake`)
+    const call = ruleCheckCall('llm-ext', PHRASE, rules, `earlier I pasted ${SECRET} by mistake`, 'local-decision')
     if ('refuse' in call) throw new Error(`refused: ${call.refuse}`)
     expect(call.stdin).not.toContain(SECRET)
     expect(call.redacted).toBe(2)
@@ -393,13 +402,14 @@ describe('the argument lists of the CLI calls', () => {
 
   test('no check is built without a rule, with a repeated or foreign id, or for a phrase that is not stored', () => {
     const rule: RuleForCheck = { id: 'G1.1', text: DUPLICATE, lines: 1 }
-    expect('refuse' in ruleCheckCall('llm-ext', PHRASE, [], CONTEXT)).toBe(true)
-    expect('refuse' in ruleCheckCall('llm-ext', PHRASE, [rule, { ...rule, text: PREVIOUS }], CONTEXT)).toBe(true)
+    const P = 'local-decision'
+    expect('refuse' in ruleCheckCall('llm-ext', PHRASE, [], CONTEXT, P)).toBe(true)
+    expect('refuse' in ruleCheckCall('llm-ext', PHRASE, [rule, { ...rule, text: PREVIOUS }], CONTEXT, P)).toBe(true)
     for (const id of ['r1', '__proto__', 'G1', 'G1.1 ', '']) {
-      expect('refuse' in ruleCheckCall('llm-ext', PHRASE, [{ ...rule, id }], CONTEXT)).toBe(true)
+      expect('refuse' in ruleCheckCall('llm-ext', PHRASE, [{ ...rule, id }], CONTEXT, P)).toBe(true)
     }
-    expect('refuse' in ruleCheckCall('llm-ext', `${PHRASE}\n`, [rule], CONTEXT)).toBe(true)
-    expect('refuse' in ruleCheckCall('', PHRASE, [rule], CONTEXT)).toBe(true)
+    expect('refuse' in ruleCheckCall('llm-ext', `${PHRASE}\n`, [rule], CONTEXT, P)).toBe(true)
+    expect('refuse' in ruleCheckCall('', PHRASE, [rule], CONTEXT, P)).toBe(true)
   })
 })
 
