@@ -4,7 +4,7 @@ title: on a host with the janitor's same-named rule files this plugin's rules ne
 column: todo
 status: tasked
 created: 2026-11-29T10:45:08+0100
-updated: 2026-11-29T22:15:26+0100
+updated: 2026-12-26T22:12:49+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -40,3 +40,4 @@ USER ruling 2026-11-29, verbatim: "clearly you need to replace the janitor rules
 
 - 2026-11-29 ~22:20 (main agent): the janitor session answered that janitor 3.11.1 is NOT the handover release: it still ships and installs prrd-design-rules.md, trdd-design-tasks.md and universal-kanban.md and carries no relinquished list. No janitor release or card plans the handover yet; the janitor opens a card for it. Until the janitor names the version that ships it, its installer rewrites those three files at every SessionStart, so a replacement by our setup mod would be overwritten. Box 2 (the setup mod backs up and replaces janitor-marked files) stays on HOLD until that message.
 - 2026-11-29 (main agent): the janitor tracks the handover as ai-maestro-janitor TRDD-ZDAKV12C ("Hand the three governance rules over to 3-pillars with a relinquished list"), in its backburner column. The janitor session will message the janitor version that ships it; box 2 stays on hold until then. The id is of another repository, so it is cited here and not put in blocked-by.
+2026-12-26: the newest janitor in the plugin cache, 3.13.5, still ships prrd-design-rules.md, trdd-design-tasks.md and universal-kanban.md, and neither its scripts nor its changelog have the word relinquish. The hold stays.

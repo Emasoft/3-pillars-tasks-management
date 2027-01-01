@@ -4,7 +4,7 @@ title: the plugin passes the newest strict validator
 column: backburner
 status: tasked
 created: 2026-12-26T14:02:36+0100
-updated: 2026-12-26T14:02:36+0100
+updated: 2026-12-27T09:31:56+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -27,6 +27,10 @@ publish.py pins the validator at 5.32.1; the newest is 5.39.8. Tried on the rele
 
 - [ ] each critical and major finding is fixed in our code, or reported to the validator as false with its line
 - [ ] publish.py pins the newest version, and the strict run and the preflight are clean with it
+
+## Notes
+
+2026-12-27, tried on the code after 0.5.0 (8a2e2f44) with 5.39.8: 2 critical, 12 major, 30 minor, 19 nit. One critical and six majors are texts of an archived TRDD and of tests or the comment that names the globals of the page; the other critical is a regex that names bash after a bar, spelled anew for the next release. The major on permission-mode is a hook without a catch. The pinned 5.32.1 reported two criticals of that regex kind, which would have stopped the next publish.
 
 ## Approval log
 

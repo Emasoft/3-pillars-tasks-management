@@ -1,7 +1,7 @@
 # 3-pillars-tasks-management
 
 <!--BADGES-START-->
-![version](https://img.shields.io/badge/version-0.5.0-blue)
+![version](https://img.shields.io/badge/version-0.3.0-blue)
 <!--BADGES-END-->
 
 A Claude Code plugin with the offline tools of the 3-pillars design system. A project keeps its tasks, rules and specs as plain Markdown files in `design/`: TRDD cards, one PRRD rules file, and specs. The TRDDs are the kanban: a card's column is its `column:` field, and every board, page or export is only a view of the files. No server is needed.
@@ -57,7 +57,7 @@ authenticate the caller.
 
 Exit codes: 0 ok, 1 no match or findings, 2 could not run, 3 partial answer. Run `<tool> --version` to check which copy runs.
 
-AI Maestro installs tools with the same names in `~/.local/bin`. They are another program: `edit` there may leave `updated:` as it was, `--version` is refused, and `--porcelain` on the board is ignored. In a Claude Code session with this plugin a bare name runs this plugin's tool (see `path` in What a session start installs); in a session of the AI Maestro harness its own launcher answers. Everywhere else, in a terminal, a script or CI, call the plugin's copy by its path, `~/.claude/plugins/data/3-pillars-tasks-management-<marketplace>/bin/trddgrep`. It stays the same after an update. `trddgrep env` prints `binary=`, the copy that runs, and `shadowed-by=` when another one comes first on `PATH`.
+Another program on the machine may install tools with the same names, for example in `~/.local/bin`. Such a copy is not this plugin's: `edit` there may leave `updated:` as it was, `--version` is refused, and `--porcelain` on the board is ignored. In a Claude Code session with this plugin a bare name runs this plugin's tool (see `path` in What a session start installs); in a session that a harness marks with `AIM_AGENT_NAME` its own launcher answers. Everywhere else, in a terminal, a script or CI, call the plugin's copy by its path, `~/.claude/plugins/data/3-pillars-tasks-management-<marketplace>/bin/trddgrep`. It stays the same after an update. `trddgrep env` prints `binary=`, the copy that runs, and `shadowed-by=` when another one comes first on `PATH`.
 For a program that calls a tool, `--error-class` (or `THREEP_ERROR_CLASS=1`) adds one last line to stderr after a refusal,
 `error-class: <CLASS>`: `USAGE`, `AUTHOR`, `NOT-FOUND`, `RULE`, `STALE`, `FAILED` or `PARTIAL`.
 [The notes for consumers](docs/trddgrep-contract-notes-for-consumers.md#refusals-by-class) say what to do on each.
@@ -67,6 +67,8 @@ If `command -v prrdgrep` selects a different installation, use the full path to 
 3-pillars shim in the plugin data folder's `bin/`. If that shim is unavailable, use
 `bin/prrdgrep` from the 3-pillars plugin directory for rule lookups. The 3-pillars
 CLI accepts `show 36` for the current version of rule 36; an older launcher may not.
+
+`project_scope_index_3ps.db` in the `design/` folder of a project is an index of the cards that the tools make and keep up to date: a cache that may be deleted, and the tools build it again when they need it (a bare `trddgrep` does). Git ignores it by itself: before they build it, the tools add the line `*_index_3ps.db*` to `design/.gitignore` and ask Git whether the file is ignored; when Git does not ignore it, or it is tracked, they read the cards without an index.
 
 ## The kanban of all projects
 
@@ -117,7 +119,9 @@ Two forms count as damage too: a comment in the header with a blank line over it
 - `permission-mode`: a `set_mode` tool that switches the permission mode, limited to the modes in the plugin option `allowedModes` (default: all but `bypassPermissions`).
 - `plugin-setup`: what a session start installs, below.
 - `kanban-live`: tells the helper of the realtime kanban page that this session runs, and in which folder. It sends nothing while no helper is running. Switched off in `/pillars-switches`, it takes the session off the page.
-- `design-guard`: refuses a subagent (a fork too) that writes in a design folder, or in the files that would switch the guard off. Only the main agent writes there, and an agent a mod starts while no subagent runs; a subagent saves in `design_dev/` and reports the path. On by default; a subagent cannot switch it off. It reads the text of a command and does not run it, so it is a guard and not a sandbox (`hooks/design-guard/logic.ts` lists what gets past it).
+- `design-guard`: refuses a subagent (a fork too) that writes in a design folder, or in the files that would switch the guard off. Only the main agent writes there, and an agent a mod starts while no subagent runs; a subagent saves in `design_dev/` and reports the path. On by default; a subagent cannot switch it off. It reads the text of a command and does not run it, so it is a guard and not a sandbox (`hooks/design-guard/logic.ts` lists what gets past it). A shell file that the command loads or runs is read with it, up to 16 KiB; with a longer one, or one whose writes cannot be placed, a command that also names a design folder is refused, so read in one command and write in another. The text of a report that `cat` or `tee` only writes into a file may name cards. A guard that is not loaded protects nothing: while the plugin is off, its module fails to load, or Claude Code skips a hook that failed, a subagent's write goes through.
+- `design-guard.tool-hint`: when a call of the main agent or of a subagent only reads or searches a design folder by hand (Read, a Bash command such as `grep` or `cat`, and Grep or Glob where Claude Code has them), its result gets one line for the model that names the tool that answers it, by the path the rules give: `prrdgrep` for rules, `specgrep` for specs, `trddgrep` for tasks. Once per zone in each agent's context, and never for a call that runs one of the tools; the call and its result stay as they were. On by default, a switch in `/pillars-switches`.
+- `design-guard.change-check`: when a subagent run ends, compares the design folders with their state at its start (names, sizes and times, never content) and tells the main agent in one line which files changed while it ran, without saying who changed them, since the main agent works at the same time. Quiet when nothing changed. On by default; only the person and the main agent may switch it.
 
 `kanban-assign` and `requirements-converter` are in the source tree but are not listed in `hooks/index.ts`.
 
@@ -127,7 +131,8 @@ The `plugin-setup` mod does this at each session start. In an interactive sessio
 
 - A check of the tool bundles in `bin/lib`, which runs nothing: the plugin ships them built, and users never compile. A bundle that is missing or empty is named, with the way to get it back: uninstall the plugin with `claude plugin uninstall 3-pillars-tasks-management --scope <scope> --keep-data`, then install it again with `claude plugin install 3-pillars-tasks-management --scope <scope>`, in the scope it is installed in (`claude plugin list` shows it). An update brings nothing back at the same version. After a change of `src/`, `/3-pillars-tasks-management:rebuild-binaries` rebuilds them.
 - Shims for `trddgrep`, `prrdgrep`, `specgrep`, `kanbangrep` and `realtime-kanban` in the plugin data folder `bin/`, whose path stays the same after an update.
-- `path`: that `bin/` folder at the front of `PATH` for the session (a shell profile may still put folders before it), so that a bare `trddgrep`, `prrdgrep`, `specgrep` or `kanbangrep` in a Bash call runs the tools of this plugin and not another copy on the machine. It does nothing on Windows, when a tool has no shim of this copy there, or in a session of the AI Maestro harness (`AIM_AGENT_NAME` set), whose own launcher keeps answering there.
+- The shims follow the newest version of the plugin that has started a session: a session of an older version, or of the same version from another folder, leaves them on the copy that wrote them as long as that copy's folder exists. Who installs an older version on purpose keeps the newer tools under the shim path until Claude Code removes the newer version's folder.
+- `path`: that `bin/` folder at the front of `PATH` for the session (a shell profile may still put folders before it), so that a bare `trddgrep`, `prrdgrep`, `specgrep` or `kanbangrep` in a Bash call runs the tools of this plugin and not another copy on the machine. It does nothing on Windows, when a tool has no shim of this copy there, or in a session that a harness marks with `AIM_AGENT_NAME` (set and not empty), whose own launcher keeps answering there.
 - Three rules in the `rules/` folder of your Claude config dir: `prrd-design-rules.md`, `trdd-design-tasks.md`, `universal-kanban.md`, and the reference files they point at, in the plugin data folder.
 
 ## Uninstall
