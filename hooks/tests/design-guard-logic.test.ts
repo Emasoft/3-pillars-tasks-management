@@ -913,6 +913,50 @@ describe('the defects of the release candidate (TRDD-F3A04NRW)', () => {
   })
 })
 
+// TRDD-F3A04NRW: a variable the command set is read as the text it was set to, put in its place, however many steps deep.
+// A copy into such a path keeps its here-document apart, as one into "$SIM_OUT/x.md" does; a value set from what the
+// guard cannot read (a program's output, read, printf -v) does not, and a variable set in two places stands for both.
+describe('a variable the command set is read as the text it was set to (TRDD-F3A04NRW)', () => {
+  const namesDesign = (read: Reading): boolean => [...read.names].some((name) => /design\/tasks/.test(name))
+  const CARD = "<<'EOF'\nThe card design/tasks/TRDD-1.md is done.\nEOF"
+  const RECIPE = "\"$(git worktree list --porcelain | sed -n '1s/^worktree //p')\""
+
+  test('a copy into a path the command set from its own words names no path of its here-document', () => {
+    for (const command of [
+      `F="$SIM_OUT/own.md"; cat > "$F" ${CARD}`,
+      `D="$SIM_OUT/deep"; E="$D/more"; F="$E/r.md"; cat > "$F" ${CARD}`,
+      `F="$SIM_OUT/own.md"\nmkdir -p "$(dirname "$F")" && cat > "$F" ${CARD}`,
+      `M=${RECIPE}\nR="$M/reports_dev/x/$(date +%Y%m%d_%H%M%S%z)-x.md"\ncat > "$R" ${CARD}`,
+    ]) {
+      const read = readCommand(command)
+      // Still unsure: where the copy lands cannot be read.
+      expect([command, read.unsure, namesDesign(read)]).toEqual([command, true, false])
+    }
+  })
+
+  test("a value from a program, read or printf -v is not the command's own, and the copy's here-document counts", () => {
+    for (const command of [
+      `F="$(cat /tmp/p)/x.md"; cat > "$F" ${CARD}`,
+      `read -r F < /tmp/p; cat > "$F" ${CARD}`,
+      `printf -v F '%s' "$X"; cat > "$F" ${CARD}`,
+      `F="$SIM_OUT/x.md"; F="$(cat /tmp/p)"; cat > "$F" ${CARD}`,
+      `A="$(cat /tmp/p)" B="$A/x.md"; cat > "$B" ${CARD}`,
+      `F="$OUT/$(date +des%Y)/x.md"; cat > "$F" ${CARD}`,
+      `mkdir -p "$(dirname "$F")" && cat > "$F" ${CARD}`,
+      // The main checkout as git sees it after the command wrote, changed folder or set a variable.
+      `touch /tmp/a; M=${RECIPE}; cat > "$M/x.md" ${CARD}`,
+      `cd /tmp/w; M=${RECIPE}; cat > "$M/x.md" ${CARD}`,
+      `GIT_DIR=/tmp/g; M=${RECIPE}; cat > "$M/x.md" ${CARD}`,
+    ])
+      expect([command, namesDesign(readCommand(command))]).toEqual([command, true])
+  })
+
+  test('a variable set in more than one place stands for each value, and dirname of a value it can read is read', () => {
+    expect(writesOf('if test -n "$X"; then F=/tmp/a; else F=/tmp/b; fi; touch "$F"')).toEqual(['/tmp/a', '/tmp/b'])
+    expect(writesOf(`F=/tmp/r/own.md; mkdir -p "$(dirname "$F")" && cat > "$F" ${CARD}`)).toEqual(['/tmp/r', '/tmp/r/own.md'])
+  })
+})
+
 describe('when the handler of the guard itself fails (point 3)', () => {
   test("a subagent's call that may write and was not passed on is refused; anything else goes on", () => {
     expect(failedHandler('Write', 'a1', { file_path: '/x/a.md' }, false, 'timeout')).toEqual({ why: 'failed', error: 'timeout' })
@@ -968,3 +1012,4 @@ describe('the change check (point 1)', () => {
     expect(line.includes('\n')).toBe(false)
   })
 })
+

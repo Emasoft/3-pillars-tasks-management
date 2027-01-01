@@ -1213,6 +1213,98 @@ describe('the defects of the release candidate (TRDD-F3A04NRW)', () => {
   })
 })
 
+// TRDD-F3A04NRW: seen in real sessions with the release candidate, all passed by 0.5.0. A subagent's report whose path
+// stands in a variable the command set itself, from a part the guard cannot read, was refused as a write that does not
+// say where it writes. The rule: a variable the command set is judged as the text it was set to, put in its place,
+// however many steps deep; one set from what the guard cannot read (a program's output, read, printf -v, a for loop, a
+// value set in only one branch) is not.
+describe('a report whose path is in a variable the command set (TRDD-F3A04NRW)', () => {
+  const CARD = "<<'EOF'\nThe card design/tasks/TRDD-1.md is done.\nEOF"
+  const X = "<<'EOF'\nx\nEOF"
+  // A here-document that a step only copies into a file is data: this puts a design path there, out of the guard's sight.
+  const HID = "cat > /tmp/p <<'EOF'\n/work/proj/design/tasks/x.md\nEOF\n"
+  const RECIPE = "MAIN_ROOT=\"$(git worktree list --porcelain | sed -n '1s/^worktree //p')\""
+  const REPORT = 'REPORT_DIR="$MAIN_ROOT/reports_dev/x"\nmkdir -p "$REPORT_DIR"\nREPORT_FILE="$REPORT_DIR/$(date +%Y%m%d_%H%M%S%z)-x.md"\n'
+  const IF_GIT = `if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then\n  ${RECIPE}\nelse\n  MAIN_ROOT="$CLAUDE_PROJECT_DIR"\nfi\n`
+
+  test('a report whose path the command set from a part that cannot be read passes, as in 0.5.0', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    const passed = [
+      `F="$SIM_OUT/own.md"; cat > "$F" ${CARD}`,
+      `D="$SIM_OUT/deep"; E="$D/more"; F="$E/r.md"; cat > "$F" ${CARD}`,
+      `F="$SIM_OUT/own.md"\nmkdir -p "$(dirname "$F")" && cat > "$F" ${CARD}`,
+      `${RECIPE}\n${REPORT}cat > "$REPORT_FILE" ${CARD}`,
+      `${IF_GIT}${REPORT}tee "$REPORT_FILE" >/dev/null ${CARD}`,
+      `${IF_GIT}${REPORT}cat > "$REPORT_FILE" ${CARD}`,
+      // Set twice, each time to a path that is no design folder.
+      `F=/tmp/a.md; F=/tmp/b.md; cat > "$F" ${CARD}`,
+    ].map(bash)
+    expect(await wrong($, w, passed, 'passed')).toEqual([])
+  })
+
+  test('a variable set to a design path, or from what the guard cannot read, is refused still', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    const refused = [
+      `F=design/tasks/x.md; cat > "$F" ${X}`,
+      `D=design; cat > "$D/tasks/x.md" ${X}`,
+      `D="$PWD/design"; F="$D/tasks/x.md"; cat > "$F" ${X}`,
+      `F="$OUT/design/tasks/x.md"; cat > "$F" ${X}`,
+      `F=/tmp/x.md; F=design/tasks/x.md; cat > "$F" ${X}`,
+      // Set to a design path in one branch only: every value it may hold counts.
+      `if [ -n "$X" ]; then F=design/tasks/x.md; else F=/tmp/x.md; fi; cat > "$F" ${X}`,
+      `if [ -n "$X" ]; then F=/tmp/x.md; else F=design/tasks/x.md; fi; cat > "$F" ${X}`,
+      `[ -n "$X" ] && F=design/tasks/x.md || F=/tmp/x.md; cat > "$F" ${X}`,
+      `if [ -n "$X" ]; then export F=design/tasks/x.md; else export F=/tmp/x.md; fi; cat > "$F" ${X}`,
+      // Set by read, printf -v, a for loop, export, declare or local.
+      `read -r F <<'EOF'\ndesign/tasks/x.md\nEOF\ncat > "$F" ${X}`,
+      `${HID}read -r F < /tmp/p; cat > "$F" ${X}`,
+      `${HID}read -r < /tmp/p; cat > "$REPLY" ${X}`,
+      `printf -v F '%s' design/tasks/x.md; cat > "$F" ${X}`,
+      `${HID}printf -v F '%s' "$(cat /tmp/p)"; cat > "$F" ${X}`,
+      `for F in design/tasks/x.md; do cat > "$F" ${X}\ndone`,
+      `for F in design/tasks/*.md; do cat > "$F" ${X}\ndone`,
+      `export F=design/tasks/x.md; cat > "$F" ${X}`,
+      `declare F=design/tasks/x.md; cat > "$F" ${X}`,
+      `local F=design/tasks/x.md; cat > "$F" ${X}`,
+      `${HID}export F="$(cat /tmp/p)"; cat > "$F" ${X}`,
+      // A name that cannot be read may be any variable.
+      `cat > /tmp/p <<'EOF'\nF=/work/proj/design/tasks/x.md\nEOF\nexport "$(cat /tmp/p)"; cat > "$F" ${X}`,
+      // A name reference stands for another variable.
+      `${HID}F="$(cat /tmp/p)"; typeset -n G=F; cat > "$G" ${X}`,
+      // Set from a program's output.
+      `F="$(find design/tasks -name '*x*')"; cat > "$F" ${X}`,
+      `F="$(ls -d des*/tasks)/x.md"; cat > "$F" ${CARD}`,
+      `cd design/tasks && F="$(date +%s).md" && cat > "$F" ${X}`,
+      `${HID}F="$(cat /tmp/p)"; cat > "$F" ${X}`,
+      `${HID}A="$(cat /tmp/p)" B="$A"; cat > "$B" ${X}`,
+      `${HID}F="$(dirname "$(cat /tmp/p)")/y.md"; cat > "$F" ${X}`,
+      `F="$OUT/$(date +design)/x.md"; cat > "$F" ${CARD}`,
+      `${HID}M="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"; cat > "$M/x.md" ${X}`,
+      `cd /tmp && M="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"; cat > "$M/x.md" ${CARD}`,
+      `GIT_DIR=/tmp/g; export GIT_DIR; M="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"; cat > "$M/x.md" ${CARD}`,
+      `M="$(git worktree list --porcelain | sed -n '1s/^worktree //p;w /tmp/q')"; cat > "$M/x.md" ${CARD}`,
+      `${HID}for F in $(cat /tmp/p); do :; done; cat > "$F" ${X}`,
+      // Kept after a special builtin, as sh and bash --posix keep it.
+      `${HID}F="$(cat /tmp/p)" :; cat > "$F" ${X}`,
+      `python3 -c 'print(1)'; M="$(git worktree list --porcelain | sed -n '1s/^worktree //p')"; cat > "$M/x.md" ${CARD}`,
+      `M="$(git worktree list --porcelain; sed -n '1s/^worktree //p')"; cat > "$M/x.md" ${CARD}`,
+      `${HID}G="$(cat /tmp/p)"; F="$(dirname "$G/zz")/x.md"; cat > "$F" ${X}`,
+      `${HID}read -r "$(echo F)" < /tmp/p; cat > "$F" ${X}`,
+      // A here-document then run or sourced.
+      `F="$SIM_OUT/x.sh"; cat > "$F" <<'EOF'\ntouch design/tasks/a.md\nEOF\nbash "$F"`,
+      `F="$SIM_OUT/x.sh"; cat > "$F" <<'EOF'\ntouch design/tasks/a.md\nEOF\n. "$F"`,
+      `F="$SIM_OUT/x.js"; cat > "$F" <<'EOF'\nrequire('fs').writeFileSync('design/tasks/a.md', 'x')\nEOF\nnode "$F"`,
+      `F="$SIM_OUT/x.md"; cat > "$F" <<'EOF'\ndesign/tasks/a.md\nEOF\nxargs touch < "$F"`,
+      // A target nothing in the command sets, and a design path named outside the here-document.
+      `cat > "$F" ${X}\nls design/tasks`,
+      `F="$SIM_OUT/x.md"; cat > "$F" ${X}\nls design/tasks`,
+    ].map(bash)
+    expect(await wrong($, w, refused, 'refused')).toEqual([])
+  })
+})
+
 describe('the plugin itself (point 2)', () => {
   const DATA = `${HOME}/.claude/plugins/data/${PLUGIN}-inline`
 

@@ -4,7 +4,7 @@ title: simulations of the release candidate in a controlled environment
 column: dev
 status: tasked
 created: 2026-12-27T23:31:25+0100
-updated: 2026-12-28T00:25:22+0100
+updated: 2027-01-01T17:39:12+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: spike
@@ -38,6 +38,10 @@ A throwaway environment under /tmp with a HOME of its own, made-up projects, and
 
 - [ ] each of the six ran, and its result with the numbers is on this TRDD
 - [ ] every fault found has a TRDD of its own, and those that a release may not have are fixed
+
+## Notes
+
+2026-12-28, on the release copy: 842 runs of commands, 43 differences from 0.5.0, all named in a TRDD of this release; 24 random chains and 66 calls at once without a lost write; every known path into a group folder refused; upgrade and downgrade clean; live sessions as the README says, but for the refused reports, which TRDD-F3A04NRW puts right. Found and fixed: TRDD-3ZKNXMK3, TRDD-190B3ZYL, TRDD-F3A04NRW. Found and left for later: TRDD-TJJO30DT, TRDD-ZOM7DYVB.
 
 ## Approval log
 

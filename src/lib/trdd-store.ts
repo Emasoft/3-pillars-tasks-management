@@ -845,6 +845,12 @@ function gitTop(dir: string): string | null {
   }
 }
 
+/** Whether these two real folders lie in one repository. Two that lie side by side do, when neither is one of its own, and git is not asked. */
+function inOneRepository(one: string, other: string): boolean {
+  if (path.dirname(one) === path.dirname(other) && ![one, other].some((dir) => fs.existsSync(path.join(dir, '.git')))) return true
+  return gitTop(one) === gitTop(other)
+}
+
 /**
  * Does git follow this file? false for an untracked or ignored file and for a folder that is no repository. Every other answer of git is
  * thrown: taken for "untracked" (TRDD-6LLCO347), a move went on as a plain rename and nothing was staged. Without a git program a LOCAL
@@ -911,7 +917,7 @@ function moveZone(
   try {
     // A zone that is a link into another repository, or into none, cannot be reached by a `git mv`: that move is a plain rename, as for an
     // untracked file.
-    if (gitTracks(from.filePath) && gitTop(gitPlace(from.filePath).dir) === gitTop(gitPlace(toPath).dir)) {
+    if (gitTracks(from.filePath) && inOneRepository(gitPlace(from.filePath).dir, gitPlace(toPath).dir)) {
       gitMove(from.filePath, toPath)
       return { toPath, tracked: true }
     }

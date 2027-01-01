@@ -8504,6 +8504,10 @@ function gitTop(dir) {
     throw err;
   }
 }
+function inOneRepository(one, other) {
+  if (path14.dirname(one) === path14.dirname(other) && ![one, other].some((dir) => fs12.existsSync(path14.join(dir, ".git")))) return true;
+  return gitTop(one) === gitTop(other);
+}
 function gitTracks2(filePath) {
   try {
     execFileSync3("git", ["ls-files", "--error-unmatch", "--", path14.basename(filePath)], { cwd: gitPlace(filePath).dir, stdio: "pipe", env: { ...process.env, LC_ALL: "C" } });
@@ -8544,7 +8548,7 @@ function moveZone(designDir, from, toZone) {
     throw new Error(`the destination ${path14.basename(toPath)} already exists \u2014 refusing to overwrite it`);
   }
   try {
-    if (gitTracks2(from.filePath) && gitTop(gitPlace(from.filePath).dir) === gitTop(gitPlace(toPath).dir)) {
+    if (gitTracks2(from.filePath) && inOneRepository(gitPlace(from.filePath).dir, gitPlace(toPath).dir)) {
       gitMove(from.filePath, toPath);
       return { toPath, tracked: true };
     }

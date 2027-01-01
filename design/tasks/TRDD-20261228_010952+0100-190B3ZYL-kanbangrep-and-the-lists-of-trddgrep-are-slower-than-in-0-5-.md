@@ -4,7 +4,7 @@ title: kanbangrep and the lists of trddgrep are slower than in 0.5.0 on a large 
 column: testing
 status: tasked
 created: 2026-12-28T01:09:52+0100
-updated: 2026-12-28T01:10:30+0100
+updated: 2027-01-01T17:39:12+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: bugfix
@@ -36,6 +36,10 @@ Processor time at 5,000 TRDDs, the best of five runs in turns, 0.5.0 and then no
 - [x] no command needs more than 20% above 0.5.0 at 5,000 TRDDs, the value set before the first measurement
 - [x] a card is still of LOCAL scope by its name, in a linked zone and as a link, held by a test that also passes before the change
 - [ ] it is in a release
+
+## Notes
+
+2026-12-28: the second round of the simulations timed all 415 commands again. One was over the limit: a move between two zones, 0.23 and 0.29 s, because it asks git twice more whether both folders lie in one repository. Two real folders side by side, neither a repository of its own, do, and git is not asked for them any more: 0.27 s, 14 to 16% above 0.5.0.
 
 ## Approval log
 

@@ -43,7 +43,11 @@
 // - the text of a here-document that cat or tee only copies into a file is data: its paths count only when the call
 //   also sources or runs a shell file, runs an interpreter or a program whose name cannot be read, writes anything else
 //   or is unsure for another reason. A mkdir with words of its own joins the copy (mkdir -p "$R" && cat > "$R/x.md" <<EOF
-//   passes); one with a substitution (mkdir -p "$(dirname "$F")") does not, and such a call that names a card is refused;
+//   passes); one with a substitution (mkdir -p "$(dirname "$F")", F not set by the command) does not, and such a call
+//   that names a card is refused. A variable the command set counts as the text it was set to, however many steps deep,
+//   and of the substitutions only dirname of such a word, date with a format of numbers and the main checkout from git
+//   do (F="$OUT/x.md"; mkdir -p "$(dirname "$F")" && cat > "$F" <<EOF passes); a value from a program's output, read,
+//   printf -v, a for loop, export or declare does not, and a variable set in two places stands for both values;
 // - a program run by its path (the plugin's own trddgrep) is no change of the plugin, unless the text reads $_,
 //   BASH_COMMAND or BASH_ARGV; a path given whole in a variable ("$N") that a delete or a move takes, in a folder that
 //   holds the plugin's files, passes as it did before, and a name cut at such a part (part-$N) is refused as unsure;
@@ -302,9 +306,11 @@ const spend = (): void => {
  * TRDD-F3A04NRW point 1: what one reading keeps apart until the whole command is read (readAs): the paths of the
  * here-documents that a step only copied into a file, whether such a copy's target could not be read, how many writes the
  * copies made, whether the command runs an interpreter or a program whose name cannot be read, whether a step copied a
- * here-document at all, and the writes of the mkdir steps and whether one could not be read. Set only by readAs.
+ * here-document at all, and the writes of the mkdir steps and whether one could not be read. Set only by readAs. cwd: the
+ * folder the reading starts in, and defined: whether the command made a function, an alias or a hash entry, by which a
+ * program's name may run something else; both for cleanAt.
  */
-let docs = { names: new Set<string>(), unsure: false, code: false, copied: 0, doc: false, made: 0, madeUnsure: false }
+let docs = { names: new Set<string>(), unsure: false, code: false, copied: 0, doc: false, made: 0, madeUnsure: false, cwd: '.', defined: false }
 
 /** Where the double quote opened before `from` closes; the end of the text when it never does. */
 function quoteEnd(text: string, from: number, nest = 0): number {
@@ -910,13 +916,34 @@ function stepsOf(text: string): Step[] {
 
 // ---- Reading a shell command: what its words stand for -----------------------------------------------------------
 
-/** Where a command stands: its working folder ('.' is the session's), and the variables the command itself has set. */
-type Scope = { cwd: string; vars: Map<string, readonly string[]> }
-const copyOf = (scope: Scope): Scope => ({ cwd: scope.cwd, vars: new Map(scope.vars) })
+/**
+ * Where a command stands: its working folder ('.' is the session's), the variables the command itself has set, and those
+ * of them it set from what is not its own text (ownPiece). ANY among them: a name that could not be read was set
+ * (export "$(cat f)", read "$N"), which may be any variable.
+ */
+type Scope = { cwd: string; vars: Map<string, readonly string[]>; foreign: Set<string> }
+const copyOf = (scope: Scope): Scope => ({ cwd: scope.cwd, vars: new Map(scope.vars), foreign: new Set(scope.foreign) })
+const ANY = '*'
 
 /** The most values one word may stand for (a for loop, a brace list); past it, the word cannot be read. */
 const MANY = 64
 const MAX_DEPTH = 12
+
+/**
+ * TRDD-F3A04NRW: the command sets a variable. WHY every value it is given is kept, not only the last one: a value set in
+ * one branch of an if, or after && or ||, may be the one in force, and a reading in order kept the last one alone (if ...;
+ * then F=design/tasks/x.md; else F=/tmp/x.md; fi; cat > "$F" passed). own: the value is the command's own text
+ * (ownPiece); a variable once set from anything else never counts as the command's own again.
+ */
+function assign(scope: Scope, name: string, values: readonly string[], own: boolean): void {
+  if (name.includes(OPEN)) {
+    scope.foreign.add(ANY)
+    return
+  }
+  const all = [...new Set([...(scope.vars.get(name) ?? []), ...values])]
+  scope.vars.set(name, all.length > MANY ? [OPEN] : all)
+  if (!own || all.length > MANY) scope.foreign.add(name)
+}
 
 const unbraced = (value: string): string => value.replaceAll(BRACE, '{').replaceAll(UNBRACE, '}').replaceAll(COMMA, ',')
 const BRACES = new RegExp(`${BRACE}([^${BRACE}${UNBRACE}]*${COMMA}[^${BRACE}${UNBRACE}]*)${UNBRACE}`)
@@ -941,13 +968,42 @@ function outputOf(command: string, scope: Scope): string {
   return OPEN
 }
 
+/** A part of a value that stands for what cannot be read, which may hold a slash: a variable, an output, the project root. */
+const UNREAD = new RegExp(`[${OPEN}${ROOT}]`)
+
+/**
+ * TRDD-F3A04NRW: what `dirname WORD` prints for each value of the word: the value without its last part, as the text of
+ * the command gives it (dirname "$F" after F="$OUT/own.md" stands for "$OUT"). undefined for any other command, when a
+ * last part cannot be read (it may hold a slash), and for a word with a substitution in it: WHY, a dirname in a dirname
+ * read each level again for every level around it, and 200 levels took seconds to read.
+ */
+function dirnameOf(command: string, scope: Scope): { word: Word; values: string[] } | undefined {
+  if (!/^\s*dirname\s/.test(command)) return undefined
+  const steps = stepsOf(command)
+  const step = steps[0]
+  if (steps.length !== 1 || step?.kind !== 'command' || step.redirects.length > 0 || step.words.length !== 2 || plainText(step.words[0]) !== 'dirname') return undefined
+  const word = step.words[1]!
+  if (word.some((piece) => piece.kind !== 'text' && piece.kind !== 'var')) return undefined
+  const values: string[] = []
+  for (const value of valuesOf(word, scope, false)) {
+    const trimmed = value.replace(/\/+$/, '')
+    const slash = trimmed.lastIndexOf('/')
+    if (UNREAD.test(trimmed.slice(slash + 1))) return undefined
+    values.push(value === '' || (slash < 0 && trimmed !== '') ? '.' : trimmed === '' ? '/' : trimmed.slice(0, slash).replace(/\/+$/, '') || '/')
+  }
+  return { word, values }
+}
+
+/** What a command substitution stands for: dirname of a value that can be read is read (dirnameOf), else as outputOf. */
+const outputsOf = (command: string, scope: Scope): string[] => dirnameOf(command, scope)?.values ?? [outputOf(command, scope)]
+
 /** What a word stands for: one value, or several (a for loop's variable, a brace list). An assignment splits no words. */
 function valuesOf(word: Word, scope: Scope, split = true): string[] {
   let values = ['']
   for (const piece of word) {
     let parts: readonly string[]
     if (piece.kind === 'text') parts = [piece.text]
-    else if (piece.kind === 'run') parts = [outputOf(piece.text, scope)]
+    else if (piece.kind === 'run') parts = outputsOf(piece.text, scope)
     // ubs:ignore -- compares a shell variable name or a kind tag, not a secret; nothing is authenticated.
     else parts = (piece.kind === 'var' ? scope.vars.get(piece.text) : undefined) ?? (piece.text === 'PWD' ? [scope.cwd] : [OPEN])
     if (split && piece.kind !== 'text' && !piece.quoted) parts = parts.map((part) => part.replace(/\s+/g, SPLIT))
@@ -1034,6 +1090,8 @@ const set = (names: string): ReadonlySet<string> => new Set(names.split(' '))
 const table = <T>(rows: Record<string, T>): ReadonlyMap<string, T> => new Map(Object.entries(rows))
 
 const RESERVED = set('if then elif else while until do ! { } time coproc fi done esac')
+/** TRDD-F3A04NRW: the special builtins of POSIX, after which sh and bash --posix keep the assignments in front of them (F="$(cat f)" :). */
+const SPECIAL = set(': . eval exec export readonly set shift times trap unset return break continue exit')
 // TRDD-X4DZSZ2E: zsh's &>! &>| >&! >&| &>>! &>>| >>& >>&! >>&| write too (zsh -n reads each).
 const WRITING_OPS = set('> >> >| >! >>| >>! &> &>> >& <> &>! &>| >&! >&| &>>! &>>| >>& >>&! >>&|')
 const SHELLS = set('sh bash zsh dash ksh fish')
@@ -1405,6 +1463,18 @@ function shellCall(args: readonly string[]): { command: string | undefined; rc: 
   return { command: undefined, rc, script: rest[0], words: rest.slice(1) }
 }
 
+/** TRDD-F3A04NRW: the variables printf -v or print -v sets: the word after -v (or after a group of letters that ends in v), or what follows -v in the same word. */
+function printTargets(args: readonly string[]): string[] {
+  const found: string[] = []
+  for (let i = 0; i < args.length && args[i] !== '--' && args[i]!.startsWith('-'); i++) {
+    const option = /^-[A-Za-z]*v(.*)$/.exec(args[i]!)
+    if (option === null) continue
+    const target = option[1] !== '' ? option[1] : args[++i]
+    if (target !== undefined) found.push(target)
+  }
+  return found
+}
+
 function program(read: Reading, scope: Scope, args: readonly string[], from: From): void {
   const first = args[0]
   if (first === undefined) return
@@ -1428,6 +1498,10 @@ function program(read: Reading, scope: Scope, args: readonly string[], from: Fro
     read.sources.push({ path: sourceAt(scope.cwd, file), cwd: scope.cwd })
   }
   if (TYPISTS.has(name)) read.starts ??= typedAutomation(rest.join(' '))
+  // TRDD-F3A04NRW: after these a program's name may run something else (cleanAt).
+  if (name === 'alias' || name === 'hash' || name === 'enable') docs.defined = true
+  // TRDD-F3A04NRW: printf -v (bash, zsh) and print -v (zsh) set a variable to what they print.
+  if (name === 'printf' || name === 'print') for (const target of printTargets(rest)) assign(scope, target, [OPEN], false)
   if (name === 'cd' || name === 'pushd' || name === 'chdir') {
     const to = operands(rest)[0] ?? '~'
     scope.cwd = to === '-' ? OPEN : joined(scope.cwd, to)
@@ -1436,12 +1510,19 @@ function program(read: Reading, scope: Scope, args: readonly string[], from: Fro
   } else if (name === 'popd') {
     scope.cwd = OPEN
   } else if (/^(?:export|declare|typeset|local|readonly)$/.test(name)) {
+    // TRDD-F3A04NRW: a value they set never counts as the command's own text (their words are seen here only as expanded),
+    // a name reference (-n) stands for another variable, and a name that cannot be read may be any variable.
+    const reference = rest.some((arg) => /^-[A-Za-z]*n/.test(arg))
     for (const arg of rest) {
       const at = arg.indexOf('=')
-      if (at > 0) scope.vars.set(arg.slice(0, at), [arg.slice(at + 1)])
+      if (at > 0) assign(scope, arg.slice(0, at), reference ? [OPEN] : [arg.slice(at + 1)], false)
+      else if (arg.includes(OPEN)) assign(scope, OPEN, [OPEN], false)
     }
   } else if (/^(?:read|mapfile|readarray|getopts)$/.test(name)) {
-    for (const arg of operands(rest)) scope.vars.set(arg, [OPEN])
+    // TRDD-F3A04NRW: with no name, read sets REPLY and mapfile MAPFILE; getopts also sets OPTARG and OPTIND.
+    const given = operands(rest)
+    const targets = given.length > 0 ? given : [name === 'read' ? 'REPLY' : 'MAPFILE']
+    for (const target of name === 'getopts' ? [...targets, 'OPTARG', 'OPTIND'] : targets) assign(scope, target, [OPEN], false)
   } else if (name === 'eval') {
     walk(read, rest.join(' '), scope, from.depth + 1)
   } else if (name === '.' || name === 'source') {
@@ -1527,7 +1608,7 @@ function program(read: Reading, scope: Scope, args: readonly string[], from: Fro
 /** The literal text of a word with no quote and nothing to expand: how a reserved word is spelled. */
 const plainText = (word: Word | undefined): string | undefined => (word?.length === 1 && word[0]!.kind === 'text' && !word[0]!.quoted ? unbraced(word[0]!.text) : undefined)
 
-/** The variables a reading starts with, set by no command: a word that holds one of them unchanged is still the command's own (copiesDoc). */
+/** The variables a reading starts with, set by no command: a word that holds one of them is still the command's own (ownPiece), and cleanAt asks whether the command set one. */
 const PRESET: ReadonlyMap<string, readonly string[]> = new Map([
   ['HOME', ['~']],
   ['TMPDIR', ['/tmp']],
@@ -1538,15 +1619,15 @@ const LAST_WORD = /\$\{?(?:_|BASH_COMMAND|BASH_ARGV)(?![A-Za-z0-9_])/
 
 /**
  * TRDD-F3A04NRW point 1: whether a step only copies its here-documents into a file: cat with its output in a file, or tee;
- * its output not piped on; nothing run in its words, the names of its files or an unquoted here-document; and no variable
- * the command itself set (read R, a for loop, R=$(cat <<EOF ...): such a value may come from a here-document's text). WHY:
- * a subagent's report that only mentioned a card was refused when the report's own path started with a variable
- * (cat > "$R/x.md" <<EOF), which 0.5.0 passed.
+ * its output not piped on; its words and the names of its files the command's own text (ownWords), and nothing run in an
+ * unquoted here-document. A variable the command set from what is not its own text does not count (read R, a for loop,
+ * R=$(cat <<EOF ...): such a value may come from a here-document's text). WHY: a subagent's report that only mentioned a
+ * card was refused when the report's own path started with a variable (cat > "$R/x.md" <<EOF), which 0.5.0 passed.
  */
-function copiesDoc(step: Extract<Step, { kind: 'command' }>, scope: Scope): boolean {
+function copiesDoc(step: Extract<Step, { kind: 'command' }>, scope: Scope, clean: boolean): boolean {
   const program = headOf(step)
   if (step.pipesOut || (program !== 'tee' && !(program === 'cat' && step.redirects.some((redirect) => WRITING_OPS.has(redirect.op))))) return false
-  if (!ownWords(step, scope)) return false
+  if (!ownWords(step, scope, clean)) return false
   return step.redirects.every(({ op, word, body }) => (op !== '<<' && op !== '<<-') || word.some((piece) => piece.quoted) || runsIn(body ?? '').length === 0)
 }
 
@@ -1556,25 +1637,74 @@ function headOf(step: Extract<Step, { kind: 'command' }>): string | undefined {
   return head === undefined ? undefined : programName(head)
 }
 
-/** Whether every word and file name of a step is plain text or a variable the command did not set: nothing runs in it. */
-function ownWords(step: Extract<Step, { kind: 'command' }>, scope: Scope): boolean {
-  const own = (piece: Piece): boolean => {
-    if (piece.kind === 'text') return true
-    if (piece.kind !== 'var' || piece.text === '') return false
-    const value = scope.vars.get(piece.text)
-    // ubs:ignore -- compares the value of a shell variable with the one it starts with; nothing is authenticated.
-    return value === undefined || value.join('\n') === PRESET.get(piece.text)?.join('\n')
-  }
-  return [...step.words, ...step.redirects.map((redirect) => redirect.word)].flat().every(own)
+/** Whether every word and file name of a step is the command's own text (ownPiece): nothing in it comes from what a step wrote, read or ran. */
+const ownWords = (step: Extract<Step, { kind: 'command' }>, scope: Scope, clean: boolean): boolean =>
+  [...step.words, ...step.redirects.map((redirect) => redirect.word)].flat().every((piece) => ownPiece(piece, scope, clean))
+
+/**
+ * TRDD-F3A04NRW: whether a piece of a word is the command's own text. WHY: the text that a step only copies into a file is
+ * kept apart as data (copiesDoc), which holds only while nothing a step wrote, read or ran can become the copy's path. A
+ * text is the command's own; so is a variable it did not set (its environment); one it set counts as the text it was set
+ * to, put in its place, however many steps deep (assign: a report's own path in "$F" after F="$OUT/x.md", passed by 0.5.0,
+ * was refused). A substitution counts only where its output is such text or cannot be steered by the command (ownRun).
+ */
+function ownPiece(piece: Piece, scope: Scope, clean: boolean): boolean {
+  if (piece.kind === 'text') return true
+  if (piece.kind === 'run') return ownRun(piece.text, scope, clean)
+  return piece.kind === 'var' && piece.text !== '' && !scope.foreign.has(ANY) && !scope.foreign.has(piece.text)
 }
+
+/** A word of date that prints numbers and separators alone (+%Y%m%d_%H%M%S%z): no letter and no slash for a format to spell a path with. */
+const DATE_WORD = /^(?:-u|--utc|\+(?:%[YmdHMSzsjyFTuN%]|[0-9_:.T+-])*)$/
+/** The main checkout as the rule of reports finds it (git worktree list --porcelain | sed -n '1s/^worktree //p'), word by word. */
+const MAIN_CHECKOUT = JSON.stringify([
+  ['git', 'worktree', 'list', '--porcelain'],
+  ['sed', '-n', '1s/^worktree //p'],
+])
+/** The text of a word made of text alone; undefined when anything in it is expanded. */
+const literalOf = (word: Word): string | undefined => (word.every((piece) => piece.kind === 'text') ? word.map((piece) => piece.text).join('') : undefined)
+
+/**
+ * TRDD-F3A04NRW: the command substitutions whose output is the command's own: dirname of a word of its own whose last part
+ * can be read (dirnameOf); date with a format of numbers alone; and the main checkout from git (MAIN_CHECKOUT), while the
+ * command has changed nothing git reads (cleanAt; git worktree list follows no core.worktree). WHY these alone: any other
+ * program may print what the command wrote or read before (cat, read, ls, find), and a format with letters may spell a
+ * design path (date +design).
+ */
+function ownRun(text: string, scope: Scope, clean: boolean): boolean {
+  const dirname = dirnameOf(text, scope)
+  if (dirname !== undefined) return dirname.word.every((piece) => ownPiece(piece, scope, clean))
+  if (!/^\s*(?:date|git)\s/.test(text)) return false
+  const steps = stepsOf(text)
+  const words: string[][] = []
+  for (const step of steps) {
+    const each = step.kind === 'command' && step.redirects.length === 0 ? step.words.map(literalOf) : [undefined]
+    if (each.some((word) => word === undefined)) return false
+    words.push(each as string[])
+  }
+  if (words.length === 1 && words[0]![0] === 'date') return words[0]!.slice(1).every((word) => DATE_WORD.test(word))
+  const first = steps[0]
+  return clean && JSON.stringify(words) === MAIN_CHECKOUT && first?.kind === 'command' && first.pipesOut
+}
+
+/**
+ * TRDD-F3A04NRW: whether nothing the reading has seen so far could change what git gives as the main checkout: no write,
+ * nothing run or sourced, no folder changed, no variable set (GIT_DIR, HOME, PATH) and no function, alias or hash made.
+ * What a program this reader does not know does stays unseen (A GUARD, NOT A SANDBOX, at the top of this file). An
+ * interpreter run before (docs.code) also makes every here-document count (readAs), so no test can tell the two apart;
+ * the check stays, since relaxing none is the order. Asked at each step, so it looks at the few preset variables alone:
+ * any other the command set makes the map larger than PRESET.
+ */
+const cleanAt = (read: Reading, scope: Scope): boolean =>
+  doesNothing(read) && !docs.code && !docs.defined && scope.cwd === docs.cwd && scope.foreign.size === 0 && scope.vars.size === PRESET.size && [...PRESET].every(([name, values]) => scope.vars.get(name) === values)
 
 /**
  * The coordinator's order of 2026-12-27 (TRDD-F3A04NRW point 1): mkdir makes a folder and reads no file, so in a command that
  * copies a here-document into a file its writes join those of the copy (mkdir -p "$R" && cat > "$R/x.md" <<EOF, the usual
- * way a report is written, which 0.5.0 passed). Only with words of its own: a substitution in it runs a command, and no
- * other program joins.
+ * way a report is written, which 0.5.0 passed). Only with words of its own (ownWords): a substitution in it runs a command,
+ * of which only those ownRun reads count, and no other program joins.
  */
-const makesFolder = (step: Extract<Step, { kind: 'command' }>, scope: Scope): boolean => headOf(step) === 'mkdir' && ownWords(step, scope)
+const makesFolder = (step: Extract<Step, { kind: 'command' }>, scope: Scope, clean: boolean): boolean => headOf(step) === 'mkdir' && ownWords(step, scope, clean)
 
 /**
  * TRDD-F3A04NRW points 2 and 7: the role of each word of a simple command. 'ran' for the program, 'said' for what is
@@ -1620,8 +1750,9 @@ function rolesOf(args: readonly string[]): Role[] {
 function command(read: Reading, step: Extract<Step, { kind: 'command' }>, scope: Scope, depth: number): void {
   // TRDD-F3A04NRW point 1: a step that only copies its here-documents into a file keeps their paths apart, and the unsure
   // target of the copy with them; so does a mkdir (makesFolder); readAs counts them once the whole command is read.
-  const copies = copiesDoc(step, scope)
-  const makes = !copies && makesFolder(step, scope)
+  const clean = cleanAt(read, scope)
+  const copies = copiesDoc(step, scope, clean)
+  const makes = !copies && makesFolder(step, scope, clean)
   if (copies && step.redirects.some(({ op }) => op === '<<' || op === '<<-')) docs.doc = true
   const outer = read.unsure
   if (copies || makes) read.unsure = false
@@ -1666,31 +1797,44 @@ function commandStep(read: Reading, step: Extract<Step, { kind: 'command' }>, sc
     }
   }
   const words = [...step.words]
-  const assigned: Array<[string, string[]]> = []
+  // TRDD-F3A04NRW: the assignments in front of a command, each read with those before it on the line, as the shell reads
+  // them (A="$(cat f)" B="$A" sets B from the file). They hold for that command alone: in front of a command, what they
+  // changed is put back before its words are read. WHY not a copy of the scope: a copy for every step made a command of
+  // thousands of assignments take seconds to read, where it took a tenth of a second.
+  const before: Array<[string, readonly string[] | undefined, boolean]> = []
   for (; words.length > 0; words.shift()) {
     const plain = plainText(words[0])
     if (plain !== undefined && RESERVED.has(plain)) continue
     if (plain === 'function') {
+      docs.defined = true
       words.shift()
       continue
     }
     const head = words[0]![0]
     const setting = head?.kind === 'text' && !head.quoted ? /^([A-Za-z_]\w*)(\+?)=/.exec(head.text) : null
     if (setting === null || head === undefined) break
-    const values = valuesOf([{ ...head, text: head.text.slice(setting[0].length) }, ...words[0]!.slice(1)], scope, false)
+    const word: Word = [{ ...head, text: head.text.slice(setting[0].length) }, ...words[0]!.slice(1)]
+    const values = valuesOf(word, scope, false)
     for (const value of values) named(read, scope, value)
-    assigned.push([setting[1]!, setting[2] === '+' ? [OPEN] : values])
+    const appended = setting[2] === '+'
+    const own = !appended && word.every((piece) => ownPiece(piece, scope, cleanAt(read, scope)))
+    before.push([setting[1]!, scope.vars.get(setting[1]!), scope.foreign.has(setting[1]!)])
+    assign(scope, setting[1]!, appended ? [OPEN] : values, own)
   }
-  if (words.length === 0) {
-    for (const [name, values] of assigned) scope.vars.set(name, values)
-    return
-  }
+  if (words.length === 0) return
+  if (!SPECIAL.has(plainText(words[0]) ?? ''))
+    for (const [name, values, foreign] of before.reverse()) {
+      if (values === undefined) scope.vars.delete(name)
+      else scope.vars.set(name, values)
+      if (!foreign) scope.foreign.delete(name)
+    }
   const keyword = plainText(words[0])
   if (keyword === 'case') return
   if (keyword === 'for' || keyword === 'select') {
     const values = plainText(words[2]) === 'in' ? words.slice(3).flatMap((word) => valuesOf(word, scope)) : [OPEN]
     for (const value of values) named(read, scope, value)
-    scope.vars.set(plainText(words[1]) ?? '', values.length === 0 || values.length > MANY ? [OPEN] : values)
+    // TRDD-F3A04NRW: a loop's variable stands for words the shell may take from the disk (a glob), never for the command's own text.
+    assign(scope, plainText(words[1]) ?? '', values.length === 0 || values.length > MANY ? [OPEN] : values, false)
     return
   }
   const args = words.flatMap((word) => valuesOf(word, scope))
@@ -1706,7 +1850,12 @@ function walk(read: Reading, text: string, scope: Scope, depth: number): void {
   }
   const outer: Scope[] = []
   let now = scope
+  let previous: Step['kind'] | undefined
   for (const step of stepsOf(text)) {
+    // TRDD-F3A04NRW: () with nothing in it follows a function's name (git() { ...; }): that program may then be the
+    // function (cleanAt).
+    if (step.kind === 'close' && previous === 'open') docs.defined = true
+    previous = step.kind
     if (step.kind === 'open') {
       outer.push(now)
       now = copyOf(now)
@@ -1738,7 +1887,7 @@ export function readCommand(text: string, cwd = '.'): Reading {
     const read = reading('shell')
     read.unsure = true
     read.usesLast = true
-    named(read, { cwd, vars: new Map() }, unmarked(text))
+    named(read, { cwd, vars: new Map(), foreign: new Set() }, unmarked(text))
     return read
   } finally {
     ;({ dialect, diverged, work, budget, docs } = outer)
@@ -1749,10 +1898,10 @@ export function readCommand(text: string, cwd = '.'): Reading {
 function readAs(text: string, cwd: string): Reading {
   work = 0
   budget = WORK_BASE + WORK_PER_CHARACTER * text.length
-  docs = { names: new Set(), unsure: false, code: false, copied: 0, doc: false, made: 0, madeUnsure: false }
+  docs = { names: new Set(), unsure: false, code: false, copied: 0, doc: false, made: 0, madeUnsure: false, cwd, defined: false }
   const read = reading('shell')
   read.usesLast = LAST_WORD.test(text)
-  walk(read, unmarked(text), { cwd, vars: new Map(PRESET) }, 0)
+  walk(read, unmarked(text), { cwd, vars: new Map(PRESET), foreign: new Set() }, 0)
   // TRDD-F3A04NRW point 1: the paths of a here-document that a step only copied into a file count when the command could
   // read that file as code or paths: it sources or runs a shell file, runs an interpreter or a program whose name cannot
   // be read, writes anything else (rsync --files-from, tar -T and the like read a list of paths), or is unsure for
@@ -1804,7 +1953,7 @@ export function readPowerShell(text: string): Reading {
   const read = reading('shell')
   read.cli = readCommand(slashed).cli
   read.unsure = POWERSHELL_WRITE.test(text.replace(/\d?>\s*(?:\$null|&\d)/gi, ''))
-  named(read, { cwd: '.', vars: new Map() }, slashed)
+  named(read, { cwd: '.', vars: new Map(), foreign: new Set() }, slashed)
   return read
 }
 
