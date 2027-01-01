@@ -26,15 +26,15 @@
  *     A doctor that guesses `complete` deletes real work from the board.
  *
  * THE UNCERTAINTY LAW (USER, 2026-07-13): "when in doubt, put it in todo."
- * A TRDD whose column cannot be determined gets `todo` — never `complete`, never a
- * silent omission. `todo` is the honest answer to "we do not know", and it keeps the
- * card VISIBLE, which is the only property that matters.
+ * A TRDD whose column cannot be determined gets a resting one — never `complete`, never a
+ * silent omission, so that the card stays VISIBLE. Since 3.0.0 that is `backburner` (3P-TRDD-11,
+ * `defaultColumnForMissing`), because `todo` now says that the card is approved and designed.
  */
 import fs from 'fs'
 import path from 'path'
 import { execFileSync } from 'child_process'
 import { OBSOLETE_BOX_FORM, bodyStartIndex, bodyStateClaimLines, countAcceptanceBoxes } from './trdd-body'
-import { TRDD_ZONES, type TrddZone, type ParsedTrdd, findTrddInSibling, listTrddFiles, parseTrddFile, appendApprovalLog, isoLocal, removeFrontmatterField, setFrontmatterField } from './trdd-store'
+import { TRDD_ZONES, type TrddZone, type ParsedTrdd, findTrddInSibling, listTrddFiles, nameFaults, parseTrddFile, appendApprovalLog, isoLocal, removeFrontmatterField, setFrontmatterField } from './trdd-store'
 import { DEPENDENCY_FORMS, declaresDependencies, dependenciesFromBlockedBy, dependencyEdits, dependencyList, dependencyValue, idList, openDependencies, type ColumnOf, type Dependency } from './trdd-dependencies'
 import { unknownFields } from './trdd-fields'
 import { keyPhraseRefusal } from './trdd-key-phrases'
@@ -59,8 +59,7 @@ import {
   type ViolationKind,
 } from './trdd-graph'
 // BRACKET_COLUMNS / VALID_COLUMNS / isPipelineStateValue / WORKING_COLUMNS / AUTHORITY_RANK /
-// TIER_TO_REQUIREMENT moved to lib/trdd-vocabulary.ts (a LEAF module) so the write-time gate
-// (lib/trdd-edit-guard.ts, called FROM trdd-store.ts::editTrdd) can share this grammar without
+// TIER_TO_REQUIREMENT moved to lib/trdd-vocabulary.ts (a LEAF module) so the write-time gates can share this grammar without
 // closing a cycle back through trdd-store.ts. Imported AND re-exported here — imported for this
 // file's own use below, re-exported so every existing importer of this module is unaffected.
 import {
@@ -77,6 +76,7 @@ import {
   statusForZone,
   isDefinitiveCard,
   bodyClaimVerdict,
+  tellsColumnHistory,
   parseDecisionBlocker,
   NPT_GATED_COLUMNS,
 } from './trdd-vocabulary'
@@ -115,7 +115,7 @@ const graphRuleCode = (kind: ViolationKind) => `GRAPH-${kind.replace(/([A-Z])/g,
  * from the same helpers their emission sites call, never re-typed; `lintCorpus`'s `add()` checks every code at runtime.
  */
 const LINT_RULE_LITERALS = [
-  'UNPARSEABLE', 'ID-DUPLICATE', 'LEGACY-REFUSED-FOLDER', 'COLUMN-MISSING', 'COLUMN-UNKNOWN',
+  'UNPARSEABLE', 'FILENAME-MALFORMED', 'ID-DUPLICATE', 'LEGACY-REFUSED-FOLDER', 'COLUMN-MISSING', 'COLUMN-UNKNOWN',
   'STATUS-HOLDS-COLUMN-VALUE', 'STATUS-INVALID', 'STATUS-ZONE-MISMATCH', 'STATUS-MISSING',
   'SCOPE-CONTRADICTS-PATH', 'CARD-STORED-OUTSIDE-CORPUS', 'DATE-NOT-LOCAL-OFFSET', 'BODY-STATE-CLAIM',
   'DESIGN-BODY-DIVIDER-DUPLICATE', 'DESIGN-INCLUDED-MISMATCH', 'DESIGN-APPROVED-WITHOUT-INCLUDED',
@@ -214,6 +214,8 @@ export interface Card {
    * to an integer IN THE STREAM, same reason as the fields above. 0 = no design body.
    */
   designDividers: number
+  /** How each date field that the reader took as an instant is written in the header (TRDD-4KCOFB8H). Empty for a card with none. */
+  dateText: Record<string, string>
 }
 
 /** Counts `<!-- @trdd:design-body -->` occurrences that sit alone on their own line (3P-TRDD-13). */
@@ -258,7 +260,7 @@ export function parseIsoMs(v: unknown): number | null {
  *  - BLOCKQUOTED lines (`> …`) are skipped — a quoted example or a relayed report is
  *    evidence, not the card's own claim.
  *
- * Returns the raw claimed value of the FIRST claim, or '' when the body makes no claim.
+ * Returns the raw claimed value of the FIRST claim, or '' when the body makes no claim. A line that tells how the card moved claims nothing.
  *
  * The WALK is `bodyStateClaimLines` from `lib/trdd-body.ts` — the ONE walker. It used to be
  * a private copy here, and the archived-card write gate needed the same walk ("is this line
@@ -267,8 +269,11 @@ export function parseIsoMs(v: unknown): number | null {
  * gate now ask the same function.
  */
 export function findBodyStateClaim(body: string): string {
-  return bodyStateClaimLines(body.split('\n'))[0]?.claim ?? ''
+  return currentStateClaim(body.split('\n'))?.claim ?? ''
 }
+
+/** The first line of the body that says where the card IS: what lint reports is what `fix` takes out (issue 78). */
+export const currentStateClaim = (lines: readonly string[]) => bodyStateClaimLines(lines).find(({ claim }) => !tellsColumnHistory(claim))
 
 /**
  * Where the BODY begins — index of the first line after the closing `---`, or 0 when there is
@@ -372,7 +377,7 @@ export function removeBodyStateClaimLine(text: string): string | null {
   const lines = text.split('\n')
   const bodyStart = bodyStartIndex(lines)
   if (bodyStart === null) return null // frontmatter opened and never closed: nothing is body yet
-  const hit = bodyStateClaimLines(lines)[0]
+  const hit = currentStateClaim(lines)
   if (!hit) return null
   lines.splice(hit.index, 1)
   return lines.join('\n')
@@ -453,6 +458,16 @@ function inHeader(text: string, pattern: RegExp, to: string): string {
   return header.replace(pattern, to) + text.slice(header.length)
 }
 
+/** The finding on a time that is not written with a local offset, in the words that fit how it is written (TRDD-4KCOFB8H). */
+function offFormatFinding(field: string, text: string): string {
+  const form = 'the mandated form is `%Y-%m-%dT%H:%M:%S%z`, a local offset written as +0200'
+  const repair = 'Auto-fix CONVERTS the instant it already holds; it never stamps `now`'
+  if (/z$/i.test(text)) return `\`${field}:\` carries a UTC-\`Z\` instant; ${form} — two date dialects in one grep-first corpus. ${repair}`
+  if (/[+-]\d{1,2}:\d{2}$/.test(text)) return `\`${field}: ${text}\` writes the offset with a colon; ${form}. ${repair}`
+  if (/\d:\d{2}(\.\d+)?[ \t]*[+-]\d/.test(text)) return `\`${field}: ${text}\` writes its offset in another form; ${form}. ${repair}`
+  return `\`${field}: ${text}\` has no offset, so it is read as UTC; ${form}. ${repair}`
+}
+
 function offFormatDatetime(v: unknown): Date | null {
   if (!(v instanceof Date) || Number.isNaN(v.getTime())) return null
   const noTimeOfDay =
@@ -531,8 +546,15 @@ export function loadCorpus(designDir: string, onUnreadable?: (file: string, erro
   for (const zone of TRDD_ZONES) {
     for (const file of listTrddFiles(designDir, zone)) {
       let parsed: ParsedTrdd | null = null
+      let dated: string[] = []
+      let header = ''
       try {
         parsed = parseTrddFile(file, zone)
+        // TRDD-4KCOFB8H: the reader turns a time with a colon in its offset, or with none, into an instant, and its text is lost with that. The
+        // second read stands here, so that a file that goes between the two is unreadable like any other.
+        const fm = parsed?.frontmatter ?? {}
+        dated = Object.keys(fm).filter((key) => fm[key] instanceof Date)
+        if (dated.length) header = headerPart(fs.readFileSync(file, 'utf-8'))
       } catch (err) {
         if (!onUnreadable) throw err
         onUnreadable(file, err as Error)
@@ -543,7 +565,9 @@ export function loadCorpus(designDir: string, onUnreadable?: (file: string, erro
         continue
       }
       const body = parsed.body ?? ''
+      const written = (key: string): string => new RegExp(`^${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:[ \\t]*(.*)$`, 'm').exec(header)?.[1]?.replace(/(?<!\s)\s+#.*$/, '').trim() ?? ''
       cards.push({
+        dateText: Object.fromEntries(dated.map((key) => [key, written(key)])),
         id: normalizeTrddRef(parsed.id),
         zone,
         filePath: file,
@@ -623,6 +647,18 @@ export function lintCorpus(designDir: string): DoctorReport {
       id: '?',
       filePath: file,
       message: 'file matches a TRDD filename but the store cannot parse it — it is invisible to every board query',
+      autofixable: false,
+    })
+  }
+
+  // TRDD-73XF7B5U: a name that is not a card's is never listed, so it never reached `unparsed` above and nothing said it was there.
+  for (const file of nameFaults(designDir).misnamed) {
+    add({
+      rule: 'FILENAME-MALFORMED',
+      severity: 'error',
+      id: '?',
+      filePath: file,
+      message: 'no command reads this file, so its card is on no board: a card file is named TRDD-<YYYYMMDD_HHMMSS><+HHMM>-<id of 8 letters or digits>-<slug>.md. Rename it to that form, or, if it is no card, to a name that does not begin with TRDD-',
       autofixable: false,
     })
   }
@@ -738,6 +774,8 @@ export function lintCorpus(designDir: string): DoctorReport {
     // `--fix` insert a duplicate. UNPARSEABLE was already raised for this card above; that is
     // the one true thing there is to say about it until a human repairs the YAML.
     if (c.parseError) continue
+    // Issue 78: nobody may write an archived card, so what only a write could clear is a warning there; its message ends with this.
+    const frozen = c.zone === 'archived' ? ' — history: archived cards are immutable (D8)' : ''
 
     const fmHas = (k: string) => c.fm[k] !== undefined && c.fm[k] !== null && String(c.fm[k]) !== ''
 
@@ -1028,7 +1066,7 @@ export function lintCorpus(designDir: string): DoctorReport {
         severity: 'warn',
         id: c.id,
         filePath: c.filePath,
-        message: `\`${field}:\` carries a UTC-\`Z\` instant instead of the mandated \`%Y-%m-%dT%H:%M:%S%z\` local offset — two date dialects in one grep-first corpus. Auto-fix CONVERTS the instant it already holds; it never stamps \`now\``,
+        message: offFormatFinding(field, c.dateText[field] ?? ''),
         autofixable: true,
       })
     }
@@ -1044,6 +1082,8 @@ export function lintCorpus(designDir: string): DoctorReport {
     // is true; a duplicate is merely a second copy waiting to go stale.
     if (c.bodyStateClaim) {
       const agrees = bodyClaimAgreesWithColumn(c.bodyStateClaim, c.column)
+      // TRDD-14GVNSRV: the claim is a line of the text, of any length. A finding shows at most 200 characters of it.
+      const shown = c.bodyStateClaim.length > 200 ? `${c.bodyStateClaim.slice(0, 199)}…` : c.bodyStateClaim
       // A v1-era card (UUID filename) predates the `column:` vocabulary: its `**Status:**` line
       // was the ONLY state field it ever had, so a mismatch there is history, not two live
       // claims. And rule 12 freezes it once archived, so ERROR names a defect nobody may repair
@@ -1052,12 +1092,12 @@ export function lintCorpus(designDir: string): DoctorReport {
       const v1Filename = /TRDD-[0-9a-f]{8}-[0-9a-f]{4}-/i.test(path.basename(c.filePath))
       add({
         rule: 'BODY-STATE-CLAIM',
-        severity: agrees || v1Filename ? 'warn' : 'error',
+        severity: agrees || v1Filename || frozen ? 'warn' : 'error',
         id: c.id,
         filePath: c.filePath,
         message: agrees
-          ? `the body restates the pipeline position ("${c.bodyStateClaim}") that \`column: ${c.column}\` already owns — a second copy, free to go stale (3P-TRDD-10)`
-          : `the body claims "${c.bodyStateClaim}" while \`column: ${c.column}\` — the card asserts TWO states at once, and a reader nineteen lines in believes the body (3P-TRDD-10). Which is true is a judgement, so this is never auto-repaired`,
+          ? `the body restates the pipeline position ("${shown}") that \`column: ${c.column}\` already owns — a second copy, free to go stale (3P-TRDD-10)`
+          : `the body claims "${shown}" while \`column: ${c.column}\` — the card asserts TWO states at once, and a reader nineteen lines in believes the body (3P-TRDD-10). Which is true is a judgement, so this is never auto-repaired${frozen}`,
         // Only the AGREEING case is derivable: drop the redundant line. A disagreement must
         // never be auto-resolved — picking one silently is how a tool loses work.
         //
@@ -1328,7 +1368,9 @@ export function lintCorpus(designDir: string): DoctorReport {
     // every terminal transition after it.
     const CHECKLIST_GATED = ['complete', 'completed', 'published', 'live']
     if (CHECKLIST_GATED.includes(c.column)) {
-      const day = frontmatterDay(c.fm['updated'])
+      // TRDD-4KCOFB8H: the day is the one the line names. Read off the parsed instant it was the UTC day, one early for a night time.
+      // A day or month of one digit is read by the parser alone, so its answer is asked when the text gives none.
+      const day = frontmatterDay(c.dateText['updated']) || frontmatterDay(c.fm['updated'])
       // An unparseable `updated:` FAILS OPEN: the boundary cannot be evaluated, and skipping
       // would silently grandfather the card forever — the gate must flag, never silently
       // skip, when its own input is garbage (TRDD-PTFPGSLV). The boundary itself is an
@@ -1606,10 +1648,10 @@ export function lintCorpus(designDir: string): DoctorReport {
         add({
           rule: 'ORDER-NPT-VIOLATED',
           related: openNpt,
-          severity: 'error',
+          severity: frozen ? 'warn' : 'error',
           id: c.id,
           filePath: c.filePath,
-          message: `is '${c.column}' (dispatch, dev or later) while its NPT(s) ${openNpt.join(', ')} are unfinished — an NPT must complete BEFORE the parent is put in development. This card is being built/tested/reviewed against a prerequisite that does not exist yet`,
+          message: `is '${c.column}' (dispatch, dev or later) while its NPT(s) ${openNpt.join(', ')} are unfinished — an NPT must complete BEFORE the parent is put in development. This card is being built/tested/reviewed against a prerequisite that does not exist yet${frozen}`,
           autofixable: false,
         })
       }
@@ -1789,12 +1831,12 @@ export function lintCorpus(designDir: string): DoctorReport {
           add({
             rule: 'DANGLING-REF',
             related: [k],
-            severity: 'error',
+            severity: frozen ? 'warn' : 'error',
             id: c.id,
             filePath: c.filePath,
             message: field === 'superseded-by'
-              ? `\`superseded-by:\` cites TRDD-${k}, which does not exist in either root — a card superseded by nothing is a card silently removed from the board`
-              : `\`supersedes:\` cites TRDD-${k}, which does not exist in either root — the replacement names a card nobody can find`,
+              ? `\`superseded-by:\` cites TRDD-${k}, which does not exist in either root — a card superseded by nothing is a card silently removed from the board${frozen}`
+              : `\`supersedes:\` cites TRDD-${k}, which does not exist in either root — the replacement names a card nobody can find${frozen}`,
             autofixable: false,
           })
         }
@@ -2334,8 +2376,8 @@ export function referenceNeighbourhood(cards: readonly Card[], targetId: string)
 /**
  * Repair the mechanical defects. Returns what it changed; writes nothing when `dryRun`.
  *
- * It will NOT invent a column. Every unknown column becomes `todo` — the honest answer
- * to "we do not know", and the only one that keeps the card visible.
+ * A card without a column gets the one of `defaultColumnForMissing`, which keeps it visible. A column with an unknown value is reported and
+ * left as it is: which one was meant is for a person to say.
  */
 export function fixCorpus(
   designDir: string,
@@ -2553,7 +2595,7 @@ export function fixCorpus(
           // (a) redundant pipeline state alongside a live column → drop it. Never let the
           // dead spelling overwrite the live one.
           const agrees = mappedFromV1 === c.column || statusKey === c.column
-          text = inHeader(text, /^status:.*\n/m, '')
+          text = inHeader(text, /^status:.*\r?\n/m, '')
           record(
             // The two sub-cases are NOT the same kind of repair, which is why the verdict is
             // computed rather than fixed. AGREES: the card said one state twice and now says it
@@ -2570,6 +2612,8 @@ export function fixCorpus(
           // (b) the pipeline state is only in `status:` → migrate it to its own field. Safe
           // ONLY because the value is a recognised state; no default, no guess.
           const mapped = mappedFromV1 ?? statusKey
+          // An empty `column:` line goes first: beside it the migrated one would be a second key, which no reader takes (TRDD-0LZ1720D).
+          text = inHeader(text, /^column:.*\r?\n/m, '')
           text = inHeader(text, /^status:.*$/m, `column: ${mapped}`)
           col = mapped
           // SEMANTIC, though the VALUE is unchanged: no consumer reads `status:` for a pipeline
@@ -2642,7 +2686,7 @@ export function fixCorpus(
           if (!line.test(headerPart(text))) continue
           const converted = isoLocal(dt).iso
           text = inHeader(text, line, `${field}: ${converted}`)
-          record('mechanical', `${field}: re-spelled from a UTC-\`Z\` instant to the mandated local offset (${converted}) — same instant`)
+          record('mechanical', `${field}: re-spelled with the mandated local offset (${converted}) — same instant`)
         }
         // BLOCKER-FIELD-RETIRED (TRDD-8S2Q4MOA). MECHANICAL: nothing reads the fields, so the card asserts the same without them.
         if (!isDefinitiveCard(col, c.zone)) {
