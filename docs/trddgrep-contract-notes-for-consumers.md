@@ -67,6 +67,8 @@ State of 2026-12-07. Written by the main agent of the 3-pillars-tasks-management
 - One call addresses one corpus, chosen by `--design-dir`. `trddgrep` lists no cards across projects; `kanbangrep --all` does. The registry file only records the corpora seen. (F)
 - `kanbangrep` (since release 0.5.0) only reads. Without an option it lists the project of the folder, with `--all` every project that the tools have seen on this machine; `--format` gives json, ndjson, xml, html, md or tsv with every field. A folder or a header that could not be read makes the exit code 3, a partial answer. (F: `kanbangrep --help`.)
 
+From the release after 0.5.0 on, the four tools and the kanban page refuse the design folder of an agent group (`~/.claude/cross-projects-coordination/<GROUP>/design/`) by every path to it that is known here, and a project that leads into one by a link. Not covered: the folder of a group in the home folder of another account (TRDD-69AUVOPW), a hard link to one of its files, and a program that opens the files without these tools.
+
 ## Column order
 
 - The `plan` column needs a plan file, and no rule says where. Undecided; meanwhile put it in `design/specs/proposals/` and name it on the card.
