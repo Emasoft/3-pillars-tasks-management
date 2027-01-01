@@ -33,6 +33,8 @@ const LONG = {
   'groups of braces': (n) => '{a,b}'.repeat(10 * n),
   'one path of many folders': (n) => `rm ${'a/'.repeat(5_000 * n)}`,
   'many commands': (n) => 'echo x > a; '.repeat(1_000 * n),
+  // TRDD-F3A04NRW point 6: the dots that end a word were cut with /[.:!?]+$/, which tried every start of a long run of them.
+  'a run of dots before a letter': (n) => `ls x${'.'.repeat(5_000 * n)}a`,
 }
 
 test('long commands are read in little work', () => {
