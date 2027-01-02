@@ -4,7 +4,7 @@ title: publish the release after 0.5.0
 column: todo
 status: tasked
 created: 2027-01-01T21:14:50+0100
-updated: 2027-01-02T04:54:20+0100
+updated: 2027-01-02T05:28:19+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: infra
@@ -30,6 +30,7 @@ Work stopped on 2027-01-01, when the project moved to another machine. The USER,
 - The sources, tests, documents and TRDDs of the release are on the branch `release/after-0.5.0`, in a pull request to `main`. Nothing of it is published: `main` is 0.5.0. The branch `development` holds this release and, on top of it, the later work and the working papers that open TRDDs name. Older states were dropped on purpose.
 - The bundles `bin/lib/*.mjs` on the branch are still those of 0.5.0. NEXT ACTION: step 1.
 - 2027-01-02: the old project folder is no longer needed. Two private drafts under Security, Advisories hold what must not be public: GHSA-qv37-wgjj-vc89 (the nine gaps of TRDD-ZOM7DYVB) and GHSA-rgpv-cfrv-gxcf (two reports for TRDD-SIADVR8L). The parity script of TRDD-16ARL81Y is scripts_dev/n5lfrs19-parity.sh on the branch development.
+- 2027-01-02: the detailed history since 2026-11-29 is merged into development. Its commits have new numbers; docs_dev/commit-numbers-20270102.txt gives the new number for each old one that a TRDD names.
 
 ## Why
 
