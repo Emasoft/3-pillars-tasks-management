@@ -1,0 +1,38 @@
+
+hooks/tests/debug-log.test.ts:
+(pass) masking > every secret shape, every e-mail address and every home folder is masked; what is not one stays [143.55ms]
+(pass) masking > a home folder outside the standard places is masked as ~; without one the standard places still are [5.64ms]
+(pass) masking > masking a masked line changes nothing, so a text masked twice reads as it did after the first mask [9.13ms]
+(pass) masking > the home is replaced only where a path segment ends; any case and either Windows slash are masked [17.81ms]
+(pass) masking > a scheme URL loses all of its userinfo, a lone token as well as user:password; a URL without one and an scp-style git address keep theirs [37.33ms]
+(pass) the data folder, the file and its cap > the data folder is named after the install, or inline [3.79ms]
+(pass) the data folder, the file and its cap > a line is added; past the cap the file moves to .1; a line larger than the cap is cut whole characters [45.76ms]
+(pass) the data folder, the file and its cap > a line holds the time and the mod; its own line breaks, a lone carriage return too, are indented under it [2.70ms]
+(pass) the data folder, the file and its cap > only an absolute folder is a place to write [19.28ms]
+(pass) the data folder, the file and its cap > the debug log of a mod is off by default [0.36ms]
+(fail) an event a mod raises > off, the line is masked and nothing is written [25.78ms]
+  Error: ENOENT: no such file or directory, mkdtemp '<workspace>/3-pillars-tasks-management/tests_dev/st-main-verify-20261118_130741+0100-debug-log/no-such-dir/claude-plugin-test-qBhZ7v'
+(fail) an event a mod raises > on, the same line is written masked to the mod file [31.75ms]
+  Error: ENOENT: no such file or directory, mkdtemp '<workspace>/3-pillars-tasks-management/tests_dev/st-main-verify-20261118_130741+0100-debug-log/no-such-dir/claude-plugin-test-25zzNN'
+(fail) an event a mod raises > the agent turns the log on mid-session and the next event is written; off again, the next one is not [1.95ms]
+  Error: ENOENT: no such file or directory, mkdtemp '<workspace>/3-pillars-tasks-management/tests_dev/st-main-verify-20261118_130741+0100-debug-log/no-such-dir/claude-plugin-test-v2QuKI'
+(fail) an event a mod raises > it is listed off among the mod functions, and /requirements-drafts on or off never sets it [7.38ms]
+  Error: ENOENT: no such file or directory, mkdtemp '<workspace>/3-pillars-tasks-management/tests_dev/st-main-verify-20261118_130741+0100-debug-log/no-such-dir/claude-plugin-test-TtkYla'
+(fail) an event a mod raises > an earlier file keeps its lines [7.66ms]
+  Error: ENOENT: no such file or directory, mkdtemp '<workspace>/3-pillars-tasks-management/tests_dev/st-main-verify-20261118_130741+0100-debug-log/no-such-dir/claude-plugin-test-gOYVe1'
+(fail) an event a mod raises > a file at the cap moves to .log.1 and the new line starts a file [25.44ms]
+  Error: ENOENT: no such file or directory, mkdtemp '<workspace>/3-pillars-tasks-management/tests_dev/st-main-verify-20261118_130741+0100-debug-log/no-such-dir/claude-plugin-test-t0rpEe'
+(fail) an event a mod raises > a debug file that cannot be written is said in the debug log, masked, and the session still starts [21.55ms]
+  Error: ENOENT: no such file or directory, mkdtemp '<workspace>/3-pillars-tasks-management/tests_dev/st-main-verify-20261118_130741+0100-debug-log/no-such-dir/claude-plugin-test-mjAweb'
+(fail) an event a mod raises > two events raised together both reach the file, in the order they were raised [107.40ms]
+  Error: ENOENT: no such file or directory, mkdtemp '<workspace>/3-pillars-tasks-management/tests_dev/st-main-verify-20261118_130741+0100-debug-log/no-such-dir/claude-plugin-test-8Shx0C'
+(fail) an event a mod raises > a configuration folder that is not absolute is refused, so nothing is written under the working folder [2.16ms]
+  Error: ENOENT: no such file or directory, mkdtemp '<workspace>/3-pillars-tasks-management/tests_dev/st-main-verify-20261118_130741+0100-debug-log/no-such-dir/claude-plugin-test-tVG0Zp'
+(fail) an event a mod raises > a raised line reaches $.ui.log on one printable line, and the file keeps its own break [36.83ms]
+  Error: ENOENT: no such file or directory, mkdtemp '<workspace>/3-pillars-tasks-management/tests_dev/st-main-verify-20261118_130741+0100-debug-log/no-such-dir/claude-plugin-test-CCBRMd'
+(fail) an event a mod raises > a start failure of a mod without a debug log is masked too [0.98ms]
+  Error: ENOENT: no such file or directory, mkdtemp '<workspace>/3-pillars-tasks-management/tests_dev/st-main-verify-20261118_130741+0100-debug-log/no-such-dir/claude-plugin-test-uAYOK4'
+
+ 10 pass
+ 11 fail
+Ran 21 tests across 1 file. [4.12s]
