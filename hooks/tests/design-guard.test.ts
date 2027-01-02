@@ -1352,6 +1352,21 @@ describe('the plugin itself (point 2)', () => {
   })
 })
 
+describe('a nested session that names the requirements converter (TRDD-WYTB5TM5)', () => {
+  test('a subagent may not start one, a harmless nested session passes, and the main agent may start one', SLOW, async ($, on) => {
+    const w = guardWorld(on)
+    await start($)
+    const refused: Call[] = [
+      bash('claude -p "/requirements-convert on"'),
+      bash("claude -p '/requirements-convert 20261103_211552+0100-9c6f86ede687'"),
+      bash('claude -p "switch requirements-converter.auto on"'),
+    ]
+    expect(await wrong($, w, refused, 'refused')).toEqual([])
+    expect(await wrong($, w, [bash('claude -p "say hello"')], 'passed')).toEqual([])
+    for (const call of refused) expect((await byMain($, call)).result).toBe('ran')
+  })
+})
+
 describe('the change check (point 1)', () => {
   const CHANGE = 'design-guard.change-check'
   const startRun = ($: any, agentId: string) => $.turn.start({ text: 'go', turnId: `r-${agentId}`, agentId } as any)

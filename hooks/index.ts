@@ -13,6 +13,7 @@ import { logEvent, maskedLog, startDebugLog } from './debug-log/register'
 import { registerDesignGuard } from './design-guard/register'
 import { registerHandoffs } from './handoffs/register'
 import { observeSentMessage, registerRequirementsDrafts, sentMessageFailed, startRequirementsDrafts } from './requirements-drafts/register'
+import { registerRequirementsConverter, startRequirementsConverter } from './requirements-converter/register'
 import { registerSwitches, startSwitches } from './switches/register'
 import { endKanbanLive, registerKanbanLive, startKanbanLive } from './kanban-live/register'
 import { registerPermissionMode, startPermissionMode } from './permission-mode/register'
@@ -45,6 +46,13 @@ export const register: Register = (on, options) => {
     } catch (error) {
       logEvent($, 'requirements-drafts', `requirements-drafts: start failed: ${String(error)}`)
     }
+    // requirements-converter (TRDD-WYTB5TM5): its command, and the resume of the drafts that wait on a timer while its
+    // auto function is on (off by default). It reads its switches, so it starts after startSwitches.
+    try {
+      await startRequirementsConverter($)
+    } catch (error) {
+      logEvent($, 'requirements-converter', `requirements-converter: start failed: ${String(error)}`)
+    }
     // permission-mode (TRDD-DWX70ZX6) registers its set_mode tool here, while its switch is on.
     try {
       await startPermissionMode($)
@@ -63,6 +71,9 @@ export const register: Register = (on, options) => {
   })
   registerSwitches(on)
   registerRequirementsDrafts(on)
+  // requirements-converter (TRDD-WYTB5TM5): its switches (off by default) and its /requirements-convert command; a save of
+  // the drafts mod calls it (draftSaved), so it adds no prompt.submit observer.
+  registerRequirementsConverter(on)
   // handoffs (TRDD-0AL0B4Z0): one session.compact hook that saves a handoff before a compaction. It registers no
   // command and no tool, so it has no step in the session.start hook above; its two switches are defined here.
   registerHandoffs(on)

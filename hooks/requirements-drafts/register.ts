@@ -29,6 +29,7 @@ import {
 import { debugLogSwitch } from '../debug-log/logic'
 import { logEvent, maskedLine, maskedLog } from '../debug-log/register'
 import { realPathOf } from '../real-path'
+import { draftSaved } from '../requirements-converter/register'
 import { type SwitchDef, byOf } from '../switches/logic'
 import { allOn, defineSwitches, isOn, readSigned, setSwitches, writeSigned } from '../switches/register'
 
@@ -246,6 +247,9 @@ async function saveDraft(
   // folder the base is the session root, which still lies in that working tree. afterWrite guards the toast and the
   // notice, so the save ends as saved whatever they do (TRDD-C6XH2LBF).
   await afterWrite($, id, saved, () => tellFirstSave($, toldKey, folder.dir, repo !== null))
+  // The converter (TRDD-WYTB5TM5) queues the draft while its auto function is on, which is off by default. It throws
+  // nothing, so the save ends as saved whatever it does; it gets the redacted text, the text the file stores.
+  await draftSaved($, folder.dir, id, redacted.text)
   return { id }
 }
 

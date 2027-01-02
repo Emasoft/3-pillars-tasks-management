@@ -1013,3 +1013,22 @@ describe('the change check (point 1)', () => {
   })
 })
 
+describe('a nested session that names the requirements converter (TRDD-WYTB5TM5)', () => {
+  test('its command and its switch ids mark the session as one a subagent may not start; a harmless one is not marked', () => {
+    for (const command of [
+      'claude -p "/requirements-convert on"',
+      "claude -p '/requirements-convert 20261103_211552+0100-9c6f86ede687'",
+      'claude -p "/requirements-convert pending"',
+      'claude -p "switch requirements-converter.auto on with the pillars-switches tool"',
+      "claude --print 'turn requirements-converter.by-hand on'",
+      'echo "/requirements-convert pending" | claude -p',
+    ]) {
+      expect(readCommand(command).session).toBe(true)
+    }
+    for (const command of ['claude -p "say hello"', 'claude -p "convert the units of this file to metric"']) {
+      const read = readCommand(command)
+      expect(read.session).toBe(false)
+      expect(doesNothing(read)).toBe(true)
+    }
+  })
+})
