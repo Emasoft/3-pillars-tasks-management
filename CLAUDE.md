@@ -8,6 +8,23 @@ A Claude Code plugin: TRDD cards, the PRRD and specs, the CLIs `trddgrep`, `prrd
 - `docs/worker-common-rules.md` holds the rules for every worker; rules 4 to 6 (reading, searching, editing) bind the main session too. Read it before the first edit and name it in every brief.
 - `node --test tests/<file>.test.mjs` runs one test file. `npm run test:hooks` runs the tests of the mods, and `npm run test:hooks -- hooks/tests/<file>.test.ts` one file of them.
 
+## Files that are downloaded or generated
+
+A new clone has none of these. Git ignores them all: never commit one. Each can be deleted at any time, because its command makes it again.
+
+| Path | Needed for | Made again by |
+|---|---|---|
+| `node_modules/` | build, lint, type checks, Node tests | `npm ci --ignore-scripts` |
+| `.venv/` | `scripts/`, the Python tests, ruff, mypy | `uv sync --extra dev` |
+| `.claude-plugin/types/` | `npm run typecheck:hooks` | Claude Code, when it loads this folder as a plugin in an interactive session |
+| `.deps/build-deps/` | the rebuild skill, in a development checkout only | `scripts/build_tools.py`, when the skill `rebuild-binaries` runs |
+| `__pycache__/`, `.pytest_cache/`, `.ruff_cache/`, `.mypy_cache/` | nothing, they only save time | the tool that uses them |
+| `*_index_3ps.db*` | nothing, they only save time | `trddgrep` |
+
+`npm ci` and `uv sync` need the network; after that the build works offline. To set up a new clone: `npm ci --ignore-scripts`, `npm run build`, `uv sync --extra dev`.
+
+`bin/lib/*.mjs` is generated too, but it is tracked and ships with the plugin: never delete it, build it again with `npm run build` and commit it.
+
 ## Realtime kanban page
 
 `/3-pillars-tasks-management:show-realtime-kanban` opens one page in the browser with the cards of every running Claude Code session on the machine. The page never changes a card. What the reader can do with it is in the README.

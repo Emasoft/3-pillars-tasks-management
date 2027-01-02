@@ -1,6 +1,6 @@
 # Commit numbers of the history merged on 2027-01-02: old number, new number.
 # The old commits were rewritten before they became public: a made-up test password and a user name of a machine were replaced in three files.
-# TRDDs and reports name the old numbers. A number that is not in this list did not change.
+# TRDDs and reports name the old numbers. A number that is neither in this list nor in the history belongs to a commit that was never published.
 004186a87d82 282393cfc3bf
 0049e23f3194 519d4cb56719
 00a8d06c1465 c4f4ca6584f2
