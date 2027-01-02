@@ -3,6 +3,7 @@
 A Claude Code plugin: TRDD cards, the PRRD and specs, the CLIs `trddgrep`, `prrdgrep`, `specgrep` and `kanbangrep` (which only reads: the TRDDs are the kanban), and mods in `hooks/`. The README says what each part does. The cards of this project are in `design/`; read and change them only with the CLIs in `bin/`.
 
 - `npm ci --ignore-scripts` installs what the build, the tests and the lint need. No install script of a package runs, here or on GitHub: esbuild is the only package with one, and it finds its program without it.
+- `uv sync --extra dev` installs what the Python side needs: pytest, ruff and mypy, for `scripts/` and the `tests/*.py` files. Without `--extra dev` none of them is installed. Then `uv run pytest tests/<file>.py` runs one test file.
 - `bin/lib/*.mjs` is built from `src/`: run `npm run build` after a change there and commit both.
 - `docs/worker-common-rules.md` holds the rules for every worker; rules 4 to 6 (reading, searching, editing) bind the main session too. Read it before the first edit and name it in every brief.
 - `node --test tests/<file>.test.mjs` runs one test file. `npm run test:hooks` runs the tests of the mods, and `npm run test:hooks -- hooks/tests/<file>.test.ts` one file of them.
