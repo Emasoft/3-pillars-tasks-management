@@ -4,7 +4,7 @@ title: nine gaps of the write guard that are older than the release after 0.5.0
 column: backburner
 status: tasked
 created: 2026-12-28T03:04:46+0100
-updated: 2026-12-28T03:05:13+0100
+updated: 2027-01-02T01:43:37+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -28,6 +28,10 @@ Found on 2026-12-28 by the mods expert while the write guard learned to follow t
 - [ ] each of the nine is tried on the code of that day and is closed, or written down as decided with the reason
 - [ ] each closed one is held by a test that failed before
 - [ ] the simulations of the guard (TRDD-PA2DC9T1) show no harmless command newly refused
+
+## Notes
+
+2027-01-02: the nine spellings are in the draft security advisory GHSA-qv37-wgjj-vc89 of this repository, which only its maintainers can see. The report named above is not in the repository. Publish the advisory only after the gaps are closed.
 
 ## Approval log
 

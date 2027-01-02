@@ -4,7 +4,7 @@ title: a guarantor contract lets any agent identity system vouch for agent ident
 column: design
 status: tasked
 created: 2026-11-19T00:25:18+0100
-updated: 2026-12-28T02:01:28+0100
+updated: 2027-01-02T01:42:50+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: security
@@ -51,6 +51,7 @@ Open for the USER, listed in §11 of the spec: O-1 the standalone approver, O-2 
 NEXT ACTION: the Fable audit of 2026-12-07 FAILED the spec (sha256 59e61730…), so the draft is NOT approved. Its 9 blockers (B1 project-id rename drops to Standalone; B2 unsigned STATE is shipped as authoritative; B3 approval floor not checked; B4 expiry vs stored proofs; B5 Guaranteed without marker reverts silently; B6 trust root forgeable by a same-user process; B7 USER root per machine only; B8 no caller binding for agents sharing an OS user; B9 nothing for golden rules 66 to 78) and the O-1 to O-7 recommendations went to the USER the same day. Main agent checked B2 (src/scripts/trddgrep.mjs:1371,1383), B3 (src/lib/trdd-vocabulary.ts:336-343) and the project-id source of B1 (src/lib/trdd-identity.ts:27-29); the rest rests on the audit report, kept private, not in git, at reports_dev/fable-advisor/20261207_082419+0100-guarantor-contract-v1-audit.md. Wait for the USER: a revision of the spec needs a new audit before approval.
 Gotchas: (a) workers spawned in this session were shown a stale plan-mode notice and stopped, or wrote to a plan file; state in every worker prompt that plan mode is off. (b) The USER directive's first sentence reads "there is concrete need to refuse"; its closing "you must not refuse the aim id system" decides the reading, which the main session told the USER (no correction yet). (c) This STATE block sits at the end of the card because `trddgrep append --create` can only append there (TRDD-39Z8EMI9).
 USER, 2026-12-07, verbatim: "i approve the draft only if it passes the audit of the fable advisor." The audit runs on the spec with sha256 59e6173024b3884d6699686f9f6da673f92a0b0754185486c3537768696eef1d. Reading of the main agent: a pass approves that text; a later change of substance needs a new audit, while the status line and the answers of the USER to O-1 to O-7 do not.
+2027-01-02: revision 7 of the contract is design_dev/guarantor-contract/3p-guarantor-contract-v1-rev7.md on the branch development. Its audit is unfinished. The last draft verdict named one blocker, T5 (row O-19 says less than the default of the contract), and points to mend, T1 and T2 among them. NEXT ACTION: mend T5, then let the audit run to its end. No code before it passes.
 
 ## Notes
 

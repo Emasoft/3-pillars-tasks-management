@@ -686,7 +686,7 @@ the kind they need, in this order, and stop at the first failure. Each token pas
 | 2 | notary: its anchor is in the latest `pin` of a guarantor G (in use, or retired after `notarized_at`; for an `unpin` with `retire`, before that); `iss` is G; G covered the project at `notarized_at`, or for `groups/…` has `groups: true` in that `pin` | `GC_UNKNOWN_KEY`; `GC_BINDING`; `GC_SCOPE` |
 | 3 | credential: an anchor of G, `iss` G; this project; isolation; the right for this act | `GC_BINDING`; `GC_SCOPE`; `GC_ISOLATION`; `GC_TITLE` |
 | 4 | act: signed by the key of the credential; for the USER that key is in the root set as 3P-GC-13 says | `GC_USER_KEY_MISMATCH`; `GC_ROOT_SIG` |
-| 5 | notary and act agree: `act_hash`, `act_typ`, `project_id`, `trdd_id`; notary and credential: `[REDACTED]`, `signer_jti` | `GC_BINDING` |
+| 5 | notary and act agree: `act_hash`, `act_typ`, `project_id`, `trdd_id`; notary and credential: `signer`, `signer_jti` | `GC_BINDING` |
 | 6 | `trdd_id` is that of the card, `project_id` that of the PRRD or of the group | `GC_REPLAY` |
 | 7 | `acd` is the ACD of the card; for a verdict the links hold (3P-GC-64) | `GC_ACD_STALE`; `GC_LINK_REMOVED` |
 | 8 | no `void`; a verdict is `approve` and its signer reaches the floor; an assignment stands on a card with a valid approval | `GC_VOID`; `GC_REJECTED`; `GC_FLOOR`; the code of the approval |
