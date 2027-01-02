@@ -4,7 +4,7 @@ title: Only the main agent writes in the design folder
 column: todo
 status: tasked
 created: 2026-12-07T04:02:26+0100
-updated: 2026-12-27T14:19:59+0100
+updated: 2027-01-02T04:54:18+0100
 current-owner: main-agent@3-pillars-tasks-management
 created-by: main-agent@3-pillars-tasks-management
 task-type: feature
@@ -99,3 +99,4 @@ Step 17 is done: it now also says what rules 70, 72, 74 and 79 add, and tests/ru
 ## Notes
 
 2026-12-27, nested sessions: a subagent's claude command is refused when its text names cards, rules, the design folder or, from the converter's commit on, the converter; when it cannot be read; or when it is piped. One that names none of these passes, and that session then counts as a main agent. So the way is narrowed and not closed.
+- 2027-01-02: the two private reports that this card and its gap cards (KZX8WIU8, EQVOUH97, 8W8NR7S3, WMCAMA8S) rest on, the audit of rules 66 to 80 and the build report of the guard, are in the private draft security advisory GHSA-rgpv-cfrv-gxcf of this repository; only its maintainers can read it. The paths under reports_dev/ that the cards name existed on the old machine only.
